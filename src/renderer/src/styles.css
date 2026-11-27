@@ -1361,6 +1361,18 @@ select {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ws-children-chip {
+  margin: 0 0 2px 22px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--fg-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+.ws-children-chip:hover {
+  color: var(--fg);
+}
 .ws-card {
   position: relative; /* anchors the completion ring */
   display: flex;

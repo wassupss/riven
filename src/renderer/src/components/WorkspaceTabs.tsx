@@ -22,6 +22,7 @@ import { avatarUrl, parseRemote, repoLabel, type RepoRef } from '../lib/repo'
 import { groupPanes, stripGroup } from '../lib/paneGroups'
 import { groupWorkspaces } from '../lib/worktreeGroups'
 import { envFilesIn } from '../lib/envFiles'
+import { canAdopt, flattenTree } from '../lib/workspaceTree'
 import { useWorktreeGroups } from '../state/worktreeGroups'
 import { useAgentGroups, type AgentGroup } from '../state/agentGroups'
 import { useT } from '../i18n'
@@ -31,9 +32,36 @@ import { Plus, GitBranch, ChevronRight, ChevronDown, Users } from 'lucide-react'
 // Vertical workspace rail — cmux-style cards. Workspaces are the primary
 // navigation unit (each is an agent/project context), so each card surfaces its
 // live activity, path, and git state at a glance.
+// Which parent rows have their children folded away (persisted, like the rail's roster).
+const CHILD_COLLAPSED_KEY = 'wsChildrenCollapsed'
+function childCollapsed(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(CHILD_COLLAPSED_KEY) ?? '[]') as string[])
+  } catch {
+    return new Set()
+  }
+}
+function saveChildCollapsed(set: Set<string>): void {
+  try {
+    localStorage.setItem(CHILD_COLLAPSED_KEY, JSON.stringify([...set]))
+  } catch {
+    /* ignore */
+  }
+}
+
 export default function WorkspaceTabs(): JSX.Element {
   const t = useT()
   const openWorkspaces = useSession((s) => s.openWorkspaces)
+  const parents = useSession((s) => s.parents)
+  const [collapsedParents, setCollapsedParents] = useState<Set<string>>(() => childCollapsed())
+  const toggleChildren = (ws: string): void => {
+    setCollapsedParents((prev) => {
+      const next = new Set(prev)
+      next.has(ws) ? next.delete(ws) : next.add(ws)
+      saveChildCollapsed(next)
+      return next
+    })
+  }
   const openWorkspace = useSession((s) => s.openWorkspace)
   const reorderWorkspace = useSession((s) => s.reorderWorkspace)
   const [railMenu, setRailMenu] = useState<{ x: number; y: number } | null>(null)
@@ -90,20 +118,31 @@ export default function WorkspaceTabs(): JSX.Element {
         {groups.map((g) => (
           <div key={g.key} className={g.members.length > 1 ? 'ws-group' : undefined}>
             {g.members.length > 1 && <div className="ws-group-head">{g.label}</div>}
-            {g.members.map((ws) => {
+            {flattenTree(g.members, parents, collapsedParents).map((row) => {
+              const ws = row.ws
               const i = openWorkspaces.indexOf(ws)
               return (
-                <WorkspaceCard
-                  key={ws}
-                  ws={ws}
-                  index={i}
-                  dragging={dragIndex === i}
-                  dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
-                  onDragStart={() => setDragIndex(i)}
-                  onDragEnter={() => setOverIndex(i)}
-                  onDrop={() => drop(i)}
-                  onDragEnd={endDrag}
-                />
+                <div key={ws} style={{ marginLeft: row.depth * 14 }}>
+                  <WorkspaceCard
+                    ws={ws}
+                    index={i}
+                    dragging={dragIndex === i}
+                    dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
+                    onDragStart={() => setDragIndex(i)}
+                    onDragEnter={() => setOverIndex(i)}
+                    onDrop={() => drop(i)}
+                    onDragEnd={endDrag}
+                  />
+                  {row.childCount > 0 && (
+                    <button
+                      className="ws-children-chip"
+                      title={t('ws.children')}
+                      onClick={() => toggleChildren(ws)}
+                    >
+                      {collapsedParents.has(ws) ? '▸' : '▾'} {row.childCount}
+                    </button>
+                  )}
+                </div>
               )
             })}
           </div>
@@ -257,6 +296,11 @@ function WorkspaceCard({
   const name = useSession((s) => workspaceName(ws, s.names))
   const active = ws === activeWorkspace
   const openWorkspace = useSession((s) => s.openWorkspace)
+  const parentOf = useSession((s) => s.parents[ws])
+  const setParent = useSession((s) => s.setParent)
+  const openList = useSession((s) => s.openWorkspaces)
+  const allNames = useSession((s) => s.names)
+  const mainOfNest = useWorktreeGroups((s) => s.mainOf)
   const metaHeld = useUI((s) => s.metaHeld)
   // Re-read the (non-reactive) roster whenever it changes. `rev` covers the
   // layout-derived half, `version` the live chat controllers.
@@ -315,6 +359,10 @@ function WorkspaceCard({
   // names and paths are read; the values are never loaded.
   const [envFiles, setEnvFiles] = useState<{ name: string; path: string }[]>([])
   const menuOpen = menu !== null
+  // Workspaces this one may be nested under: same repo, open, and no loop.
+  const nestCandidates = openList.filter((c) =>
+    canAdopt(ws, c, parents, openList, mainOfNest, pathOf)
+  )
   useEffect(() => {
     if (!menuOpen) return
     let alive = true
@@ -594,6 +642,19 @@ function WorkspaceCard({
                   {f.name}
                 </button>
               ))}
+              <div className="ctx-sep" />
+              <div className="context-label">{t('ws.parentHeader')}</div>
+              {parentOf && (
+                <button className="ctx-item" onClick={() => { setMenu(null); setParent(ws, null) }}>
+                  {t('ws.unnest')}
+                </button>
+              )}
+              {nestCandidates.map((c) => (
+                <button key={c} className="ctx-item" onClick={() => { setMenu(null); setParent(ws, c) }}>
+                  {workspaceName(c, allNames)}
+                </button>
+              ))}
+              {!parentOf && nestCandidates.length === 0 && <div className="context-label">{t('ws.noParent')}</div>}
               <div className="ctx-sep" />
               <div className="context-label">{t('tab.color')}</div>
               <div className="tab-swatches">
