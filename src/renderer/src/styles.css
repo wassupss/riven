@@ -1374,11 +1374,20 @@ select {
   color: var(--fg);
   border-color: var(--edge-strong);
 }
-/* A linked worktree hangs off its parent on a hairline guide. */
+/* A workspace and its linked worktrees are one unit: a shared frame around them,
+   so "same group" reads at a glance without any header text. */
+.ws-group {
+  margin: 0 0 6px;
+  padding: 3px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--bg-2);
+}
+.ws-group > div {
+  margin-bottom: 0;
+}
 .ws-nested {
-  margin-left: 0;
-  padding-left: 9px;
-  border-left: 1px solid var(--hairline);
+  padding-left: 0;
 }
 .ws-children-chip:hover {
   color: var(--fg);
