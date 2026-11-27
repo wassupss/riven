@@ -23,6 +23,8 @@ import { groupPanes, stripGroup } from '../lib/paneGroups'
 import { useAgentGroups, type AgentGroup } from '../state/agentGroups'
 import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Plus, GitBranch, ChevronRight, ChevronDown, Users } from 'lucide-react'
 
 // Vertical workspace rail — cmux-style cards. Workspaces are the primary
@@ -448,8 +450,9 @@ function WorkspaceCard({
           </span>
         )}
         {agents.length > 0 && (
-          <button
-            className="ws-card-agentcount"
+          <Button
+            variant="ghost"
+            className="h-auto gap-0.5 px-1 py-0"
             title={t('ws.agentCount', { n: agents.length })}
             onClick={(e) => {
               e.stopPropagation()
@@ -457,8 +460,8 @@ function WorkspaceCard({
             }}
           >
             {collapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
-            {agents.length}
-          </button>
+            <Badge className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">{agents.length}</Badge>
+          </Button>
         )}
         {index < 9 && metaHeld && <span className="ws-card-kbd">⌘{index + 1}</span>}
       </div>
@@ -470,7 +473,11 @@ function WorkspaceCard({
       {git && (
         <div className="ws-card-git">
           <span className="ws-card-branch"><GitBranch size={12} /> {git.branch ?? 'detached'}</span>
-          {git.dirty > 0 && <span className="ws-card-dirty">±{git.dirty}</span>}
+          {git.dirty > 0 && (
+            <Badge variant="warning" className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">
+              ±{git.dirty}
+            </Badge>
+          )}
         </div>
       )}
       {agents.length > 0 && !collapsed && (
@@ -480,8 +487,9 @@ function WorkspaceCard({
               group they were made as — lived inside the group panel. */}
           {grouped.groups.map((g) => (
             <div className="ws-agent-group" key={g.name}>
-              <button
-                className="ws-agent-grouphead"
+              <Button
+                variant="ghost"
+                className="h-auto justify-start gap-1.5 px-1 py-0.5 text-[length:var(--text-2xs)] text-[color:var(--fg-dim)] hover:text-[color:var(--fg)]"
                 title={t('ws.openGroup', { group: g.name })}
                 onClick={(e) => {
                   e.stopPropagation()
@@ -491,8 +499,8 @@ function WorkspaceCard({
               >
                 <Users size={10} />
                 <span className="ws-agent-groupname">{g.name}</span>
-                <span className="ws-agent-groupcount">{g.panes.length}</span>
-              </button>
+                <Badge className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">{g.panes.length}</Badge>
+              </Button>
               <div className="ws-agent-groupbody">{g.panes.map((p) => renderAgent(p, g.name))}</div>
             </div>
           ))}

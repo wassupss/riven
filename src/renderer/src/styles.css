@@ -762,18 +762,6 @@ select {
 .ws-rail-add {
   position: relative;
 }
-.ws-rail-badge {
-  position: absolute;
-  top: 0;
-  right: 0;
-  min-width: 12px;
-  padding: 0 3px;
-  font-size: 9px;
-  line-height: 12px;
-  color: var(--bg);
-  background: var(--accent);
-  border-radius: var(--radius-full);
-}
 
 /* The top-bar schedule menu. Anchored under its button, dismissed by the scrim
    so a click anywhere else closes it. */
@@ -1399,22 +1387,6 @@ select {
   align-items: center;
   gap: 7px;
 }
-.ws-card-dot {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-full);
-  background: var(--fg-dim);
-}
-.ws-card-dot.busy {
-  background: var(--accent-2);
-  box-shadow: 0 0 0 3px var(--accent-2-muted);
-}
-.ws-card-dot.attn {
-  background: var(--warning);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--warning) 22%, transparent);
-  animation: attnPulse 1.2s ease-in-out infinite;
-}
 .ws-card-title {
   flex: 1 1 auto;
   overflow: hidden;
@@ -1436,56 +1408,12 @@ select {
   padding: 0 4px;
   outline: none;
 }
-.ws-card-agentcount {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 5px;
-  height: 15px;
-  border: none;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--accent-2) 16%, transparent);
-  color: var(--accent-2);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
 .ws-card-kbd {
   flex: 0 0 auto;
   font-size: 10px;
   color: var(--fg-dim);
-  opacity: 0.7;
   font-variant-numeric: tabular-nums;
   animation: pop-in var(--dur-fast) ease;
-}
-.ws-card-close {
-  flex: 0 0 auto;
-  font-size: 10px;
-  opacity: 0;
-  border-radius: var(--radius-xs);
-  color: var(--fg-dim);
-  transition: opacity var(--dur-fast) ease, color var(--dur-fast) ease;
-}
-.ws-card:hover .ws-card-close {
-  opacity: 0.55;
-}
-.ws-card-close:hover {
-  opacity: 1;
-  color: var(--danger);
-}
-.ws-card-desc {
-  font-size: var(--text-xs);
-  color: var(--fg-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ws-card-desc.attn {
-  color: color-mix(in srgb, var(--warning) 80%, var(--fg));
-}
-.ws-card-desc.busy {
-  color: color-mix(in srgb, var(--accent-2) 78%, var(--fg));
 }
 .ws-card-meta {
   display: flex;
@@ -1493,22 +1421,6 @@ select {
   gap: 7px;
   font-size: var(--text-2xs);
   color: var(--fg-dim);
-}
-.ws-card-status {
-  flex: 0 0 auto;
-  padding: 1px 6px;
-  border-radius: var(--radius-full);
-  background: var(--hover-strong);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-.ws-card-status.busy {
-  background: var(--accent-2-muted);
-  color: color-mix(in srgb, var(--accent-2) 85%, var(--tint-ink));
-}
-.ws-card-status.attn {
-  background: color-mix(in srgb, var(--warning) 22%, transparent);
-  color: color-mix(in srgb, var(--warning) 85%, var(--tint-ink));
 }
 /* Sits where the status dot did, so the row's rhythm is unchanged; the ring
    carries the activity the dot used to carry on its own. */
@@ -1565,7 +1477,7 @@ select {
 /* A photograph brings its own edges; a glyph tile needs one, or the two sit at
    different depths in the same column. */
 .ws-card-avatar {
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%);
+  box-shadow: inset 0 0 0 1px var(--hairline);
 }
 .ws-card-glyph svg {
   stroke-width: 2.25;
@@ -1583,20 +1495,19 @@ select {
   border: 1.5px solid var(--bg);
 }
 .ws-card-avatar.busy::after {
-  background: var(--accent);
+  background: var(--accent-2);
 }
 .ws-card-avatar.attn::after {
-  background: var(--warn, #d9a441);
+  background: var(--warning);
 }
 .ws-card-avatar.done::after {
-  background: var(--ok, #3fb950);
+  background: var(--success);
 }
 .ws-card-path {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  opacity: 0.85;
 }
 .ws-card-git {
   display: flex;
@@ -1610,10 +1521,6 @@ select {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.ws-card-dirty {
-  flex: 0 0 auto;
-  color: var(--warning);
 }
 .ws-empty {
   padding: 8px 10px;
@@ -1635,29 +1542,10 @@ select {
   flex-direction: column;
   gap: 2px;
 }
-.ws-agent-grouphead {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 4px;
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-  background: none;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-}
-.ws-agent-grouphead:hover {
-  color: var(--fg);
-}
 .ws-agent-groupname {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.ws-agent-groupcount {
-  opacity: 0.7;
-  font-variant-numeric: tabular-nums;
 }
 .ws-agent-groupbody {
   display: flex;
@@ -1684,26 +1572,10 @@ select {
   color: var(--fg);
   background: var(--hover);
 }
-/* deterministic agent avatar (same face as the org chart / dock tab) */
-.ws-agent-avatar {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
-  border-radius: var(--radius-full);
-  color: #fff;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14);
-}
 .ws-agent-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.ws-agent-title.chip {
-  padding: 1px 8px;
-  border-radius: var(--radius-full);
 }
 /* In-progress agent title shimmers, like native's ShimmerLabel. */
 .ws-agent-title.shimmer {
@@ -1826,44 +1698,6 @@ select {
   min-height: 40px;
 }
 
-/* recently-closed workspaces — click to reopen */
-.ws-recents {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border-soft);
-}
-.ws-recents-head {
-  padding: 2px 10px 4px;
-  font-size: var(--text-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--fg-dim);
-}
-.ws-recent {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-.ws-recent:hover {
-  background: var(--hover);
-}
-.ws-recent-name {
-  font-size: var(--text-xs);
-  color: var(--fg);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ws-recent-path {
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 /* toolbar — quiet ghost buttons; primary is a tinted ember chip */
 .toolbar {
