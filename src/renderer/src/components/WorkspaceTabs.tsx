@@ -296,7 +296,8 @@ function WorkspaceCard({
   const name = useSession((s) => workspaceName(ws, s.names))
   const active = ws === activeWorkspace
   const openWorkspace = useSession((s) => s.openWorkspace)
-  const parentOf = useSession((s) => s.parents[ws])
+  const parents = useSession((s) => s.parents)
+  const parentOf = parents[ws]
   const setParent = useSession((s) => s.setParent)
   const openList = useSession((s) => s.openWorkspaces)
   const allNames = useSession((s) => s.names)
