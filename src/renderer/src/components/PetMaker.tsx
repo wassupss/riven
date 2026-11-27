@@ -10,7 +10,6 @@ import {
   type ReactNode,
   type RefObject
 } from 'react'
-import { createPortal } from 'react-dom'
 import {
   ArrowLeft,
   ArrowRight,
@@ -38,6 +37,7 @@ import { useHost } from '../lib/hostWindow'
 import { useUI } from '../state/ui'
 import { MAX_PETS } from '../state/pet'
 import { Button, NumberInput, Segmented, Switch, TextInput } from './ui/Controls'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { Creature } from './PetDevice'
 import PetPixelEditor from './PetPixelEditor'
 import PetMotionEditor, { useUndoable } from './PetMotionEditor'
@@ -1425,17 +1425,20 @@ export default function PetMaker({
     </div>
   )
 
-  return createPortal(
-    <div className="modal-overlay pmk-overlay">
-      <div
+  // The Dialog has no overlay dismissal and no Radix Escape: this component's own
+  // capture-phase Escape (above) and its unsaved-work prompt decide every close.
+  return (
+    <Dialog open>
+      <DialogContent
+        container={host.doc.body}
+        dismissible={false}
         className={`modal pmk${screen === 'start' ? ' start' : ''}${expanded && screen !== 'start' ? ' expanded' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={target ? t('pet.maker.editTitle', { name: target.name }) : t('pet.maker.create')}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
-          <span>{target ? t('pet.maker.editTitle', { name: target.name }) : t('pet.maker.create')}</span>
+          <DialogTitle asChild>
+            <span>{target ? t('pet.maker.editTitle', { name: target.name }) : t('pet.maker.create')}</span>
+          </DialogTitle>
           {screen !== 'start' && (
             <button
               type="button"
@@ -1510,8 +1513,7 @@ export default function PetMaker({
             {footer}
           </>
         )}
-      </div>
-    </div>,
-    host.doc.body
+      </DialogContent>
+    </Dialog>
   )
 }

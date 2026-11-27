@@ -1,7 +1,6 @@
 import type { CliUpdateState } from '../../../preload/index'
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { addTerminal } from '../dock/registry'
 import { useUI, type SettingsTab } from '../state/ui'
 import { useSettings, getSettings, claudeConfigDirFor, type Settings } from '../state/settings'
@@ -10,6 +9,7 @@ import { CURATED_FONTS, injectFont } from '../state/fonts'
 import { MCP_TOOL_LABELS } from '../state/mcpTools'
 import { Button, NumberInput, Segmented, Select, Switch, TextArea, TextInput } from './ui/Controls'
 import { SettingsDesc, SettingsNote, SettingsRow } from './ui/settings-row'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import KeybindingsSettings from '../keybindings/KeybindingsSettings'
 import AccountSettings from './AccountSettings'
 import RemoteSettings from './RemoteSettings'
@@ -303,9 +303,11 @@ export default function SettingsModal(): JSX.Element | null {
   ]
   const sectionTitle = NAV.find((n) => n.id === tab)?.label ?? ''
 
-  return createPortal(
-    <div className="modal-overlay" onClick={() => setOpen(false)}>
-      <div className="modal settings-modal native" onClick={(e) => e.stopPropagation()}>
+  // Escape is handled by the capture listener above (it leaves the key to the
+  // species maker while that is open); an overlay press closes through onOpenChange.
+  return (
+    <Dialog open onOpenChange={(o) => !o && setOpen(false)}>
+      <DialogContent className="modal settings-modal native">
         <nav className="settings-nav">
           <div className="settings-nav-title">{t('settings.title')}</div>
           {NAV.map((n) => (
@@ -321,7 +323,9 @@ export default function SettingsModal(): JSX.Element | null {
         </nav>
         <div className="settings-main">
           <div className="settings-main-head">
-            <span>{sectionTitle}</span>
+            <DialogTitle asChild>
+              <span>{sectionTitle}</span>
+            </DialogTitle>
             <button className="settings-close" title={t('common.close')} onClick={() => setOpen(false)}>
               <X size={16} />
             </button>
@@ -818,8 +822,7 @@ export default function SettingsModal(): JSX.Element | null {
             {tab === 'about' && <AboutTab />}
           </div>
         </div>
-      </div>
-    </div>,
-    document.body
+      </DialogContent>
+    </Dialog>
   )
 }
