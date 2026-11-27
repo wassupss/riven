@@ -81,12 +81,12 @@
 
 :root {
   /* ---- primitives (managed by state/themes.ts — keep names stable) ---- */
-  --bg: #101113; /* canvas — content wells: editor, terminal, results */
-  --bg-2: #16181b; /* chrome — titlebar, sidebar, headers, status bar */
-  --bg-3: #1e2126; /* raised — buttons, chips, hover surfaces */
-  --border: #26292e;
-  --fg: #e3e5ea;
-  --fg-dim: #868d98;
+  --bg: #0c0c0e; /* canvas — content wells: editor, terminal, results (neutral graphite) */
+  --bg-2: #111113; /* chrome — titlebar, sidebar, headers, status bar */
+  --bg-3: #18181b; /* raised — buttons, chips, hover surfaces */
+  --border: #27272a;
+  --fg: #e6e6ea;
+  --fg-dim: #8b8b94;
   --blame-fg: color-mix(in srgb, var(--fg-dim) 26%, transparent);
   --accent: #ff7847; /* ember filament — the one hot thing on the page */
   --accent-2: #a18fff; /* agent violet — AI affordances */
@@ -167,7 +167,7 @@
   --track-caps-wide: calc(var(--track-caps) + 0.035em); /* title strips breathe wider */
 
   /* ---- radius scale — one knob retunes the whole app ---- */
-  --radius: 10px;
+  --radius: 8px; /* thin, crisp corners: the neutral direction */
   --radius-xs: calc(var(--radius) * 0.4); /* 4px */
   --radius-sm: calc(var(--radius) * 0.6); /* 6px */
   --radius-md: calc(var(--radius) * 0.8); /* 8px */
