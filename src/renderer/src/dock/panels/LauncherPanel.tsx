@@ -100,12 +100,12 @@ export default function LauncherPanel({
           </>
         )}
 
-        {/* Panels. */}
+        {/* Panels: secondary to the agents above, so they sit as quiet chips. */}
         <div className="launcher-sub">{t('qp.section.panel')}</div>
-        <div className="launcher-grid">
+        <div className="launcher-agents">
           {panels.map(({ kind, label, Icon }) => (
-            <button key={kind} className="launcher-tile" onClick={() => pickInLauncher(api.id, kind)}>
-              <Icon size={20} />
+            <button key={kind} className="launcher-agent launcher-panel" onClick={() => pickInLauncher(api.id, kind)}>
+              <Icon size={13} />
               <span>{label}</span>
             </button>
           ))}

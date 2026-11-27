@@ -87,3 +87,11 @@
   color: var(--accent);
   flex: 0 0 auto;
 }
+/* Panels are the fallback, not the choice: quiet chips, neutral icons. */
+.launcher-panel {
+  padding: 5px 10px;
+  font-size: var(--text-xs);
+}
+.launcher-panel > svg {
+  color: var(--fg-dim);
+}

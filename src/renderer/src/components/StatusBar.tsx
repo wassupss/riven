@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useSession, workspaceName, pathOf } from '../state/session'
+import { useSession, pathOf } from '../state/session'
 import { useUI } from '../state/ui'
 import { useSettings } from '../state/settings'
 import { useUpdate } from '../state/update'
 import { useT } from '../i18n'
 import UsageWidget from './UsageWidget'
-import { Folder, FolderOpen, GitBranch, ArrowDownToLine, Egg } from 'lucide-react'
+import { FolderOpen, GitBranch, ArrowDownToLine, Egg } from 'lucide-react'
 
 interface Info {
   repoName: string
@@ -17,7 +17,6 @@ export default function StatusBar(): JSX.Element {
   const t = useT()
   const folder = useSession((s) => s.activeWorkspace)
   const openSettings = useUI((s) => s.openSettings)
-  const wsName = useSession((s) => (folder ? workspaceName(folder, s.names) : null))
   // Scoped to the workspace on screen. This counted EVERY workspace's edits, so
   // the pill in one project reported files an agent had touched in another.
   const updateReady = useUpdate((s) => s.status.state === 'downloaded')
@@ -51,9 +50,8 @@ export default function StatusBar(): JSX.Element {
     <div className="status-bar">
       {folder ? (
         <>
-          <span className="status-item repo" title={pathOf(folder)}>
-            <Folder size={13} /> {wsName ?? info?.repoName ?? pathOf(folder).split('/').pop()}
-          </span>
+          {/* The folder's name is already the top bar's title, so only what the
+              top bar lacks lives here: the branch and whether it is a repo. */}
           {info?.isRepo && (
             <span className="status-item branch" title={t('status.branch')}>
               <GitBranch size={13} /> {info.branch}
