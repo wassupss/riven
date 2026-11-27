@@ -1374,26 +1374,33 @@ select {
   color: var(--fg);
   border-color: var(--edge-strong);
 }
-/* A workspace and its linked worktrees form a tree: each worktree hangs from the
-   parent's tile on an elbow line, so the grouping reads from the shape itself. */
+/* A workspace and its linked worktrees are one card: the main row on top, each
+   worktree a row under it, separated by hairlines. One container, so the group
+   reads as a single thing. The rows inside lose their own borders and corners. */
 .ws-group {
   margin-bottom: 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.ws-group [data-rail-row] {
+  border-radius: 0;
+  border-color: transparent !important;
+  margin: 0;
+}
+.ws-group [data-rail-row]:hover {
+  background: var(--hover);
+}
+.ws-group .ws-nested [data-rail-row] {
+  padding-left: 24px;
+  border-top: 1px solid var(--hairline) !important;
+}
+.ws-group [data-rail-row][data-active] {
+  background: var(--bg-3);
 }
 .ws-nested {
   position: relative;
-  margin-left: 16px;
-}
-.ws-nested::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: -6px;
-  height: calc(50% + 6px);
-  width: 8px;
-  border-left: 1px solid var(--edge-strong);
-  border-bottom: 1px solid var(--edge-strong);
-  border-bottom-left-radius: var(--radius-sm);
-  pointer-events: none;
 }
 .ws-children-chip:hover {
   color: var(--fg);
