@@ -10,6 +10,8 @@ import {
   type CliMenu,
   type CliPermission
 } from '../../../lib/cliChat'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 
 // What the CLI asks the person, drawn by riven instead of the TUI:
 // - a permission request (PermissionRequest hook, answered through it);
@@ -29,27 +31,29 @@ export function PermissionCard({
 }): JSX.Element {
   const t = useT()
   return (
-    <div className="chat-card cli-chat-perm">
-      <div className="chat-card-head">{t('clichat.perm.title', { tool: p.tool })}</div>
-      <pre className="cli-chat-perm-input">{toolSummary(p.tool, p.input) || JSON.stringify(p.input, null, 2)}</pre>
-      <div className="cli-chat-perm-actions">
-        <button className="cli-chat-btn primary" onClick={() => window.api.cliChat.answer(chatKey, p.id, 'allow')}>
+    <Card className="cli-chat-perm">
+      <CardHeader>
+        <CardTitle>{t('clichat.perm.title', { tool: p.tool })}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <pre className="cli-chat-perm-input">{toolSummary(p.tool, p.input) || JSON.stringify(p.input, null, 2)}</pre>
+      </CardContent>
+      <CardFooter className="cli-chat-perm-actions">
+        <Button size="sm" variant="primary" onClick={() => window.api.cliChat.answer(chatKey, p.id, 'allow')}>
           {t('clichat.perm.allow')}
-        </button>
-        <button className="cli-chat-btn" onClick={() => window.api.cliChat.answer(chatKey, p.id, 'deny')}>
+        </Button>
+        <Button size="sm" onClick={() => window.api.cliChat.answer(chatKey, p.id, 'deny')}>
           {t('clichat.perm.deny')}
-        </button>
-        <button
-          className="cli-chat-btn"
-          onClick={() => {
+        </Button>
+        <Button size="sm" onClick={() => {
             window.api.cliChat.answer(chatKey, p.id, 'terminal')
             onTerminal()
           }}
         >
           {t('clichat.perm.terminal')}
-        </button>
-      </div>
-    </div>
+        </Button>
+      </CardFooter>
+    </Card>
   )
 }
 
@@ -231,9 +235,9 @@ export function BlockedNotice({ blocked, onTerminal }: { blocked: string; onTerm
   return (
     <div className="cli-chat-blocked">
       <span>{t(`clichat.blocked.${blocked}`)}</span>
-      <button className="cli-chat-btn" onClick={onTerminal}>
+      <Button size="sm" onClick={onTerminal}>
         <SquareTerminal size={13} /> {t('clichat.showTerminal')}
-      </button>
+      </Button>
     </div>
   )
 }

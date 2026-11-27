@@ -130,10 +130,25 @@ export const initialModel = (): CliModel => ({
 
 const MAX_NOTICES = 20
 
+// The message being streamed: the run of text items at the end of the transcript.
+// The preview draws out exactly these paragraphs, so nothing pops in at the end.
+// A tool or thought before it closes an earlier message, whose text stays put.
+function replyOf(items: CliItem[]): { text: string; keys: string[] } {
+  let start = items.length
+  while (start > 0 && items[start - 1].kind === 'text') start--
+  const reply = items.slice(start) as Extract<CliItem, { kind: 'text' }>[]
+  return { text: reply.map((i) => i.text).join('\n\n'), keys: reply.map((i) => i.key) }
+}
+
 export function reduce(m: CliModel, e: CliEvent): CliModel {
   switch (e.kind) {
     case 'items': {
-      if (e.reset) return { ...m, items: e.items }
+      if (e.reset) {
+        // The transcript was reloaded while a reply was on screen as the preview: keep the
+        // preview and hide its transcript copy, as an append would, so it is never shown twice.
+        if (m.preview == null) return { ...m, items: e.items }
+        return { ...m, items: e.items, previewHides: replyOf(e.items).keys }
+      }
       // An append can repeat keys after a reattach race; keep the first.
       const seen = new Set(m.items.map((i) => i.key))
       const fresh = e.items.filter((i) => !seen.has(i.key))
@@ -142,23 +157,17 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
       if (m.preview == null) return { ...m, items }
       // The reply on screen is the preview. Its transcript copy lands now: keep the
       // preview until it has been drawn out (LivePreview), and hide the copy until
-      // then, so the answer never vanishes and is never shown twice.
-      const landed = fresh.filter((i): i is Extract<CliItem, { kind: 'text' }> => i.kind === 'text')
-      if (landed.length && fresh.length === landed.length) {
-        // The whole reply so far (its text items since the person's last message) is the
-        // target: the preview draws out the same paragraphs the transcript then shows,
-        // none of them alone, so nothing pops in at the end.
-        let start = items.length - 1
-        while (start >= 0 && items[start].kind !== 'user') start--
-        const reply = items.slice(start + 1).filter((i): i is Extract<CliItem, { kind: 'text' }> => i.kind === 'text')
-        return {
-          ...m,
-          items,
-          preview: reply.map((i) => i.text).join('\n\n'),
-          previewHides: reply.map((i) => i.key)
-        }
+      // then, so the answer never vanishes and is never shown twice. A batch that
+      // starts with the reply's text keeps this even when a tool follows in the same batch.
+      if (fresh[0].kind === 'text') {
+        // Only up to the end of this batch's leading text: a tool after it belongs to
+        // what comes next, not to the reply being drawn out.
+        let lead = 0
+        while (lead < fresh.length && fresh[lead].kind === 'text') lead++
+        const reply = replyOf(items.slice(0, m.items.length + lead))
+        return { ...m, items, preview: reply.text, previewHides: reply.keys }
       }
-      // Anything else (a tool, a thought) means the streamed message is over and
+      // Anything else (a tool, a thought) first means the streamed message is over and
       // the next one is not the preview's: its text goes in order, the preview goes.
       return { ...m, items, preview: null, previewHides: [] }
     }

@@ -24,16 +24,19 @@ cd "$(dirname "$0")/.."
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 node tauri/build.mjs "$@"
 (cd src-tauri && cargo build)
+# Cargo's target dir is not always src-tauri/target (a shared target can be set
+# for the checkout or its worktrees), so ask cargo where the binary landed.
+TD=$(cd src-tauri && cargo metadata --no-deps --format-version 1 | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).target_directory))')
 
-bin=src-tauri/target/debug/riven-tauri
+bin="$TD/debug/riven-tauri"
 if [ "$(uname)" != Darwin ] || [ "${RIVEN_TAURI_NO_APP:-}" = 1 ]; then
   [ "${RIVEN_TAURI_BUILD_ONLY:-}" = 1 ] && { echo "$bin"; exit 0; }
   exec "$bin"
 fi
 
 dev_app() {
-  local app=src-tauri/target/debug/riven-tauri.app
-  local stage=src-tauri/target/debug/.dev-app/riven-tauri.app
+  local app="$TD/debug/riven-tauri.app"
+  local stage="$TD/debug/.dev-app/riven-tauri.app"
   local conf=src-tauri/tauri.conf.json
   local id name version
   # The bundle id is also where WebKit keeps the page's data (localStorage:

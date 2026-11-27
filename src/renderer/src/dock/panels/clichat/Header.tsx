@@ -3,6 +3,8 @@ import ModelOptions from '../../../components/ModelOptions'
 import { useT } from '../../../i18n'
 import { prettyModelId } from '../../../lib/models'
 import { MODES, modeValue, type CliState } from '../../../lib/cliChat'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 
 // The CLI chat's bar: state, the conversation, model and permission mode,
 // the session list and the terminal view. Background work is the strip
@@ -88,7 +90,7 @@ export default function Header({
       ) : (
         state.sessionId && <span className="cli-chat-session">{state.sessionId.slice(0, 8)}</span>
       )}
-      {state.restartPending && <span className="cli-chat-bg">{t('clichat.restartPending')}</span>}
+      {state.restartPending && <Badge variant="warning">{t('clichat.restartPending')}</Badge>}
       <span className="cli-chat-spacer" />
       <select
         className="chat-chip"
@@ -113,18 +115,18 @@ export default function Header({
         <ModelOptions cli={cli} configDir={configDir} current={model} />
       </select>
       {/* Claude Code's projects, or Codex's rollouts for this folder. */}
-      <button className={`cli-chat-btn${sessionsOpen ? ' primary' : ''}`} onClick={onSessions} title={t('chat.resumeTitle')}>
+      <Button size="sm" variant={sessionsOpen ? 'primary' : 'default'} onClick={onSessions} title={t('chat.resumeTitle')}>
         <History size={13} />
-      </button>
+      </Button>
       {state.dead ? (
-        <button className="cli-chat-btn" onClick={onRestart}>
+        <Button size="sm" onClick={onRestart}>
           <RotateCcw size={13} /> {t('clichat.restart')}
-        </button>
+        </Button>
       ) : (
-        <button className="cli-chat-btn" onClick={onTerminal} disabled={state.parked}>
+        <Button size="sm" onClick={onTerminal} disabled={state.parked}>
           {state.terminal ? <MessageSquare size={13} /> : <SquareTerminal size={13} />}{' '}
           {state.terminal ? t('clichat.showChat') : t('clichat.showTerminal')}
-        </button>
+        </Button>
       )}
     </div>
   )

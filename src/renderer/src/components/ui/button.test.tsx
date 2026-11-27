@@ -13,9 +13,9 @@ describe('Button', () => {
     }
   })
 
-  it('gives primary the accent fill and the other variants none', () => {
-    expect(buttonVariants({ variant: 'primary' })).toContain('bg-[var(--accent)]')
-    expect(buttonVariants({ variant: 'default' })).not.toContain('bg-[var(--accent)]')
+  it('gives primary the neutral primary fill and the other variants none', () => {
+    expect(buttonVariants({ variant: 'primary' })).toContain('bg-[var(--primary)]')
+    expect(buttonVariants({ variant: 'default' })).not.toContain('bg-[var(--primary)]')
     expect(buttonVariants({ variant: 'ghost' })).toContain('bg-transparent')
   })
 
@@ -28,18 +28,18 @@ describe('Button', () => {
 
   it('is what the shared Controls Button renders', () => {
     const html = renderToStaticMarkup(<ControlButton variant="primary">Save</ControlButton>)
-    expect(html).toContain('bg-[var(--accent)]')
+    expect(html).toContain('bg-[var(--primary)]')
     expect(html).toContain('>Save</button>')
     expect(html).not.toContain('ui-btn')
   })
 
-  it('size sm is the old btn-small chip: smaller, and its primary fill is the accent', () => {
+  it('size sm is the old btn-small chip: smaller, and its primary fill is the neutral primary', () => {
     const sm = buttonVariants({ size: 'sm', variant: 'primary' })
     expect(sm).toContain('font-semibold')
-    expect(sm).toContain('bg-[var(--accent)]')
+    expect(sm).toContain('bg-[var(--primary)]')
     expect(sm).toContain('h-auto')
     // the compound colours come last, so they win over the base's control height
-    expect(sm.indexOf('h-auto')).toBeLessThan(sm.lastIndexOf('bg-[var(--accent)]'))
+    expect(sm.indexOf('h-auto')).toBeLessThan(sm.lastIndexOf('bg-[var(--primary)]'))
     expect(buttonVariants({ size: 'sm' })).toContain('bg-[var(--hover)]')
   })
 })

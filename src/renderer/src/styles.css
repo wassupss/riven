@@ -111,6 +111,11 @@
   /* ---- mode-polar mix targets (flipped by [data-theme-mode='light']) ---- */
   --tint-ink: white; /* tinted chip/banner text mixes toward this to stay readable */
   --on-accent: black; /* text on solid accent fills (dark accents are bright) */
+  /* ---- primary action: a solid neutral fill, like shadcn's default button. The
+     accent stays for focus, selection and AI affordances, not for every submit. ---- */
+  --primary: var(--fg);
+  --primary-fg: var(--bg);
+  --primary-hover: color-mix(in srgb, var(--fg) 86%, var(--bg));
   --well: black; /* input wells sink toward this, away from the canvas */
 
   /* ---- stacking order ------------------------------------------------------
@@ -2339,13 +2344,13 @@ select {
   cursor: default;
 }
 .btn-small.primary {
-  background: var(--accent);
-  color: color-mix(in srgb, var(--accent) 10%, var(--on-accent));
+  background: var(--primary);
+  color: var(--primary-fg);
   border-color: transparent;
   font-weight: 600;
 }
 .btn-small.primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+  background: var(--primary-hover);
   border-color: transparent;
 }
 
@@ -2454,12 +2459,12 @@ select {
   border-color: var(--edge-strong, var(--edge));
 }
 .ui-btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
 }
 .ui-btn-primary:hover {
-  background: var(--accent-hover);
+  background: var(--primary-hover);
 }
 .ui-btn-ghost {
   background: transparent;

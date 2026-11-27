@@ -30,6 +30,7 @@ import { fmtDur } from './chatkit/format'
 import { useDrainedText } from '../../lib/textDrain'
 import Markdown from '../../components/Markdown'
 import '../../styles/cli-chat.css'
+import { CliNote } from './clichat/Note'
 
 // The CLI chat: the REAL interactive `claude` or `codex`, run by Rust in a
 // hidden pty (services/clichat), drawn as a chat from its transcript. A chat
@@ -552,7 +553,7 @@ export default function CliChatPanel({
       ) : (
         <>
           <div
-            className="chat-scroll"
+            className="chat-scroll cli-chat-scroll"
             ref={scrollRef}
             onScroll={(e) => {
               const el = e.currentTarget
@@ -621,17 +622,21 @@ export default function CliChatPanel({
             {/* riven's own ask_user tool, asked by this pane's agent. */}
             <AskInline chatKey={key} />
             {notes.map((n) => (
-              <div key={n.id} className="cli-chat-note mention">
+              <CliNote key={n.id} level="info">
                 {n.text}
-              </div>
+              </CliNote>
             ))}
-            {state.parked && <div className="cli-chat-note parked">{t('clichat.parkedNote')}</div>}
-            {showNotice && (
-              <div className={`cli-chat-note ${lastNotice.level}`}>
-                {lastNotice.level === 'update' ? t('clichat.updated') : lastNotice.text}
-              </div>
+            {state.parked && (
+              <CliNote level="info" className="justify-center text-center">
+                {t('clichat.parkedNote')}
+              </CliNote>
             )}
-            {(error || localError) && <div className="cli-chat-note error">{error || localError}</div>}
+            {showNotice && (
+              <CliNote level={lastNotice.level}>
+                {lastNotice.level === 'update' ? t('clichat.updated') : lastNotice.text}
+              </CliNote>
+            )}
+            {(error || localError) && <CliNote level="error">{error || localError}</CliNote>}
           </div>
 
           {!pinnedBottom && (

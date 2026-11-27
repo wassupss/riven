@@ -14,7 +14,7 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default: 'hover:border-[var(--edge-strong)] hover:bg-[var(--hover-strong)]',
-        primary: 'border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[var(--accent-hover)]',
+        primary: 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-fg)] hover:bg-[var(--primary-hover)]',
         ghost: 'border-transparent bg-transparent hover:bg-[var(--hover)]'
       },
       size: {
@@ -32,7 +32,7 @@ export const buttonVariants = cva(
         size: 'sm',
         variant: 'primary',
         class:
-          'border-transparent bg-[var(--accent)] font-semibold text-[color-mix(in_srgb,var(--accent)_10%,var(--on-accent))] hover:border-transparent hover:bg-[var(--accent-hover)]'
+          'border-transparent bg-[var(--primary)] font-semibold text-[var(--primary-fg)] hover:border-transparent hover:bg-[var(--primary-hover)]'
       }
     ],
     defaultVariants: { variant: 'default', size: 'default' }

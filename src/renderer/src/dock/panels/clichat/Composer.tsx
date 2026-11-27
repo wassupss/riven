@@ -9,6 +9,7 @@ import { getSettings } from '../../../state/settings'
 import { scrollWithin } from '../../../lib/scrollWithin'
 import ScheduleControl from '../chatkit/Schedule'
 import { DEFAULT_SLASH, menuCommands, slashDesc, slashMatches } from '../chatkit/slash'
+import { CliNote } from './Note'
 
 // The CLI chat's input: text, plus images and files pasted or dropped in.
 // Images go to the CLI as pasted file paths (it attaches them as images),
@@ -348,7 +349,7 @@ const Composer = forwardRef<
           ))}
         </div>
       )}
-      {error && <div className="cli-chat-note error">{error}</div>}
+      {error && <CliNote level="error">{error}</CliNote>}
       <textarea
         ref={inputRef}
         className="chat-input"

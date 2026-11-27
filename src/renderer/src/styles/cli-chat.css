@@ -35,31 +35,10 @@
 }
 .cli-chat-session {
   font-family: var(--font-mono, monospace);
-  opacity: 0.7;
+  color: var(--fg-dim);
 }
 .cli-chat-spacer {
   flex: 1 1 auto;
-}
-.cli-chat-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
-  background: var(--bg-2);
-  color: var(--fg);
-  font: inherit;
-  font-size: var(--text-xs);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.cli-chat-btn:hover {
-  border-color: var(--fg-dim);
-}
-.cli-chat-btn.primary {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 .cli-chat-term {
   flex: 1 1 auto;
@@ -93,13 +72,41 @@
   min-width: 0;
 }
 .cli-chat-tool > summary,
-.cli-chat-thinking > summary {
+.cli-chat-thinking > summary,
+.cli-chat-tool-trigger {
   display: flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
   list-style: none;
   min-width: 0;
+}
+/* A tool row is a shadcn Collapsible: its trigger is a plain button in the row. */
+.cli-chat-tool-trigger {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.cli-chat-tool[data-state='open'] > .cli-chat-tool-trigger > .cli-chat-chev {
+  transform: rotate(180deg);
+}
+.cli-chat-tool-icon {
+  flex: 0 0 auto;
+  color: var(--fg-dim);
+}
+.cli-chat-tool-badge {
+  flex: 0 0 auto;
+  color: var(--fg-dim);
+}
+.cli-chat-tool-badge.running {
+  color: var(--fg);
+}
+.cli-chat-tool-badge.error {
+  color: var(--danger);
 }
 .cli-chat-tool > summary::-webkit-details-marker,
 .cli-chat-thinking > summary::-webkit-details-marker {
@@ -128,16 +135,10 @@ details[open] > summary > .cli-chat-chev {
    name, its argument, and how big its result was. */
 .cli-chat-tool {
   margin: 4px 0;
-  padding: 4px 8px 4px 6px;
-  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
   background: var(--bg-2);
-  border-left: 2px solid var(--edge);
-}
-.cli-chat-tool.running {
-  border-left-color: var(--accent);
-}
-.cli-chat-tool.error {
-  border-left-color: var(--danger);
 }
 .cli-chat-tool-dot {
   flex: 0 0 auto;
@@ -147,7 +148,7 @@ details[open] > summary > .cli-chat-chev {
   background: var(--fg-dim);
 }
 .cli-chat-tool-dot.running {
-  background: var(--accent);
+  background: var(--fg);
   animation: cli-pulse 1.2s ease-in-out infinite;
 }
 .cli-chat-tool-dot.error {
@@ -161,14 +162,11 @@ details[open] > summary > .cli-chat-chev {
 .cli-chat-tool-lines {
   margin-left: auto;
   flex: 0 0 auto;
-  opacity: 0.7;
+  color: var(--fg-dim);
   white-space: nowrap;
 }
 .cli-chat-tool-name {
   font-family: var(--font-mono, monospace);
-}
-.cli-chat-tool.running .cli-chat-tool-name {
-  color: var(--accent);
 }
 .cli-chat-tool.error .cli-chat-tool-name {
   color: var(--danger);
@@ -225,6 +223,12 @@ details[open] > summary > .cli-chat-chev {
 }
 .cli-chat-preview {
   word-break: break-word;
+}
+/* The shared reply width (72ch, for reading a chat pane) leaves a gap on the right of
+   a wide CLI pane: a CLI reply fills the pane, like the pane's own text does. */
+.cli-chat-scroll .chat-assistant-text,
+.cli-chat-preview {
+  max-width: none;
 }
 /* The reply still streaming: a caret at the end of its last paragraph, so it
    follows the text (a caret after the block would drop to a line of its own). */
@@ -293,10 +297,6 @@ details[open] > summary > .cli-chat-chev {
 .cli-chat-bar .chat-chip {
   max-width: 140px;
 }
-.cli-chat-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
 /* The person's message: thumbnails of its images, chips for @-files. */
 .cli-chat-thumbs {
   display: flex;
@@ -353,7 +353,7 @@ details[open] > summary > .cli-chat-chev {
   font-size: var(--text-xs);
 }
 .cli-chat-agent-head {
-  color: var(--accent);
+  color: var(--fg);
 }
 .cli-chat-agent.done .cli-chat-agent-head {
   color: var(--fg-dim);
@@ -366,10 +366,6 @@ details[open] > summary > .cli-chat-chev {
 }
 .cli-chat-agent-text {
   color: var(--fg);
-}
-.cli-chat-note.task {
-  border-left: 2px solid var(--accent);
-  padding-left: 8px;
 }
 .cli-chat-note.retry,
 .cli-chat-note.update {
@@ -420,5 +416,6 @@ details[open] > summary > .cli-chat-chev {
   gap: 6px;
 }
 .cli-chat-current {
-  color: var(--accent);
+  color: var(--fg);
+  font-weight: 600;
 }

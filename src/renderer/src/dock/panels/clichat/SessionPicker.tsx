@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { GitBranch, History, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useT, type TFn } from '../../../i18n'
 import { getSettings } from '../../../state/settings'
+import { Button } from '@/components/ui/button'
 
 // Past conversations of this workspace, from the CLI's own files (Claude
 // Code's transcripts, or Codex's rollouts started in this folder): resume
@@ -89,9 +90,9 @@ export default function SessionPicker({
         <History size={14} />
         <span>{t('chat.resumeTitle')}</span>
         <span className="cli-chat-spacer" />
-        <button className="cli-chat-btn" onClick={onNew}>
+        <Button size="sm" onClick={onNew}>
           <Plus size={12} /> {t('clichat.session.new')}
-        </button>
+        </Button>
       </div>
       {rows === null ? (
         <div className="set-note">…</div>

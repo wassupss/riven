@@ -1,6 +1,8 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
-import { ChevronRight, FileText, Forward } from 'lucide-react'
+import { CheckCircle2, ChevronDown, ChevronRight, Clock, FileText, Forward, Wrench, XCircle } from 'lucide-react'
 import Markdown from '../../../components/Markdown'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Badge } from '@/components/ui/badge'
 import { viewImage } from '../../../components/ImageLightbox'
 import { useT } from '../../../i18n'
 import { wakeTitles } from '../../../lib/wake'
@@ -16,6 +18,7 @@ import {
   type Block,
   type Turn
 } from '../../../lib/cliChat'
+import { CliNote } from './Note'
 
 // One turn of a CLI chat: the person's message (text, file chips, image
 // thumbnails) and everything the agent did for it.
@@ -131,18 +134,24 @@ const ToolRowView = memo(function ToolRowView({
   const lines = tool.result ? (tool.result.text ? tool.result.text.split('\n').length : 0) : 0
   return (
     // data-agent-id: the running-agents strip scrolls to it.
-    <details className={`cli-chat-tool ${state}`} data-agent-id={isAgent ? tool.toolId : undefined}>
-      <summary>
-        <ChevronRight size={12} className="cli-chat-chev" />
-        <span className={`cli-chat-tool-dot ${state}`} aria-hidden />
+    <Collapsible className={`cli-chat-tool ${state}`} data-agent-id={isAgent ? tool.toolId : undefined}>
+      <CollapsibleTrigger className="cli-chat-tool-trigger">
+        <Wrench size={13} className="cli-chat-tool-icon" aria-hidden />
         <span className="cli-chat-tool-name">{tool.name}</span>
         {summary && <span className="cli-chat-tool-arg">{summary}</span>}
+        <Badge variant="default" className={`cli-chat-tool-badge ${state}`}>
+          {state === 'running' ? <Clock size={11} /> : state === 'error' ? <XCircle size={11} /> : <CheckCircle2 size={11} />}
+          {t(state === 'running' ? 'clichat.tool.running' : state === 'error' ? 'clichat.tool.error' : 'clichat.tool.done')}
+        </Badge>
         {lines > 0 && <span className="cli-chat-tool-lines">{t('clichat.toolLines', { n: lines })}</span>}
-      </summary>
-      {agent && <AgentLine a={agent} />}
-      {code && <ChatCode code={code.code} diff={code.diff} path={code.path} />}
-      {tool.result && <pre className="cli-chat-tool-result">{tool.result.text || ' '}</pre>}
-    </details>
+        <ChevronDown size={13} className="cli-chat-chev" aria-hidden />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        {agent && <AgentLine a={agent} />}
+        {code && <ChatCode code={code.code} diff={code.diff} path={code.path} />}
+        {tool.result && <pre className="cli-chat-tool-result">{tool.result.text || ' '}</pre>}
+      </CollapsibleContent>
+    </Collapsible>
   )
 })
 
@@ -199,9 +208,9 @@ export const TurnView = memo(function TurnView({
               }
               case 'note':
                 return (
-                  <div key={b.key} className={`cli-chat-note ${b.level}`}>
+                  <CliNote key={b.key} level={b.level}>
                     {b.text}
-                  </div>
+                  </CliNote>
                 )
               case 'compact':
                 return (
