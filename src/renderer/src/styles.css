@@ -1374,20 +1374,26 @@ select {
   color: var(--fg);
   border-color: var(--edge-strong);
 }
-/* A workspace and its linked worktrees are one unit: a shared frame around them,
-   so "same group" reads at a glance without any header text. */
+/* A workspace and its linked worktrees form a tree: each worktree hangs from the
+   parent's tile on an elbow line, so the grouping reads from the shape itself. */
 .ws-group {
-  margin: 0 0 6px;
-  padding: 3px;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-lg);
-  background: var(--bg-2);
-}
-.ws-group > div {
-  margin-bottom: 0;
+  margin-bottom: 8px;
 }
 .ws-nested {
-  padding-left: 0;
+  position: relative;
+  margin-left: 16px;
+}
+.ws-nested::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -6px;
+  height: calc(50% + 6px);
+  width: 8px;
+  border-left: 1px solid var(--edge-strong);
+  border-bottom: 1px solid var(--edge-strong);
+  border-bottom-left-radius: var(--radius-sm);
+  pointer-events: none;
 }
 .ws-children-chip:hover {
   color: var(--fg);

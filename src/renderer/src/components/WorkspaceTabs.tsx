@@ -124,7 +124,7 @@ export default function WorkspaceTabs(): JSX.Element {
               const ws = row.ws
               const i = openWorkspaces.indexOf(ws)
               return (
-                <div key={ws} className={row.depth > 0 ? 'ws-nested' : undefined} style={{ marginLeft: row.depth * 12 }}>
+                <div key={ws} className={row.depth > 0 ? 'ws-nested' : undefined}>
                   <WorkspaceCard
                     ws={ws}
                     index={i}
