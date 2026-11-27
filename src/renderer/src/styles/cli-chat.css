@@ -71,8 +71,6 @@
   color: var(--fg-dim);
   min-width: 0;
 }
-.cli-chat-tool > summary,
-.cli-chat-thinking > summary,
 .cli-chat-tool-trigger {
   display: flex;
   align-items: center;
@@ -108,16 +106,9 @@
 .cli-chat-tool-badge.error {
   color: var(--danger);
 }
-.cli-chat-tool > summary::-webkit-details-marker,
-.cli-chat-thinking > summary::-webkit-details-marker {
-  display: none;
-}
 .cli-chat-chev {
   flex: 0 0 auto;
   transition: transform 0.12s;
-}
-details[open] > summary > .cli-chat-chev {
-  transform: rotate(90deg);
 }
 .cli-chat-tool-name {
   color: var(--fg);
@@ -178,8 +169,7 @@ details[open] > summary > .cli-chat-chev {
     animation: none;
   }
 }
-.cli-chat-tool-result,
-.cli-chat-perm-input {
+.cli-chat-tool-result {
   margin: 6px 0 0 18px;
   padding: 6px 8px;
   max-height: 240px;
@@ -192,10 +182,18 @@ details[open] > summary > .cli-chat-chev {
   word-break: break-word;
   color: var(--fg);
 }
-.cli-chat-thinking-body {
-  margin: 6px 0 0 18px;
+.cli-chat-perm-input {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
   white-space: pre-wrap;
-  line-height: 1.5;
+  word-break: break-word;
+  color: var(--fg);
 }
 .cli-chat-note {
   font-size: var(--text-xs);
@@ -270,12 +268,6 @@ details[open] > summary > .cli-chat-chev {
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
 }
-.cli-chat-perm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
 .cli-chat-dot.parked {
   background: var(--fg-dim);
   opacity: 0.5;
@@ -333,6 +325,23 @@ details[open] > summary > .cli-chat-chev {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The CLI composer: the shared frame in riven's tokens, the send control a Button. */
+.chat-composer.cli-chat-composer {
+  border: 1px solid var(--edge-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-2);
+  padding: 8px 8px 7px 12px;
+}
+.chat-actions .cli-chat-send {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex: none;
+  border-radius: var(--radius-full);
+}
+.chat-actions .cli-chat-send.stop {
+  color: var(--danger);
+}
 .chat-attachment.cli-chat-file-att {
   width: auto;
   max-width: 220px;
@@ -352,12 +361,6 @@ details[open] > summary > .cli-chat-chev {
   gap: 2px;
   font-size: var(--text-xs);
 }
-.cli-chat-agent-head {
-  color: var(--fg);
-}
-.cli-chat-agent.done .cli-chat-agent-head {
-  color: var(--fg-dim);
-}
 .cli-chat-agent-last {
   font-family: var(--font-mono, monospace);
   white-space: nowrap;
@@ -375,7 +378,43 @@ details[open] > summary > .cli-chat-chev {
   text-align: center;
   padding: 6px 0;
 }
-/* Questions and TUI menus: the ask-inline card, a few additions. */
+/* Questions and TUI menus: the shared Card, with the ask-inline controls in
+   neutral tokens. The accent marks only the option the keyboard is on. */
+.cli-chat-ask .ask-inline-q {
+  margin-bottom: 0;
+  color: var(--fg);
+}
+.cli-chat-ask .ask-inline-opt {
+  background: var(--bg);
+  border-color: var(--edge);
+  color: var(--fg);
+}
+.cli-chat-ask .ask-inline-opt:hover {
+  background: var(--hover);
+  border-color: var(--edge-strong);
+  color: var(--fg);
+}
+.cli-chat-ask .ask-inline-opt.on {
+  background: var(--hover);
+  border-color: var(--accent-border);
+  color: var(--fg);
+}
+.cli-chat-ask .ask-inline-input {
+  background: var(--bg);
+  border-color: var(--edge);
+}
+.cli-chat-ask .ask-inline-input.on {
+  background: var(--bg);
+  border-color: var(--accent-border);
+}
+.cli-chat-ask .ask-inline-note {
+  flex: 1 1 auto;
+  color: var(--fg-dim);
+}
+.cli-chat-ask.expired .ask-inline-q {
+  color: var(--fg-dim);
+}
+/* Questions and TUI menus: a few additions to the shared card. */
 .cli-chat-q + .cli-chat-q {
   margin-top: 10px;
 }

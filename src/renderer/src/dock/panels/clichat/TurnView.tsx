@@ -1,8 +1,9 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
-import { CheckCircle2, ChevronDown, ChevronRight, Clock, FileText, Forward, Wrench, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Clock, FileText, Forward, Wrench, XCircle } from 'lucide-react'
 import Markdown from '../../../components/Markdown'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Badge } from '@/components/ui/badge'
+import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ui/reasoning'
 import { viewImage } from '../../../components/ImageLightbox'
 import { useT } from '../../../i18n'
 import { wakeTitles } from '../../../lib/wake'
@@ -19,6 +20,7 @@ import {
   type Turn
 } from '../../../lib/cliChat'
 import { CliNote } from './Note'
+import { AgentLine } from './AgentLine'
 
 // One turn of a CLI chat: the person's message (text, file chips, image
 // thumbnails) and everything the agent did for it.
@@ -102,19 +104,6 @@ function UserBubble({ chatKey, user }: { chatKey: string; user: NonNullable<Turn
   )
 }
 
-function AgentLine({ a }: { a: AgentProgress }): JSX.Element {
-  const t = useT()
-  return (
-    <div className={`cli-chat-agent${a.done ? ' done' : ''}`}>
-      <span className="cli-chat-agent-head">
-        {a.done ? t('clichat.agent.done') : t('clichat.agent.running')} · {t('clichat.agent.tools', { n: a.tools })}
-      </span>
-      {!a.done && a.lastTool && <span className="cli-chat-agent-last">{a.lastTool}</span>}
-      {a.lastText && <span className="cli-chat-agent-text">{a.lastText}</span>}
-    </div>
-  )
-}
-
 const ToolRowView = memo(function ToolRowView({
   block,
   agent
@@ -192,13 +181,12 @@ export const TurnView = memo(function TurnView({
                 )
               case 'thinking':
                 return (
-                  <details key={b.key} className="cli-chat-thinking">
-                    <summary>
-                      <ChevronRight size={12} className="cli-chat-chev" />
-                      {t('clichat.thinking')}
-                    </summary>
-                    <div className="cli-chat-thinking-body">{b.text || t('clichat.thinkingHidden')}</div>
-                  </details>
+                  <Reasoning key={b.key} className="cli-chat-thinking">
+                    <ReasoningTrigger label={t('clichat.thinking')} />
+                    <ReasoningContent className="cli-chat-thinking-body">
+                      {b.text || t('clichat.thinkingHidden')}
+                    </ReasoningContent>
+                  </Reasoning>
                 )
               case 'tool': {
                 // Agent/Task calls carry their subagent's progress; the agent

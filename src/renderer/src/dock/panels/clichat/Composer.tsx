@@ -10,6 +10,8 @@ import { scrollWithin } from '../../../lib/scrollWithin'
 import ScheduleControl from '../chatkit/Schedule'
 import { DEFAULT_SLASH, menuCommands, slashDesc, slashMatches } from '../chatkit/slash'
 import { CliNote } from './Note'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 // The CLI chat's input: text, plus images and files pasted or dropped in.
 // Images go to the CLI as pasted file paths (it attaches them as images),
@@ -272,7 +274,11 @@ const Composer = forwardRef<
 
   return (
     <div
-      className={`chat-composer${dragOver ? ' drag-over' : ''}${input.trim().startsWith('/') ? ' is-command' : ''}`}
+      className={cn(
+        'chat-composer cli-chat-composer',
+        dragOver && 'drag-over',
+        input.trim().startsWith('/') && 'is-command'
+      )}
       onDragOver={(e) => {
         e.preventDefault()
         e.stopPropagation()
@@ -397,13 +403,26 @@ const Composer = forwardRef<
           onScheduled={clear}
         />
         {busy ? (
-          <button className="chat-send stop" onClick={onStop} title={t('clichat.interrupt')}>
+          <Button
+            variant="default"
+            className="cli-chat-send stop"
+            onClick={onStop}
+            title={t('clichat.interrupt')}
+            aria-label={t('clichat.interrupt')}
+          >
             <Square size={11} fill="currentColor" />
-          </button>
+          </Button>
         ) : (
-          <button className="chat-send" onClick={() => submit(false)} title={t('clichat.send')} disabled={dead}>
+          <Button
+            variant="primary"
+            className="cli-chat-send"
+            onClick={() => submit(false)}
+            title={t('clichat.send')}
+            aria-label={t('clichat.send')}
+            disabled={dead}
+          >
             <ArrowUp size={15} strokeWidth={2.5} />
-          </button>
+          </Button>
         )}
       </div>
     </div>

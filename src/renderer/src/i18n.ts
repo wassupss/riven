@@ -2793,7 +2793,9 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'editorcmd.editor.foldAll': { ko: '모두 접기', en: 'Fold all' },
   'editorcmd.editor.unfoldAll': { ko: '모두 펼치기', en: 'Unfold all' },
   'editorcmd.editor.action.quickCommand': { ko: '명령 팔레트', en: 'Command palette' },
-  'editorcmd.editor.action.gotoLine': { ko: '줄 번호로 이동', en: 'Go to line' }
+  'editorcmd.editor.action.gotoLine': { ko: '줄 번호로 이동', en: 'Go to line' },
+  // clichat redesign (ui/clichat-redesign)
+  'clichat.perm.waiting': { ko: '승인 필요', en: 'Needs approval' }
 }
 
 function interpolate(s: string, params?: Params): string {
