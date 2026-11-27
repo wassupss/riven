@@ -59,32 +59,30 @@ CLI 채팅 전용 조합은 `dock/panels/clichat/`에 있습니다. `CliNote`(�
 
 ## 4. 현재 상태
 
-2026-11-27 병합 기준. 측정은 `grep -ro <클래스> src/renderer/src`로 셌습니다(TS와 CSS 포함).
+최종 통합 기준. 옛 클래스 사용은 주석과 테스트 문장을 뺀 코드(TS, TSX)에서 셌습니다.
 
-- 공통 컴포넌트 적용 완료
-  - CLI 채팅: 버튼, 노트(`CliNote`), 권한 확인(`Confirmation`), 추론(`Reasoning`), 서브에이전트 행(`AgentLine`), 입력창, 질문 카드
-  - 설정 화면: `SettingsRow`(설정 행 공통 컴포넌트, `components/ui/settings-row.tsx`)
-  - 모달: `Dialog`(radix, `components/ui/dialog.tsx`)로 12곳 이전
-  - 사이드바: 워크스페이스 카드의 액션 버튼과 배지
-  - primary 버튼 토큰(`--primary`)
-- 남은 옛 클래스(측정값)
-  - `ui-btn` 52, `btn-small` 10: 아직 `Button`으로 옮기지 않음
-  - `ask-inline` 49: 일부 질문 카드는 공통 `Card`로 옮김. 나머지 정리 필요
-  - `set-row` 27: 설정 행 대부분은 옮겼으나 일부 화면 남음
-  - `ws-card` 40: 사이드바 CSS 정리 후에도 남은 규칙 있음
-  - `chat-card` 23
-  - `modal-overlay` 3: `PetMaker.tsx`(자체 Escape와 저장 확인이 얽혀 있어 보류), `SettingsModal.tsx`, `styles.css` 정의
+- 공통 컴포넌트로 옮김
+  - CLI 채팅: 버튼, 노트(`CliNote`), 권한 확인(`Confirmation`), 추론(`Reasoning`), 서브에이전트 행(`AgentLine`), 입력창, 질문과 메뉴 카드
+  - 설정: `SettingsRow`(`components/ui/settings-row.tsx`). 설정 모달 셸은 `Dialog`
+  - 모달: `Dialog`(radix, `components/ui/dialog.tsx`). 질문 모달, 펫 제작기(셸만), 패널 배경, 연결, DB 대화상자 등
+  - 사이드바: 워크스페이스 카드(`cardSurface` 토큰 클래스), 그룹 헤더, 중첩은 git 기준 자동 부모(`lib/workspaceTree.ts`)
+  - 독 패널: 에이전트 그룹, MCP와 모델 카드, 일정, 세션 선택
+  - primary 버튼: 중립 토큰 `--primary`
+- 옛 CSS 규칙 정리: `ui-btn`, `btn-small`, `ask-inline`, `chat-card`(부분), `ws-card`, `set-*`, `modal-overlay`의 미사용 규칙 70여 개 삭제. 스크립트로 소스에서 쓰이지 않는 규칙만 골랐습니다.
+- 아직 남은 옛 이름
+  - `askuser-*`(질문 모달): 코드에서 아직 씀. 토큰 클래스로 옮기고 `styles.css`의 규칙을 지울 것
+  - `chat-card` 규칙 일부: `.chat-card .mcp-item.active` 등 독 패널 CSS가 아직 참조
 - 하드코딩 색 140곳은 대부분 펫 팔레트와 브랜드 로고 데이터입니다. 토큰 대상이 아닙니다.
-- `styles.css`는 약 9,800줄입니다. 쓰이지 않게 된 옛 규칙(예: `.set-row` 전용 규칙)이 남아 있으니, 옮긴 화면마다 같이 지웁니다.
+- `styles.css`는 약 9,500줄입니다. 나머지 미사용 규칙 가운데 `dv-*`(dockview), `xterm`, `monaco`처럼 라이브러리가 만드는 클래스는 지우지 않았습니다.
 
 ## 5. 남은 작업
 
-1. `ui-btn`, `btn-small`을 `Button`으로 옮기고 해당 CSS 삭제
-2. `ask-inline`, `chat-card`를 `Card`/`Alert` 조합으로 옮기기
-3. `PetMaker.tsx`의 모달 이전: 자체 Escape 처리와 저장 확인을 `Dialog`의 `dismissible` 옵션으로 옮기기
-4. 사이드바 중첩과 워크트리 그룹 기능(`feat/worktree-sidebar`)을 이 라인에 병합하고, 함께 `ws-*` CSS 정리
-5. 쓰이지 않는 옛 CSS 규칙을 찾아 제거(옮긴 클래스 기준으로 grep 확인 후)
-6. 시각 확인: 라이트와 다크 테마, 좁은 패널 폭, 키보드 포커스
+1. `askuser-*`를 토큰 클래스로 옮기고, `styles.css`의 `.askuser-*` 규칙 삭제
+2. 독 패널의 `.chat-card` 의존 규칙을 `Card`로 옮기고 남은 규칙 삭제
+3. 펫 제작기 모달: 현재 설정 안의 Radix 모달로 중첩돼 있음. 포커스 가둠과 포인터 잠금이 실제 앱에서 문제 없는지 확인
+4. 질문 모달: 만료 상태에서 Esc가 닫히도록 바뀜(의도). 실제 동작 확인
+5. 시각 확인: 라이트와 다크 테마, 좁은 패널 폭, 키보드 포커스
+6. 미사용 규칙 2차 정리: 라이브러리 접두사(`dv-`, `xterm-`, `monaco-`)를 제외하고 나머지 중 쓰이지 않는 것
 
 ## 6. 검증
 
