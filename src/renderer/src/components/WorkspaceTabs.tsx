@@ -128,6 +128,9 @@ export default function WorkspaceTabs(): JSX.Element {
                   <WorkspaceCard
                     ws={ws}
                     index={i}
+                    childCount={row.childCount}
+                    childrenCollapsed={collapsedParents.has(ws)}
+                    onToggleChildren={() => toggleChildren(ws)}
                     dragging={dragIndex === i}
                     dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
                     onDragStart={() => setDragIndex(i)}
@@ -135,15 +138,6 @@ export default function WorkspaceTabs(): JSX.Element {
                     onDrop={() => drop(i)}
                     onDragEnd={endDrag}
                   />
-                  {row.childCount > 0 && (
-                    <button
-                      className="ws-children-chip"
-                      title={t('ws.children')}
-                      onClick={() => toggleChildren(ws)}
-                    >
-                      {collapsedParents.has(ws) ? '▸' : '▾'} {t('ws.worktreeCount', { n: row.childCount })}
-                    </button>
-                  )}
                 </div>
               )
             })}
@@ -281,6 +275,10 @@ export function cardSurface(state: { active: boolean; dragging: boolean; dropTar
 interface CardProps {
   ws: string
   index: number
+  // Linked worktrees listed under this card: a count pill on the name row folds them.
+  childCount: number
+  childrenCollapsed: boolean
+  onToggleChildren: () => void
   dragging: boolean
   dropTarget: boolean
   onDragStart: () => void
@@ -292,6 +290,9 @@ interface CardProps {
 function WorkspaceCard({
   ws,
   index,
+  childCount,
+  childrenCollapsed,
+  onToggleChildren,
   dragging,
   dropTarget,
   onDragStart,
@@ -548,6 +549,19 @@ function WorkspaceCard({
           >
             {name}
           </span>
+        )}
+        {childCount > 0 && (
+          <button
+            className="ws-children-pill"
+            title={t('ws.worktreeCount', { n: childCount })}
+            onClick={(e) => {
+              e.stopPropagation()
+              onToggleChildren()
+            }}
+          >
+            {childrenCollapsed ? <ChevronRight size={9} /> : <ChevronDown size={9} />}
+            {childCount}
+          </button>
         )}
         {agents.length > 0 && (
           <Button

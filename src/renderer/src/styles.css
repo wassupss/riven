@@ -1354,22 +1354,31 @@ select {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The worktree count sits under the parent's name column (card padding 8px +
-   tile 16px + gap 7px), so it reads as the parent's, not as a card of its own. */
-.ws-children-chip {
-  display: block;
-  margin: 0 0 4px 31px;
-  padding: 0;
-  border: 0;
-  background: none;
+/* The worktree count: a small pill on the parent's name row, which folds them. */
+.ws-children-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: 16px;
+  padding: 0 5px 0 3px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-full);
+  background: transparent;
   color: var(--fg-dim);
   font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-/* A linked worktree hangs off its parent with a hairline guide on the left. */
+.ws-children-pill:hover {
+  color: var(--fg);
+  border-color: var(--edge-strong);
+}
+/* A linked worktree hangs off its parent on a hairline guide. */
 .ws-nested {
+  margin-left: 0;
+  padding-left: 9px;
   border-left: 1px solid var(--hairline);
-  padding-left: 4px;
 }
 .ws-children-chip:hover {
   color: var(--fg);
