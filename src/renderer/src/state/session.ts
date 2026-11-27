@@ -1,8 +1,6 @@
 import { create } from 'zustand'
 import { evictWorkspace } from './agentEdits'
 import type { PanelBg } from './panelBackground'
-import { useWorktreeGroups } from './worktreeGroups'
-import { canAdopt } from '../lib/workspaceTree'
 
 // The editor model store registers here (avoids a session ↔ modelStore import
 // cycle) so closeWorkspace can dispose models that were open only in the closed
@@ -185,7 +183,6 @@ interface PersistShape {
   recents?: string[]
   names?: Record<string, string>
   colors?: Record<string, string>
-  parents?: Record<string, string>
 }
 
 interface SessionState {
@@ -199,8 +196,6 @@ interface SessionState {
   // Per-workspace dot colour (an avatar colour index, or AVATAR_NONE). Drives the
   // rail dot AND its busy pulse. Absent ⇒ the default accent.
   colors: Record<string, string>
-  // Sidebar nesting: child wid -> parent wid (both open, same repo). Absent ⇒ top level.
-  parents: Record<string, string>
   hydrate: (data: PersistShape) => void
   // Open (or, with forceNew, always add another instance of) a folder path.
   openWorkspace: (path: string, forceNew?: boolean) => void
@@ -210,7 +205,6 @@ interface SessionState {
   reorderWorkspace: (from: number, to: number) => void
   renameWorkspace: (wid: string, name: string) => void
   setWorkspaceColor: (wid: string, spec: string | null) => void
-  setParent: (child: string, parent: string | null) => void
   patch: (wid: string, p: Partial<Session>) => void
   openFile: (path: string) => void
   openFileIn: (ws: string | null, path: string) => void
@@ -299,7 +293,6 @@ export const useSession = create<SessionState>((set) => ({
   recents: [],
   names: {},
   colors: {},
-  parents: {},
 
   hydrate: (data) =>
     set(() => {
@@ -330,8 +323,7 @@ export const useSession = create<SessionState>((set) => ({
         sessions,
         recents: data.recents ?? [],
         names: data.names ?? {},
-        colors: data.colors ?? {},
-        parents: data.parents ?? {}
+        colors: data.colors ?? {}
       }
     }),
 
@@ -373,12 +365,7 @@ export const useSession = create<SessionState>((set) => ({
       delete names[wid]
       const colors = { ...st.colors }
       delete colors[wid]
-      // A closed parent leaves its children at the top level; a closed child just goes.
-      const parents: Record<string, string> = {}
-      for (const [c, p] of Object.entries(st.parents)) {
-        if (c !== wid && p !== wid) parents[c] = p
-      }
-      return { openWorkspaces, sessions, activeWorkspace, names, colors, parents }
+      return { openWorkspaces, sessions, activeWorkspace, names, colors }
     })
     const path = pathOf(wid)
     const pathStillOpen = useSession.getState().openWorkspaces.some((w) => pathOf(w) === path)
@@ -418,19 +405,6 @@ export const useSession = create<SessionState>((set) => ({
       if (!trimmed) delete names[path]
       else names[path] = trimmed
       return { names }
-    }),
-
-  setParent: (child, parent) =>
-    set((st) => {
-      const parents = { ...st.parents }
-      if (parent === null) {
-        delete parents[child]
-        return { parents }
-      }
-      const mainOf = useWorktreeGroups.getState().mainOf
-      if (!canAdopt(child, parent, st.parents, st.openWorkspaces, mainOf, pathOf)) return {}
-      parents[child] = parent
-      return { parents }
     }),
 
   setWorkspaceColor: (wid, spec) =>
@@ -489,7 +463,6 @@ const snapshot = (): {
   recents: unknown
   names: unknown
   colors: unknown
-  parents: unknown
 } => {
   const st = useSession.getState()
   return {
@@ -498,8 +471,7 @@ const snapshot = (): {
     sessions: st.sessions,
     recents: st.recents,
     names: st.names,
-    colors: st.colors,
-    parents: st.parents
+    colors: st.colors
   }
 }
 useSession.subscribe((st) => {

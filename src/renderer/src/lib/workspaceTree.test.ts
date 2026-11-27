@@ -1,24 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { canAdopt, flattenTree } from './workspaceTree'
+import { derivedParents, flattenTree } from './workspaceTree'
 
 const id = (w: string): string => w
 const mainOf = { '/r/app': '/r/app', '/r/app-a': '/r/app', '/r/app-b': '/r/app', '/r/other': '/r/other', '/notes': null }
 
-describe('canAdopt', () => {
-  const open = ['/r/app', '/r/app-a', '/r/app-b', '/r/other', '/notes']
-  it('allows a same-repo open parent', () => {
-    expect(canAdopt('/r/app-a', '/r/app', {}, open, mainOf, id)).toBe(true)
+describe('derivedParents', () => {
+  it('puts each worktree under the open main checkout of its repo', () => {
+    const open = ['/r/app-a', '/r/app', '/r/app-b', '/r/other']
+    expect(derivedParents(open, mainOf, id)).toEqual({ '/r/app-a': '/r/app', '/r/app-b': '/r/app' })
   })
-  it('refuses another repo, a non-repo, self, and closed workspaces', () => {
-    expect(canAdopt('/r/app-a', '/r/other', {}, open, mainOf, id)).toBe(false)
-    expect(canAdopt('/r/app-a', '/notes', {}, open, mainOf, id)).toBe(false)
-    expect(canAdopt('/notes', '/notes', {}, open, mainOf, id)).toBe(false)
-    expect(canAdopt('/r/app-a', '/gone', {}, open, mainOf, id)).toBe(false)
+  it('leaves worktrees top-level when their main checkout is not open', () => {
+    expect(derivedParents(['/r/app-a', '/r/other'], mainOf, id)).toEqual({})
   })
-  it('refuses a link that would close a loop', () => {
-    // app-a is already the parent of app-b; making app-b the parent of app-a loops.
-    const parents = { '/r/app-b': '/r/app-a' }
-    expect(canAdopt('/r/app-a', '/r/app-b', parents, open, mainOf, id)).toBe(false)
+  it('never parents a main checkout or a non-repo', () => {
+    expect(derivedParents(['/r/app', '/notes'], mainOf, id)).toEqual({})
+  })
+  it('uses the workspace whose folder is the main checkout, even with duplicate instances', () => {
+    // Two instances of the main checkout: the first one open is the parent.
+    const open = ['/r/app', '/r/app-a', '/r/app']
+    expect(derivedParents(open, mainOf, id)).toEqual({ '/r/app-a': '/r/app' })
   })
 })
 

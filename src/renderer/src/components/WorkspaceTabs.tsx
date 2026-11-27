@@ -22,7 +22,7 @@ import { avatarUrl, parseRemote, repoLabel, type RepoRef } from '../lib/repo'
 import { groupPanes, stripGroup } from '../lib/paneGroups'
 import { groupWorkspaces } from '../lib/worktreeGroups'
 import { envFilesIn } from '../lib/envFiles'
-import { canAdopt, flattenTree } from '../lib/workspaceTree'
+import { derivedParents, flattenTree } from '../lib/workspaceTree'
 import { useWorktreeGroups } from '../state/worktreeGroups'
 import { useAgentGroups, type AgentGroup } from '../state/agentGroups'
 import { useT } from '../i18n'
@@ -52,7 +52,6 @@ function saveChildCollapsed(set: Set<string>): void {
 export default function WorkspaceTabs(): JSX.Element {
   const t = useT()
   const openWorkspaces = useSession((s) => s.openWorkspaces)
-  const parents = useSession((s) => s.parents)
   const [collapsedParents, setCollapsedParents] = useState<Set<string>>(() => childCollapsed())
   const toggleChildren = (ws: string): void => {
     setCollapsedParents((prev) => {
@@ -73,6 +72,8 @@ export default function WorkspaceTabs(): JSX.Element {
     for (const ws of openWorkspaces) loadMain(pathOf(ws))
   }, [openWorkspaces, loadMain])
   const groups = groupWorkspaces(openWorkspaces, mainOf, pathOf)
+  // Parent = the open main checkout of the same repo, derived from git each render.
+  const parents = derivedParents(openWorkspaces, mainOf, pathOf)
 
   const pick = useCallback(async () => {
     const picked = await window.api.workspace.pickFolder()
@@ -296,12 +297,6 @@ function WorkspaceCard({
   const name = useSession((s) => workspaceName(ws, s.names))
   const active = ws === activeWorkspace
   const openWorkspace = useSession((s) => s.openWorkspace)
-  const parents = useSession((s) => s.parents)
-  const parentOf = parents[ws]
-  const setParent = useSession((s) => s.setParent)
-  const openList = useSession((s) => s.openWorkspaces)
-  const allNames = useSession((s) => s.names)
-  const mainOfNest = useWorktreeGroups((s) => s.mainOf)
   const metaHeld = useUI((s) => s.metaHeld)
   // Re-read the (non-reactive) roster whenever it changes. `rev` covers the
   // layout-derived half, `version` the live chat controllers.
@@ -360,10 +355,6 @@ function WorkspaceCard({
   // names and paths are read; the values are never loaded.
   const [envFiles, setEnvFiles] = useState<{ name: string; path: string }[]>([])
   const menuOpen = menu !== null
-  // Workspaces this one may be nested under: same repo, open, and no loop.
-  const nestCandidates = openList.filter((c) =>
-    canAdopt(ws, c, parents, openList, mainOfNest, pathOf)
-  )
   useEffect(() => {
     if (!menuOpen) return
     let alive = true
@@ -643,19 +634,6 @@ function WorkspaceCard({
                   {f.name}
                 </button>
               ))}
-              <div className="ctx-sep" />
-              <div className="context-label">{t('ws.parentHeader')}</div>
-              {parentOf && (
-                <button className="ctx-item" onClick={() => { setMenu(null); setParent(ws, null) }}>
-                  {t('ws.unnest')}
-                </button>
-              )}
-              {nestCandidates.map((c) => (
-                <button key={c} className="ctx-item" onClick={() => { setMenu(null); setParent(ws, c) }}>
-                  {workspaceName(c, allNames)}
-                </button>
-              ))}
-              {!parentOf && nestCandidates.length === 0 && <div className="context-label">{t('ws.noParent')}</div>}
               <div className="ctx-sep" />
               <div className="context-label">{t('tab.color')}</div>
               <div className="tab-swatches">

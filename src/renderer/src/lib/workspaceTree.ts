@@ -1,6 +1,6 @@
-// Parent/child nesting of workspaces in the sidebar. A child is a workspace
-// whose parent is another open workspace of the same repo. Nesting only changes
-// how the rail shows them; it does not touch git branches or the folders.
+// Parent/child layout of workspaces in the sidebar. The parent is derived from
+// git, never stored: a linked worktree sits under the main checkout of its repo
+// when that checkout is open. Nothing here touches branches or folders.
 // Pure, so the rules are testable without the sidebar.
 
 /** child wid -> parent wid. */
@@ -9,31 +9,33 @@ export type Parents = Readonly<Record<string, string>>
 /** The rail's flat order, with each row's depth and how many children it has. */
 export type TreeRow = { ws: string; depth: number; childCount: number }
 
-/** Can `parent` be the parent of `child`? Same repo, both open, no cycle. */
-export function canAdopt(
-  child: string,
-  parent: string,
-  parents: Parents,
+/** The main checkout's workspace is the parent of every other open workspace of
+ * the same repo. A main checkout with no open workspace leaves its worktrees at
+ * the top level. */
+export function derivedParents(
   open: readonly string[],
   mainOf: Readonly<Record<string, string | null | undefined>>,
   pathOf: (wid: string) => string
-): boolean {
-  if (child === parent) return false
-  if (!open.includes(child) || !open.includes(parent)) return false
-  const main = mainOf[pathOf(child)]
-  if (!main || mainOf[pathOf(parent)] !== main) return false
-  // Walk up from the candidate: reaching the child means the link would close a loop.
-  let cur: string | undefined = parent
-  for (let guard = 0; cur !== undefined && guard <= open.length; guard++) {
-    if (cur === child) return false
-    cur = parents[cur]
+): Record<string, string> {
+  const byPath = new Map<string, string>()
+  for (const ws of open) {
+    const p = pathOf(ws)
+    if (!byPath.has(p)) byPath.set(p, ws)
   }
-  return true
+  const parents: Record<string, string> = {}
+  for (const ws of open) {
+    const folder = pathOf(ws)
+    const main = mainOf[folder]
+    if (!main || main === folder) continue
+    const parent = byPath.get(main)
+    if (parent && parent !== ws) parents[ws] = parent
+  }
+  return parents
 }
 
 /** The rail order with children placed under their parent. A workspace whose
- * parent is not open (closed, or never set) is a root. A collapsed parent keeps
- * its children out of the rows but still reports childCount. */
+ * parent is not open is a root. A collapsed parent keeps its children out of the
+ * rows but still reports childCount. */
 export function flattenTree(
   open: readonly string[],
   parents: Parents,
