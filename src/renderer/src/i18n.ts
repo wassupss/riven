@@ -68,6 +68,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'ws.recent': { ko: '최근 프로젝트', en: 'Recent' },
   'ws.close': { ko: '워크스페이스 닫기', en: 'Close workspace' },
   'ws.agentCount': { ko: '에이전트 {n}개', en: '{n} agents' },
+  'ws.worktreeCount': { ko: '워크트리 {n}개', en: '{n} worktree(s)' },
   'ws.renameHint': { ko: '더블클릭하여 이름 변경', en: 'Double-click to rename' },
   'ws.rename': { ko: '이름 변경', en: 'Rename' },
   'ws.newInstance': { ko: '새 인스턴스로 열기', en: 'Open another instance' },

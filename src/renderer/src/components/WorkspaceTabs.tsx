@@ -129,6 +129,7 @@ export default function WorkspaceTabs(): JSX.Element {
                   <WorkspaceCard
                     ws={ws}
                     index={i}
+                    nested={row.depth > 0}
                     dragging={dragIndex === i}
                     dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
                     onDragStart={() => setDragIndex(i)}
@@ -142,7 +143,7 @@ export default function WorkspaceTabs(): JSX.Element {
                       title={t('ws.children')}
                       onClick={() => toggleChildren(ws)}
                     >
-                      {collapsedParents.has(ws) ? '▸' : '▾'} {row.childCount}
+                      {collapsedParents.has(ws) ? '▸' : '▾'} {t('ws.worktreeCount', { n: row.childCount })}
                     </button>
                   )}
                 </div>
@@ -282,6 +283,9 @@ export function cardSurface(state: { active: boolean; dragging: boolean; dropTar
 interface CardProps {
   ws: string
   index: number
+  // A linked worktree listed under its main checkout: the repository line is the
+  // parent's, so the card shows only its own branch.
+  nested?: boolean
   dragging: boolean
   dropTarget: boolean
   onDragStart: () => void
@@ -293,6 +297,7 @@ interface CardProps {
 function WorkspaceCard({
   ws,
   index,
+  nested,
   dragging,
   dropTarget,
   onDragStart,
@@ -570,11 +575,13 @@ function WorkspaceCard({
           </span>
         )}
       </div>
-      <div className="flex items-center gap-[7px] text-[length:var(--text-2xs)] text-[var(--fg-dim)]">
-        <span className="truncate font-[family-name:var(--font-mono)]" title={pathOf(ws)}>
-          {repoLabel(git?.repo ?? null) ?? shortenPath(pathOf(ws))}
-        </span>
-      </div>
+      {!nested && (
+        <div className="flex items-center gap-[7px] text-[length:var(--text-2xs)] text-[var(--fg-dim)]">
+          <span className="truncate font-[family-name:var(--font-mono)]" title={pathOf(ws)}>
+            {repoLabel(git?.repo ?? null) ?? shortenPath(pathOf(ws))}
+          </span>
+        </div>
+      )}
       {git && (
         <div className="flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[length:var(--text-2xs)] text-[var(--fg-dim)]">
           <span className="truncate"><GitBranch size={12} /> {git.branch ?? 'detached'}</span>
