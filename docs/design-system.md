@@ -59,20 +59,32 @@ CLI 채팅 전용 조합은 `dock/panels/clichat/`에 있습니다. `CliNote`(�
 
 ## 4. 현재 상태
 
-이 문서를 쓸 때 측정한 값입니다(워크트리 `fix/cli-chat-stream` 기준).
+2026-11-27 병합 기준. 측정은 `grep -ro <클래스> src/renderer/src`로 셌습니다(TS와 CSS 포함).
 
-- 적용 완료: CLI 채팅의 버튼, 노트, 권한 카드, 도구 줄(Collapsible), 재시작 배지. primary 버튼 토큰(`--primary`)과 `.btn-small.primary`, `.ui-btn-primary`
-- 옛 클래스 사용 횟수(시작 시점): `ask-inline` 56, `set-row` 112, `chip` 108, `ui-btn` 52, `dialog` 42, `ws-card` 57, `chat-card` 23, `btn-small` 10, 모달 오버레이 15
+- 공통 컴포넌트 적용 완료
+  - CLI 채팅: 버튼, 노트(`CliNote`), 권한 확인(`Confirmation`), 추론(`Reasoning`), 서브에이전트 행(`AgentLine`), 입력창, 질문 카드
+  - 설정 화면: `SettingsRow`(설정 행 공통 컴포넌트, `components/ui/settings-row.tsx`)
+  - 모달: `Dialog`(radix, `components/ui/dialog.tsx`)로 12곳 이전
+  - 사이드바: 워크스페이스 카드의 액션 버튼과 배지
+  - primary 버튼 토큰(`--primary`)
+- 남은 옛 클래스(측정값)
+  - `ui-btn` 52, `btn-small` 10: 아직 `Button`으로 옮기지 않음
+  - `ask-inline` 49: 일부 질문 카드는 공통 `Card`로 옮김. 나머지 정리 필요
+  - `set-row` 27: 설정 행 대부분은 옮겼으나 일부 화면 남음
+  - `ws-card` 40: 사이드바 CSS 정리 후에도 남은 규칙 있음
+  - `chat-card` 23
+  - `modal-overlay` 3: `PetMaker.tsx`(자체 Escape와 저장 확인이 얽혀 있어 보류), `SettingsModal.tsx`, `styles.css` 정의
 - 하드코딩 색 140곳은 대부분 펫 팔레트와 브랜드 로고 데이터입니다. 토큰 대상이 아닙니다.
-- `styles.css`는 약 10,000줄입니다.
+- `styles.css`는 약 9,800줄입니다. 쓰이지 않게 된 옛 규칙(예: `.set-row` 전용 규칙)이 남아 있으니, 옮긴 화면마다 같이 지웁니다.
 
 ## 5. 남은 작업
 
-1. CLI 채팅: 권한 카드를 Confirmation 패턴으로(승인 상태 표시), 추론 블록(Reasoning), 서브에이전트 줄(Subagent), 입력창(Prompt Input)
-2. 설정 화면: `set-row`를 공통 행 컴포넌트로
-3. 모달 15곳: `Dialog`를 radix 기반 공통 컴포넌트로 옮긴 뒤 교체
-4. 사이드바 워크스페이스 카드(`ws-card`)와 칩(`chip`)의 모양을 `Badge`, `Button ghost`로 정리
-5. `Tooltip`을 아이콘 전용 버튼에 적용
+1. `ui-btn`, `btn-small`을 `Button`으로 옮기고 해당 CSS 삭제
+2. `ask-inline`, `chat-card`를 `Card`/`Alert` 조합으로 옮기기
+3. `PetMaker.tsx`의 모달 이전: 자체 Escape 처리와 저장 확인을 `Dialog`의 `dismissible` 옵션으로 옮기기
+4. 사이드바 중첩과 워크트리 그룹 기능(`feat/worktree-sidebar`)을 이 라인에 병합하고, 함께 `ws-*` CSS 정리
+5. 쓰이지 않는 옛 CSS 규칙을 찾아 제거(옮긴 클래스 기준으로 grep 확인 후)
+6. 시각 확인: 라이트와 다크 테마, 좁은 패널 폭, 키보드 포커스
 
 ## 6. 검증
 
