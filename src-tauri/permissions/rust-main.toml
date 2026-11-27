@@ -171,6 +171,8 @@ permissions = [
   "allow-pet-copy",
   "allow-git-info",
   "allow-git-repos",
+  "allow-git-worktree-create",
+  "allow-git-main-worktree",
   "allow-git-log",
   "allow-git-show-file",
   "allow-git-blame",
@@ -1102,6 +1104,16 @@ commands.allow = ["git_info"]
 identifier = "allow-git-repos"
 description = "Allows git_repos."
 commands.allow = ["git_repos"]
+
+[[permission]]
+identifier = "allow-git-worktree-create"
+description = "Allows git_worktree_create."
+commands.allow = ["git_worktree_create"]
+
+[[permission]]
+identifier = "allow-git-main-worktree"
+description = "Allows git_main_worktree."
+commands.allow = ["git_main_worktree"]
 
 [[permission]]
 identifier = "allow-git-log"

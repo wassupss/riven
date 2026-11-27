@@ -1346,6 +1346,26 @@ select {
   padding: 0 6px 6px;
 }
 /* cmux-style workspace card — compact: title · live status · path · git */
+.ws-group-head {
+  padding: 6px 10px 2px;
+  font-size: 11px;
+  color: var(--fg-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-children-chip {
+  margin: 0 0 2px 22px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--fg-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+.ws-children-chip:hover {
+  color: var(--fg);
+}
 .ws-card {
   position: relative; /* anchors the completion ring */
   display: flex;

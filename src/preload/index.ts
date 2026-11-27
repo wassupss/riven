@@ -1117,6 +1117,9 @@ const api = {
     // Repos at/under the workspace folder (a workspace often holds many).
     repos: (folder: string): Promise<Array<{ path: string; name: string; branch: string | null }>> =>
       ipcRenderer.invoke('git:repos', folder),
+    // The main checkout of the repo a folder belongs to; linked worktrees share it.
+    mainWorktree: (folder: string): Promise<{ path: string | null }> =>
+      ipcRenderer.invoke('git:mainWorktree', folder),
     log: (
       folder: string,
       limit?: number
