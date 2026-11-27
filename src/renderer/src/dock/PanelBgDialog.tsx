@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
 import { useT } from '../i18n'
 import { useSettings } from '../state/settings'
 import { setPaneState, useSession } from '../state/session'
@@ -9,6 +8,7 @@ import type { Host } from '../lib/hostWindow'
 import { Segmented } from '../components/ui/Controls'
 import PanelBgEditor, { BgThumb } from '../components/PanelBgEditor'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 // Tab menu > 배경 설정: one panel's own background. Kind default (absent in the
 // pane state), none ('none'), or its own (a PanelBg), saved with the pane in
@@ -40,14 +40,6 @@ export default function PanelBgDialog({
   const mode: Mode = draftOwn && storedMode !== 'own' ? 'own' : storedMode
   const own = stored && stored !== 'none' ? stored : null
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose()
-    }
-    host.win.addEventListener('keydown', onKey)
-    return () => host.win.removeEventListener('keydown', onKey)
-  }, [host, onClose])
-
   const save = (bg: PanelBg | 'none' | undefined): void => {
     setPaneState(workspace, panelId, { bg })
     scheduleBackgroundGc()
@@ -72,23 +64,17 @@ export default function PanelBgDialog({
     save(v ?? 'none')
   }
 
-  return createPortal(
-    // React events bubble out of a portal to its React parent, the tab: keep
-    // a double-click (centre the image) from starting a tab rename.
-    <div
-      className="modal-overlay"
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      onDoubleClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.stopPropagation()}
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="modal pbg-modal" role="dialog" aria-label={t('bg.dialogTitle', { name: title })}>
-        <div className="modal-header">
-          <span className="pbg-modal-title">{t('bg.dialogTitle', { name: title })}</span>
+  // isolate: React events bubble out of a portal to its React parent, the tab:
+  // keeps a double-click (centre the image) from starting a tab rename.
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent container={host.doc.body} isolate className="pbg-modal">
+        <DialogHeader>
+          <DialogTitle className="pbg-modal-title">{t('bg.dialogTitle', { name: title })}</DialogTitle>
           <Button type="button" size="sm" onClick={onClose}>
             {t('common.close')}
           </Button>
-        </div>
+        </DialogHeader>
         <div className="modal-body pbg-modal-body">
           <div className="set-row">
             <Segmented<Mode>
@@ -116,8 +102,7 @@ export default function PanelBgDialog({
             <PanelBgEditor value={own} onChange={onEdit} seed={kindBg ?? PANEL_BG_LOOK} />
           )}
         </div>
-      </div>
-    </div>,
-    host.doc.body
+      </DialogContent>
+    </Dialog>
   )
 }

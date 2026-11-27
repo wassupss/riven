@@ -6,6 +6,7 @@ import { keymap, chordLabel } from '../keybindings/keys'
 import { FileIcon } from './FileIcon'
 import { useT } from '../i18n'
 import { score } from '../lib/fuzzy'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
 interface Item {
   key: string
@@ -115,7 +116,6 @@ export default function Palette(): JSX.Element | null {
   }
 
   const onKey = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Escape') return close()
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setSel((s) => Math.min(items.length - 1, s + 1))
@@ -128,14 +128,17 @@ export default function Palette(): JSX.Element | null {
     }
   }
 
+  const placeholder = mode === 'files' ? t('palette.filePlaceholder') : t('palette.commandPlaceholder')
+  // Top-aligned (12vh), not centred: the palette opens near the top like a command bar.
   return (
-    <div className="modal-overlay palette-overlay" onMouseDown={close}>
-      <div className="palette" onMouseDown={(e) => e.stopPropagation()}>
+    <Dialog open onOpenChange={(o) => !o && close()}>
+      <DialogContent className="palette top-[12vh] translate-y-0">
+        <DialogTitle className="sr-only">{placeholder}</DialogTitle>
         <input
           ref={inputRef}
           className="palette-input"
           value={query}
-          placeholder={mode === 'files' ? t('palette.filePlaceholder') : t('palette.commandPlaceholder')}
+          placeholder={placeholder}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKey}
         />
@@ -155,7 +158,7 @@ export default function Palette(): JSX.Element | null {
             </div>
           ))}
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

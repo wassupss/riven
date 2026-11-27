@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { CliUpdateState } from '../../../preload/index'
 import { useT } from '../i18n'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 // Asked once an update of a CLI finishes while agents on it are open: apply the
 // new build to them now, or leave them be.
 //
 // Not automatic, on purpose. Applying replaces each pane's process (in place,
-// resuming the same conversation), and when that happens is the user's call —
+// resuming the same conversation), and when that happens is the user's call -
 // right after an update is not always a good moment. "Later" is not a loss:
 // a pane gets the new build anyway the next time it reattaches to its process
 // (a reload, or reopening the window), or from 설정 › AI › 에이전트 다시 시작.
@@ -43,12 +43,12 @@ export default function CliUpdatePrompt(): JSX.Element | null {
     setBusy(false)
     setAsk(null)
   }
-  return createPortal(
-    <div className="modal-overlay" onClick={later}>
-      <div className="modal input-modal cli-update-prompt" role="dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>{t('cliUpdate.title', { name: NAMES[ask.cmd] ?? ask.cmd, to: ask.to ?? '' })}</span>
-        </div>
+  return (
+    <Dialog open onOpenChange={(o) => !o && later()}>
+      <DialogContent className="input-modal cli-update-prompt">
+        <DialogHeader>
+          <DialogTitle>{t('cliUpdate.title', { name: NAMES[ask.cmd] ?? ask.cmd, to: ask.to ?? '' })}</DialogTitle>
+        </DialogHeader>
         <div className="input-modal-body">
           <p className="cli-update-q">{t('cliUpdate.question', { n: String(ask.open) })}</p>
           <p className="set-note">{t('cliUpdate.how')}</p>
@@ -61,8 +61,7 @@ export default function CliUpdatePrompt(): JSX.Element | null {
             </Button>
           </div>
         </div>
-      </div>
-    </div>,
-    document.body
+      </DialogContent>
+    </Dialog>
   )
 }

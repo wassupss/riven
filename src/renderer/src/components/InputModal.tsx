@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useHost } from '../lib/hostWindow'
 import { useT } from '../i18n'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 export default function InputModal({
   title,
@@ -32,12 +32,12 @@ export default function InputModal({
     if (v) onSubmit(v)
   }
 
-  return createPortal(
-    <div className="modal-overlay" onClick={onCancel}>
-      <div className="modal input-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>{title}</span>
-        </div>
+  return (
+    <Dialog open onOpenChange={(o) => !o && onCancel()}>
+      <DialogContent container={host.doc.body} className="input-modal">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
         <div className="input-modal-body">
           <input
             ref={inputRef}
@@ -47,7 +47,6 @@ export default function InputModal({
             onChange={(e) => setValue(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') submit()
-              else if (e.key === 'Escape') onCancel()
             }}
           />
           <div className="input-modal-actions">
@@ -59,8 +58,7 @@ export default function InputModal({
             </Button>
           </div>
         </div>
-      </div>
-    </div>,
-    host.doc.body
+      </DialogContent>
+    </Dialog>
   )
 }

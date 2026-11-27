@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react'
-import { createPortal } from 'react-dom'
 import { useHost } from '../lib/hostWindow'
 import * as monaco from 'monaco-editor'
 import { languageForPath } from '../editor/EditorPane'
 import { editorTheme } from '../editor/highlight'
 import { useT } from '../i18n'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 export default function DiffModal({
   path,
@@ -42,18 +42,17 @@ export default function DiffModal({
     }
   }, [path, original, modified])
 
-  return createPortal(
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal diff-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>{t('diff.title', { name: path.split('/').pop() ?? '' })}</span>
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent container={host.doc.body} className="diff-modal">
+        <DialogHeader>
+          <DialogTitle>{t('diff.title', { name: path.split('/').pop() ?? '' })}</DialogTitle>
           <Button size="sm" onClick={onClose}>
             {t('common.close')}
           </Button>
-        </div>
+        </DialogHeader>
         <div className="diff-body" ref={ref} />
-      </div>
-    </div>,
-    host.doc.body
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useHost } from '../lib/hostWindow'
 import { Check } from 'lucide-react'
 import { FileIcon } from './FileIcon'
@@ -7,6 +6,7 @@ import { score } from '../lib/fuzzy'
 import { isDocFile } from '../lib/mediaKind'
 import { useT } from '../i18n'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
 // Picks document files out of a workspace. Used by the notes panel to pull a
 // repo's existing markdown/text into notes, so a design doc written in the tree
@@ -75,7 +75,6 @@ export default function DocPicker({
   }
 
   const onKey = (e: React.KeyboardEvent): void => {
-    if (e.key === 'Escape') return onCancel()
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setSel((s) => Math.min(items.length - 1, s + 1))
@@ -95,9 +94,10 @@ export default function DocPicker({
 
   // Portalled: the notes panel lives inside a dockview group that clips overflow,
   // so an in-tree overlay would be cropped to the panel.
-  return createPortal(
-    <div className="modal-overlay palette-overlay" onMouseDown={onCancel}>
-      <div className="palette" onMouseDown={(e) => e.stopPropagation()}>
+  return (
+    <Dialog open onOpenChange={(o) => !o && onCancel()}>
+      <DialogContent container={host.doc.body} className="palette top-[12vh] translate-y-0">
+        <DialogTitle className="sr-only">{t('notes.importPlaceholder')}</DialogTitle>
         <input
           ref={inputRef}
           className="palette-input"
@@ -143,8 +143,7 @@ export default function DocPicker({
             {t('notes.importAction')}
           </Button>
         </div>
-      </div>
-    </div>,
-    host.doc.body
+      </DialogContent>
+    </Dialog>
   )
 }

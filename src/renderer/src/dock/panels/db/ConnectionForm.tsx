@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useHost } from '../../../lib/hostWindow'
 import type { ConnectionConfig, ConnectionInfo, DbKind, SslMode } from '../../../../../shared/db/types'
 import { ENGINE_KINDS, caps } from '../../../../../shared/db/engines'
 import { useT } from '../../../i18n'
 import { Button, NumberInput, Select, Switch, TextArea, TextInput } from '../../../components/ui/Controls'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 const COLORS = ['', '#e5534b', '#e0823d', '#c69026', '#57ab5a', '#39c5cf', '#539bf5', '#b083f0']
 
@@ -109,12 +109,14 @@ export default function ConnectionForm({
   const net = caps(cfg.kind).network
   const ready = !!cfg.host.trim() && (!net || !!cfg.user)
 
-  return createPortal(
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal dbx-form" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>{initial ? t('db.editConnection') : t('db.newConnection')}</span>
-        </div>
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent container={host.doc.body} className="dbx-form">
+        <DialogHeader>
+          <DialogTitle>
+            {initial ? t('db.editConnection') : t('db.newConnection')}
+          </DialogTitle>
+        </DialogHeader>
         <div className="dbx-form-body">
           <Row label={t('db.f.name')}>
             <TextInput value={cfg.name} placeholder={net ? `${cfg.user}@${cfg.host}` : fileName(cfg.host)} onChange={(e) => set('name', e.target.value)} autoFocus />
@@ -265,9 +267,8 @@ export default function ConnectionForm({
             {t('db.save')}
           </Button>
         </div>
-      </div>
-    </div>,
-    host.doc.body
+      </DialogContent>
+    </Dialog>
   )
 }
 
