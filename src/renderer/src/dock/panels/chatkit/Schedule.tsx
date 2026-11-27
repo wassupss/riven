@@ -3,6 +3,7 @@ import { Clock, X as XIcon } from 'lucide-react'
 import { useT } from '../../../i18n'
 import { useJobs, nextRunOf } from '../../../state/jobs'
 import { type Trigger } from '../../../lib/schedule'
+import { Button } from '@/components/ui/button'
 
 // "이 챗 예약": send the composer's text to THIS pane later, once or on a
 // repeat. Shared by the chat panes. It is a Job with a pane target (one
@@ -83,8 +84,8 @@ function SchedulePopover({
           </div>
           <div className="chat-sched-exact">
             <input type="datetime-local" className="ui-input" value={dt} onChange={(e) => setDt(e.target.value)} />
-            <button
-              className="ui-btn ui-btn-primary"
+            <Button
+              variant="primary"
               disabled={!dt}
               onClick={() => {
                 const ms = new Date(dt).getTime()
@@ -92,7 +93,7 @@ function SchedulePopover({
               }}
             >
               {t('chat.schedule.set')}
-            </button>
+            </Button>
           </div>
         </>
       ) : (

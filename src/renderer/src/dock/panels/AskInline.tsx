@@ -3,7 +3,16 @@ import { useAskUser } from '../../state/askUser'
 import { useT } from '../../i18n'
 import { scrollWithin } from '../../lib/scrollWithin'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
+
+// Option buttons: a neutral row. Only the keyboard's selection takes the accent border.
+const OPT =
+  'h-auto w-full justify-start whitespace-normal rounded-[var(--radius-full)] bg-[var(--bg)] px-[11px] py-1.5 text-left text-[length:var(--text-xs)] text-[var(--fg)] hover:border-[var(--edge-strong)] hover:bg-[var(--hover)]'
+const OPT_ON = 'border-[var(--accent-border)] bg-[var(--hover)]'
+const QUESTION = 'mb-2 text-[length:var(--text-sm)] leading-[1.5] whitespace-pre-wrap text-[var(--fg)]'
+const INPUT =
+  'box-border h-[var(--ctl-h)] min-w-0 flex-auto rounded-[var(--radius-sm)] border border-[var(--edge)] bg-[var(--bg)] px-2.5 font-[inherit] text-[length:var(--text-sm)] text-[var(--fg)] placeholder:text-[var(--fg-dim)] placeholder:opacity-70 focus:border-[var(--accent-border)] focus:outline-none'
 
 // The `ask_user` prompt, rendered INSIDE the conversation that asked it. Besides
 // the agent's options you can type your own answer or dismiss the question, so a
@@ -38,10 +47,10 @@ export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element
       <div ref={boxRef}>
         <Card className="cli-chat-ask expired">
           <CardContent>
-            <div className="ask-inline-q">{req.question}</div>
+            <div className="mb-2 text-[length:var(--text-sm)] leading-[1.5] whitespace-pre-wrap text-[var(--fg-dim)]">{req.question}</div>
           </CardContent>
           <CardFooter>
-            <span className="ask-inline-note">{t('ask.expired')}</span>
+            <span className="flex-1 text-[length:var(--text-2xs)] text-[var(--fg-dim)]">{t('ask.expired')}</span>
             <Button size="sm" variant="ghost" onClick={() => dismiss(req.id)}>
               {t('common.close')}
             </Button>
@@ -59,10 +68,10 @@ export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element
     <div ref={boxRef}>
       <Card className="cli-chat-ask">
         <CardContent>
-          <div className="ask-inline-q">{req.question}</div>
+          <div className={QUESTION}>{req.question}</div>
           {/* Vertical list: ↑/↓ moves, Enter picks, Esc dismisses. */}
           <div
-            className="ask-inline-opts"
+            className="flex flex-col gap-1 outline-none"
             ref={optsRef}
             tabIndex={0}
             role="listbox"
@@ -90,23 +99,25 @@ export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element
             }}
           >
             {req.options.map((o, i) => (
-              <button
+              <Button
                 key={i}
                 id={`ask-opt-${i}`}
                 role="option"
                 aria-selected={i === sel}
-                className={`ask-inline-opt${i === sel ? ' on' : ''}`}
+                className={`${OPT}${i === sel ? ` ${OPT_ON}` : ''}`}
                 onMouseEnter={() => setSel(i)}
                 onClick={() => answer(req.id, o)}
               >
                 {o}
-              </button>
+              </Button>
             ))}
           </div>
-          <div className="ask-inline-row">
+          <div className="mt-2 flex gap-1.5">
+            {/* A plain input, not the Input component: Input does not forward the ref
+                the arrow keys focus this field through. */}
             <input
               ref={inputRef}
-              className={`ask-inline-input${sel === req.options.length ? ' on' : ''}`}
+              className={cn(INPUT, sel === req.options.length && 'border-[var(--accent-border)]')}
               value={text}
               placeholder={t('ask.otherPlaceholder')}
               onFocus={() => setSel(req.options.length)}

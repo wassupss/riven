@@ -48,6 +48,7 @@ import {
 } from '../../lib/avatar'
 import '../../styles/agent-group.css'
 import { scrollWithin } from '../../lib/scrollWithin'
+import { Button } from '@/components/ui/button'
 
 // A member pane's tab title: "name · group" so the tab shows who it is and which
 // team it belongs to.
@@ -1269,22 +1270,23 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
           <div className="agp-actions">
             {mode === 'group' ? (
               <>
-                <button className="ui-btn ui-btn-default" onClick={() => setPreviewing((p) => !p)}>
+                <Button className="flex-auto min-w-0" onClick={() => setPreviewing((p) => !p)}>
                   {previewing ? <ArrowLeft size={13} /> : <Eye size={13} />}
                   {previewing ? t('team.backToSetup') : t('team.preview')}
-                </button>
-                <button className="ui-btn ui-btn-primary" onClick={doCreate}>
+                </Button>
+                <Button variant="primary" className="flex-auto min-w-0" onClick={doCreate}>
                   <Users size={13} /> {t('team.create')}
-                </button>
+                </Button>
               </>
             ) : (
-              <button
-                className="ui-btn ui-btn-primary agp-runbtn"
+              <Button
+                variant="primary"
+                className="agp-runbtn flex-auto min-w-0"
                 disabled={stages.filter((s) => s.name.trim()).length < MIN}
                 onClick={doCreatePipeline}
               >
                 <GitBranch size={13} /> {t('pipe.create')}
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -1433,26 +1435,26 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
           {!editing && <GroupTalk workspace={workspace} group={shown.group} />}
           <div className="agp-actions">
             {editing ? (
-              <button className="ui-btn ui-btn-primary" onClick={() => setEditing(false)}>
+              <Button variant="primary" className="flex-auto min-w-0" onClick={() => setEditing(false)}>
                 <Check size={13} /> {t('team.editDone')}
-              </button>
+              </Button>
             ) : (
               <>
-                <button className="ui-btn ui-btn-default" onClick={() => setEditing(true)}>
+                <Button className="flex-auto min-w-0" onClick={() => setEditing(true)}>
                   <Pencil size={13} /> {t('team.edit')}
-                </button>
-                <button className="ui-btn ui-btn-default" onClick={() => doAddToGroup(shown)}>
+                </Button>
+                <Button className="flex-auto min-w-0" onClick={() => doAddToGroup(shown)}>
                   <UserPlus size={13} /> {t('team.addToGroup')}
-                </button>
-                <button className="ui-btn ui-btn-default" onClick={() => void doAdoptIntoGroup(shown)}>
+                </Button>
+                <Button className="flex-auto min-w-0" onClick={() => void doAdoptIntoGroup(shown)}>
                   <TerminalSquare size={13} /> {t('team.adopt')}
-                </button>
-                <button
-                  className="ui-btn ui-btn-default agp-danger"
+                </Button>
+                <Button
+                  className="agp-danger flex-auto min-w-0"
                   onClick={() => doDeleteGroup(shown)}
                 >
                   <Trash2 size={13} /> {t('team.deleteGroup')}
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -1502,22 +1504,22 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
           </div>
           <div className="agp-actions">
             {!shownRun.done ? (
-              <button
-                className="ui-btn ui-btn-default agp-danger"
+              <Button
+                className="agp-danger flex-auto min-w-0"
                 onClick={() => cancelRun(shownRun.id)}
               >
                 <Square size={12} fill="currentColor" /> {t('pipe.stop')}
-              </button>
+              </Button>
             ) : (
-              <button
-                className="ui-btn ui-btn-default agp-danger"
+              <Button
+                className="agp-danger flex-auto min-w-0"
                 onClick={() => {
                   removeRun(shownRun.id)
                   setActiveTab(null)
                 }}
               >
                 <Trash2 size={13} /> {t('pipe.removeRun')}
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -1579,23 +1581,24 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
           </div>
           <div className="agp-actions">
             {pipelineRun && !pipelineRun.done ? (
-              <button
-                className="ui-btn ui-btn-default agp-danger"
+              <Button
+                className="agp-danger flex-auto min-w-0"
                 onClick={() => cancelRun(pipelineRun.id)}
               >
                 <Square size={12} fill="currentColor" /> {t('pipe.stop')}
-              </button>
+              </Button>
             ) : (
-              <button
-                className="ui-btn ui-btn-primary agp-runbtn"
+              <Button
+                variant="primary"
+                className="agp-runbtn flex-auto min-w-0"
                 disabled={runTask.trim() === ''}
                 onClick={() => void runPipeline(shownPipeline, runTask)}
               >
                 <GitBranch size={13} /> {t('pipe.run')}
-              </button>
+              </Button>
             )}
-            <button
-              className="ui-btn ui-btn-default agp-danger"
+            <Button
+              className="agp-danger flex-auto min-w-0"
               onClick={() => {
                 if (!window.confirm(t('pipe.confirmDelete', { name: shownPipeline.name }))) return
                 removePipeline(workspace, shownPipeline.id)
@@ -1603,7 +1606,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
               }}
             >
               <Trash2 size={13} /> {t('pipe.delete')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -1782,9 +1785,9 @@ function GroupTalk({ workspace, group }: { workspace: string; group: string }): 
           }}
         />
 
-        <button className="ui-btn ui-btn-primary" disabled={!text.trim()} onClick={() => void send()}>
+        <Button variant="primary" disabled={!text.trim()} onClick={() => void send()}>
           {t('team.send')}
-        </button>
+        </Button>
       </div>
     </div>
   )
@@ -1825,9 +1828,9 @@ function GoalBoard({ goal, workspace }: { goal: Goal; workspace: string }): JSX.
           <span>{t('goal.spend', { rounds: goal.round, turns: goal.turns, mins })}</span>
           {goal.artifact && <span className="agp-goal-artifact">{goal.artifact}</span>}
           {goal.status === 'open' && (
-            <button className="ui-btn ui-btn-default agp-danger" onClick={stop}>
+            <Button className="agp-danger" onClick={stop}>
               <Square size={12} /> {t('goal.stop')}
-            </button>
+            </Button>
           )}
         </div>
       </div>

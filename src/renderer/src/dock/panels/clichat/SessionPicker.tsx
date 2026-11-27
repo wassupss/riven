@@ -3,6 +3,7 @@ import { GitBranch, History, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useT, type TFn } from '../../../i18n'
 import { getSettings } from '../../../state/settings'
 import { Button } from '@/components/ui/button'
+import { Card, CardHeader, CardTitle } from '@/components/ui/card'
 
 // Past conversations of this workspace, from the CLI's own files (Claude
 // Code's transcripts, or Codex's rollouts started in this folder): resume
@@ -76,8 +77,8 @@ export default function SessionPicker({
   }
 
   return (
-    <div
-      className="chat-card cli-chat-sessions"
+    <Card
+      className="cli-chat-sessions"
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === 'Escape' && !editing) {
@@ -86,20 +87,20 @@ export default function SessionPicker({
         }
       }}
     >
-      <div className="chat-card-head">
+      <CardHeader className="gap-1.5 border-b border-[var(--edge)] py-[9px]">
         <History size={14} />
-        <span>{t('chat.resumeTitle')}</span>
+        <CardTitle>{t('chat.resumeTitle')}</CardTitle>
         <span className="cli-chat-spacer" />
         <Button size="sm" onClick={onNew}>
           <Plus size={12} /> {t('clichat.session.new')}
         </Button>
-      </div>
+      </CardHeader>
       {rows === null ? (
-        <div className="set-note">…</div>
+        <div className="set-note !px-3 !pt-2 !pb-2.5">…</div>
       ) : rows.length === 0 ? (
-        <div className="set-note">{t('chat.resumeEmpty')}</div>
+        <div className="set-note !px-3 !pt-2 !pb-2.5">{t('chat.resumeEmpty')}</div>
       ) : (
-        <div className="chat-card-scroll">
+        <div className="max-h-[260px] overflow-y-auto overscroll-contain p-1">
           {rows.map((r) => (
             <div key={r.id} className={`picker-row${r.id === current ? ' active' : ''}`}>
               {editing === r.id ? (
@@ -154,6 +155,6 @@ export default function SessionPicker({
           ))}
         </div>
       )}
-    </div>
+    </Card>
   )
 }

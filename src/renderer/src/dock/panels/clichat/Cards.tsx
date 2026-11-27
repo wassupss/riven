@@ -11,6 +11,8 @@ import {
   type CliPermission
 } from '../../../lib/cliChat'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import {
   Confirmation,
@@ -26,6 +28,14 @@ import {
 // - a numbered menu on the screen (plan approval, the folder trust dialog, a
 //   permission dialog left to the CLI), answered with arrow keys + Enter.
 // Every card can hand the question to the terminal view instead.
+
+// The question and menu rows. Neutral tones; only the keyboard's selection takes the accent.
+const QUESTION = 'text-[length:var(--text-sm)] leading-[1.5] whitespace-pre-wrap text-[var(--fg)]'
+const OPT =
+  'h-auto w-full justify-start whitespace-normal rounded-[var(--radius-full)] bg-[var(--bg)] px-[11px] py-1.5 text-left text-[length:var(--text-xs)] text-[var(--fg)] hover:border-[var(--edge-strong)] hover:bg-[var(--hover)]'
+const OPT_ON = 'border-[var(--accent-border)] bg-[var(--hover)]'
+const INPUT =
+  'min-w-0 flex-auto bg-[var(--bg)]'
 
 export function PermissionCard({
   chatKey,
@@ -104,30 +114,30 @@ export function QuestionCard({
         <CardContent className="space-y-2.5">
           {qs.map((question, i) => (
             <div key={i} className="cli-chat-q">
-              <div className="ask-inline-q">
+              <div className={QUESTION}>
                 {question.header && <span className="cli-chat-q-header">{question.header}</span>}
                 {question.question}
               </div>
-              <div className="ask-inline-opts">
+              <div className="flex flex-col gap-1 outline-none">
                 {question.options.map((o) => {
                   const on = (picked[i] ?? []).includes(o.label)
                   return (
-                    <button
+                    <Button
                       key={o.label}
-                      className={`ask-inline-opt${on ? ' on' : ''}`}
+                      className={cn(OPT, on && OPT_ON)}
                       title={o.description}
                       onClick={() => pick(i, o.label)}
                     >
                       {question.multiSelect && <span className="cli-chat-check">{on ? '☑' : '☐'}</span>}
                       {o.label}
                       {o.description && <span className="cli-chat-opt-desc">{o.description}</span>}
-                    </button>
+                    </Button>
                   )
                 })}
               </div>
-              <div className="ask-inline-row">
-                <input
-                  className="ask-inline-input"
+              <div className="mt-2 flex gap-1.5">
+                <Input
+                  className={INPUT}
                   value={other[i] ?? ''}
                   placeholder={t('ask.otherPlaceholder')}
                   onChange={(e) => {
@@ -198,22 +208,22 @@ export function MenuCard({
               <Markdown text={plan} />
             </div>
           )}
-          <div className="ask-inline-q">{menu.title || t('clichat.menu.title')}</div>
-          <div className="ask-inline-opts">
+          <div className={QUESTION}>{menu.title || t('clichat.menu.title')}</div>
+          <div className="flex flex-col gap-1 outline-none">
             {menu.options.map((o, i) => (
-              <button
+              <Button
                 key={i}
-                className={`ask-inline-opt${i === menu.selected ? ' on' : ''}`}
+                className={cn(OPT, i === menu.selected && OPT_ON)}
                 onClick={() => (o.input ? setTyping(i) : window.api.cliChat.menu(chatKey, i))}
               >
                 {i + 1}. {o.label}
-              </button>
+              </Button>
             ))}
           </div>
           {typing != null && (
-            <div className="ask-inline-row">
-              <input
-                className="ask-inline-input on"
+            <div className="mt-2 flex gap-1.5">
+              <Input
+                className={cn(INPUT, 'border-[var(--accent-border)]')}
                 autoFocus
                 value={text}
                 placeholder={menu.options[typing]?.label}

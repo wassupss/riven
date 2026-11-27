@@ -9,6 +9,7 @@ import { Segmented } from '../components/ui/Controls'
 import PanelBgEditor, { BgThumb } from '../components/PanelBgEditor'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { SettingsRow } from '@/components/ui/settings-row'
 
 // Tab menu > 배경 설정: one panel's own background. Kind default (absent in the
 // pane state), none ('none'), or its own (a PanelBg), saved with the pane in
@@ -76,7 +77,7 @@ export default function PanelBgDialog({
           </Button>
         </DialogHeader>
         <div className="modal-body pbg-modal-body">
-          <div className="set-row">
+          <SettingsRow>
             <Segmented<Mode>
               value={mode}
               onChange={pickMode}
@@ -86,17 +87,14 @@ export default function PanelBgDialog({
                 { value: 'none', label: t('bg.off') }
               ]}
             />
-          </div>
+          </SettingsRow>
           {mode === 'default' && (
-            <div className="set-row">
-              <div className="set-rowinfo">
-                <span className="set-rowtitle">{t('bg.kindDefault', { kind: t(PANEL_BG_KIND_LABEL[kind]) })}</span>
-                <span className="set-rowdesc">{t('bg.kindDefaultDesc')}</span>
-              </div>
-              <div className="set-rowctl">
-                <BgThumb bg={kindBg} />
-              </div>
-            </div>
+            <SettingsRow
+              title={t('bg.kindDefault', { kind: t(PANEL_BG_KIND_LABEL[kind]) })}
+              desc={t('bg.kindDefaultDesc')}
+            >
+              <BgThumb bg={kindBg} />
+            </SettingsRow>
           )}
           {mode === 'own' && (
             <PanelBgEditor value={own} onChange={onEdit} seed={kindBg ?? PANEL_BG_LOOK} />

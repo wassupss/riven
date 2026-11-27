@@ -6,6 +6,19 @@ import { addTerminal } from '../../registry'
 import { promptInput } from '../../../components/promptInput'
 import { scrollWithin } from '../../../lib/scrollWithin'
 import { Button } from '@/components/ui/button'
+import { Card, CardHeader, CardTitle } from '@/components/ui/card'
+
+// The rows of a card are keyboard-navigable: the highlighted row gets the accent
+// tint, and the card's notes keep the padding they had in the old card. The
+// legacy base rules are unlayered, so these overrides are marked important.
+const NAV_CARD = [
+  'focus-within:border-[var(--accent-border)]',
+  '[&_.mcp-item.active]:!bg-[color-mix(in_srgb,var(--accent)_22%,var(--bg-2))] [&_.mcp-item.active]:font-medium',
+  '[&_.picker-item.active]:!bg-[color-mix(in_srgb,var(--accent)_22%,var(--bg-2))] [&_.picker-item.active]:font-medium',
+  '[&_.picker-item.active_.picker-title]:!text-[var(--accent)]',
+  '[&_.mcp-name]:!mr-2'
+].join(' ')
+const NOTE = 'set-note !px-3 !pt-2 !pb-2.5'
 
 // Inline cards a chat answers a riven command with (/mcp, /model), drawn in
 // the transcript and keyboard-navigable. Shared by the chat panes.
@@ -259,81 +272,86 @@ export function McpCard({
   }, [servers, ref])
 
   return (
-    <div className="chat-card" tabIndex={0} ref={ref} onKeyDown={onKeyDown}>
-      <div className="chat-card-head">
-        <Server size={14} />
-        <span>{t('chat.mcpTitle')}</span>
-        <button
-          className="chat-card-refresh"
-          title={t('common.refresh')}
-          onClick={() => void load(true)}
-        >
-          <RotateCw size={12} />
-        </button>
-      </div>
-      {servers === null ? (
-        <CardSkeleton />
-      ) : list.length === 0 ? (
-        <div className="set-note">{t('chat.mcpEmpty')}</div>
-      ) : (
-        list.map((s, i) => (
-          <div key={s.name}>
-            {/* The list is sorted by origin, so a change of origin starts a group. */}
-            {(i === 0 || list[i - 1].origin !== s.origin) && (
-              <div className="mcp-group">
-                {t(s.origin === 'custom' ? 'chat.mcpGroupCustom' : 'chat.mcpGroupManaged')}
-              </div>
-            )}
-            <div
-              className={`mcp-item${index === i ? ' active' : ''}`}
-              onMouseMove={() => index !== i && setIndex(i)}
-            >
-              <span className={`mcp-dot ${s.status}`} />
-              <span className="mcp-name" title={s.url}>
-                {s.name}
-              </span>
-              {busyName === s.name ? (
-                <span className="mcp-status">
-                  <Loader2 size={12} className="spin" />
-                </span>
-              ) : s.status === 'connected' ? (
-                <Button size="sm" onClick={() => void logout(s.name)}>
-                  {t('chat.mcpLogout')}
-                </Button>
-              ) : s.status === 'pending' ? (
-                <Button size="sm" onClick={() => void approve(s.name)}>
-                  {t('chat.mcpApprove')}
-                </Button>
-              ) : (
-                <Button size="sm" onClick={() => void login(s.name)}>
-                  {t('chat.mcpLoginBtn')}
-                </Button>
+    // The focus target is this wrapper (the ref needs a DOM node Card does not
+    // forward). shrink-0 keeps it at content height in the transcript's flex column.
+    <div tabIndex={0} ref={ref} onKeyDown={onKeyDown} className="shrink-0 outline-none">
+      <Card className={NAV_CARD}>
+        <CardHeader className="border-b border-[var(--edge)] py-[9px]">
+          <Server size={14} />
+          <CardTitle>{t('chat.mcpTitle')}</CardTitle>
+          <Button
+            variant="ghost"
+            title={t('common.refresh')}
+            className="ml-auto h-[22px] w-6 px-0 text-[var(--fg-dim)]"
+            onClick={() => void load(true)}
+          >
+            <RotateCw size={12} />
+          </Button>
+        </CardHeader>
+        {servers === null ? (
+          <CardSkeleton />
+        ) : list.length === 0 ? (
+          <div className={NOTE}>{t('chat.mcpEmpty')}</div>
+        ) : (
+          list.map((s, i) => (
+            <div key={s.name}>
+              {/* The list is sorted by origin, so a change of origin starts a group. */}
+              {(i === 0 || list[i - 1].origin !== s.origin) && (
+                <div className="mcp-group">
+                  {t(s.origin === 'custom' ? 'chat.mcpGroupCustom' : 'chat.mcpGroupManaged')}
+                </div>
               )}
+              <div
+                className={`mcp-item${index === i ? ' active' : ''}`}
+                onMouseMove={() => index !== i && setIndex(i)}
+              >
+                <span className={`mcp-dot ${s.status}`} />
+                <span className="mcp-name" title={s.url}>
+                  {s.name}
+                </span>
+                {busyName === s.name ? (
+                  <span className="mcp-status">
+                    <Loader2 size={12} className="spin" />
+                  </span>
+                ) : s.status === 'connected' ? (
+                  <Button size="sm" onClick={() => void logout(s.name)}>
+                    {t('chat.mcpLogout')}
+                  </Button>
+                ) : s.status === 'pending' ? (
+                  <Button size="sm" onClick={() => void approve(s.name)}>
+                    {t('chat.mcpApprove')}
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={() => void login(s.name)}>
+                    {t('chat.mcpLoginBtn')}
+                  </Button>
+                )}
+              </div>
             </div>
-          </div>
-        ))
-      )}
-      <div className="mcp-actions">
-        <Button
-          size="sm"
-          className={servers && index === list.length ? 'active' : undefined}
-          onMouseMove={() => setIndex(list.length)}
-          onClick={() => useUI.getState().openSettings('ai')}
-        >
-          {t('chat.mcpRivenTools')}
-        </Button>
-        <Button
-          size="sm"
-          className={servers && index === list.length + 1 ? 'active' : undefined}
-          onMouseMove={() => setIndex(list.length + 1)}
-          onClick={() => void add()}
-        >
-          {t('chat.mcpAdd')}
-        </Button>
-      </div>
-      <div className={error ? 'set-note mcp-error' : 'set-note'}>
-        {error || t('chat.mcpAuthNote')}
-      </div>
+          ))
+        )}
+        <div className="mcp-actions">
+          <Button
+            size="sm"
+            className={servers && index === list.length ? 'active' : undefined}
+            onMouseMove={() => setIndex(list.length)}
+            onClick={() => useUI.getState().openSettings('ai')}
+          >
+            {t('chat.mcpRivenTools')}
+          </Button>
+          <Button
+            size="sm"
+            className={servers && index === list.length + 1 ? 'active' : undefined}
+            onMouseMove={() => setIndex(list.length + 1)}
+            onClick={() => void add()}
+          >
+            {t('chat.mcpAdd')}
+          </Button>
+        </div>
+        <div className={error ? `${NOTE} mcp-error` : NOTE}>
+          {error || t('chat.mcpAuthNote')}
+        </div>
+      </Card>
     </div>
   )
 }
@@ -365,22 +383,24 @@ export function ModelCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return (
-    <div className="chat-card" tabIndex={0} ref={ref} onKeyDown={onKeyDown}>
-      <div className="chat-card-head">
-        <Bot size={14} />
-        <span>{t('chat.modelTitle')}</span>
-      </div>
-      {models.map((m, i) => (
-        <button
-          key={m}
-          className={`picker-item model-row${index === i ? ' active' : ''}`}
-          onMouseMove={() => index !== i && setIndex(i)}
-          onClick={() => onPick(m)}
-        >
-          <span className="picker-title">{label(m)}</span>
-          {m === current && <Check size={13} className="model-check" />}
-        </button>
-      ))}
+    <div tabIndex={0} ref={ref} onKeyDown={onKeyDown} className="shrink-0 outline-none">
+      <Card className={NAV_CARD}>
+        <CardHeader className="border-b border-[var(--edge)] py-[9px]">
+          <Bot size={14} />
+          <CardTitle>{t('chat.modelTitle')}</CardTitle>
+        </CardHeader>
+        {models.map((m, i) => (
+          <button
+            key={m}
+            className={`picker-item model-row${index === i ? ' active' : ''}`}
+            onMouseMove={() => index !== i && setIndex(i)}
+            onClick={() => onPick(m)}
+          >
+            <span className="picker-title">{label(m)}</span>
+            {m === current && <Check size={13} className="model-check" />}
+          </button>
+        ))}
+      </Card>
     </div>
   )
 }
