@@ -145,8 +145,25 @@ async fn list_ports(folder: &str) -> Vec<(u16, i64, String)> {
   out
 }
 
+/// The dev servers of a workspace, as chips. riven's own listeners (its loopback
+/// servers, the test hook, and any other riven instance) are not dev servers, so
+/// they are left out here; ports_kill refuses them for the same reason.
 pub async fn ports_list(folder: &str) -> Value {
-  Value::Array(list_ports(folder).await.into_iter().map(|(port, pid, name)| json!({ "port": port, "pid": pid, "name": name })).collect())
+  let me = std::process::id() as i64;
+  Value::Array(
+    list_ports(folder)
+      .await
+      .into_iter()
+      .filter(|(_, pid, name)| *pid != me && !is_riven_process(name))
+      .map(|(port, pid, name)| json!({ "port": port, "pid": pid, "name": name }))
+      .collect(),
+  )
+}
+
+/// riven's own binaries (riven, riven-tauri, the dev build) by name.
+fn is_riven_process(name: &str) -> bool {
+  let n = name.trim().to_ascii_lowercase();
+  n == "riven" || n.starts_with("riven-")
 }
 
 fn alive(pid: i64) -> bool {
@@ -397,5 +414,24 @@ pub async fn diagnostics_run(root: &str, kind: &str) -> Value {
     run_eslint(root).await
   } else {
     run_tsc(root).await
+  }
+}
+
+#[cfg(test)]
+mod riven_process_tests {
+  use super::is_riven_process;
+
+  #[test]
+  fn riven_binaries_are_not_dev_servers() {
+    assert!(is_riven_process("riven"));
+    assert!(is_riven_process("riven-tauri"));
+    assert!(is_riven_process("Riven-Tauri"));
+  }
+
+  #[test]
+  fn other_servers_are_dev_servers() {
+    assert!(!is_riven_process("node"));
+    assert!(!is_riven_process("python3"));
+    assert!(!is_riven_process("rivendell-server"));
   }
 }
