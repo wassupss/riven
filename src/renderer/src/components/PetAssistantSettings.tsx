@@ -13,6 +13,7 @@ import type { PetBrief } from '../state/pet'
 import { useSession, workspaceName, pathOf } from '../state/session'
 import { Button, Segmented, Select, Switch, TextArea } from './ui/Controls'
 import ModelOptions from './ModelOptions'
+import { SettingsRow } from './ui/settings-row'
 
 // ---------------------------------------------------------------------------
 // Settings > 리븐펫 > a pet's 비서 설정 (펫 비서): whether talking to it goes to
@@ -68,15 +69,9 @@ export default function PetAssistantSettings({
 
   return (
     <div className="pas-panel">
-      <div className="set-row">
-        <div className="set-rowinfo">
-          <span className="set-rowtitle">{t('pet.assist.useAs')}</span>
-          <span className="set-rowdesc">{t('pet.assist.useAsDesc')}</span>
-        </div>
-        <div className="set-rowctl">
-          <Switch checked={cfg.on} label={t('pet.assist.useAs')} onChange={(on) => set({ on })} />
-        </div>
-      </div>
+      <SettingsRow title={t('pet.assist.useAs')} desc={t('pet.assist.useAsDesc')}>
+        <Switch checked={cfg.on} label={t('pet.assist.useAs')} onChange={(on) => set({ on })} />
+      </SettingsRow>
       <fieldset className="pas-fields" disabled={!cfg.on}>
         <label className="pas-field">
           <span className="pas-label">{t('pet.assist.role')}</span>

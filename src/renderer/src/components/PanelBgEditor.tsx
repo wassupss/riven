@@ -19,6 +19,7 @@ import {
   type PanelBgFit
 } from '../state/panelBackground'
 import '../styles/panel-background.css'
+import { SettingsRow } from './ui/settings-row'
 
 // One background's editor: image (pick, replace, remove), layout, size, a live
 // placement preview with a 3x3 anchor grid, strength and blur. Used for a kind
@@ -33,12 +34,7 @@ const ANCHOR_LABEL = ['tl', 't', 'tr', 'l', 'c', 'r', 'bl', 'b', 'br'].map((k) =
 
 function Line({ title, children }: { title: string; children: ReactNode }): JSX.Element {
   return (
-    <div className="set-row">
-      <div className="set-rowinfo">
-        <span className="set-rowtitle">{title}</span>
-      </div>
-      <div className="set-rowctl">{children}</div>
-    </div>
+    <SettingsRow title={title}>{children}</SettingsRow>
   )
 }
 

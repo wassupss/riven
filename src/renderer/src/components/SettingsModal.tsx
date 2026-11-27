@@ -1,6 +1,6 @@
 import type { CliUpdateState } from '../../../preload/index'
 import { Loader2 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { addTerminal } from '../dock/registry'
 import { useUI, type SettingsTab } from '../state/ui'
@@ -9,6 +9,7 @@ import { THEMES, applyTheme } from '../state/themes'
 import { CURATED_FONTS, injectFont } from '../state/fonts'
 import { MCP_TOOL_LABELS } from '../state/mcpTools'
 import { Button, NumberInput, Segmented, Select, Switch, TextArea, TextInput } from './ui/Controls'
+import { SettingsDesc, SettingsNote, SettingsRow } from './ui/settings-row'
 import KeybindingsSettings from '../keybindings/KeybindingsSettings'
 import AccountSettings from './AccountSettings'
 import RemoteSettings from './RemoteSettings'
@@ -99,18 +100,6 @@ function FontField({ value, onChange }: { value: string; onChange: (v: string) =
 }
 
 // Native settings row: a title + description on the left, control on the right.
-function Row({ title, desc, children }: { title: string; desc?: string; children: ReactNode }): JSX.Element {
-  return (
-    <div className="set-row">
-      <div className="set-rowinfo">
-        <span className="set-rowtitle">{title}</span>
-        {desc && <span className="set-rowdesc">{desc}</span>}
-      </div>
-      <div className="set-rowctl">{children}</div>
-    </div>
-  )
-}
-
 // A row whose control is a toggle switch.
 function ToggleRow({
   title,
@@ -126,9 +115,9 @@ function ToggleRow({
   disabled?: boolean
 }): JSX.Element {
   return (
-    <Row title={title} desc={desc}>
-      <Switch checked={checked} onChange={onChange} disabled={disabled} />
-    </Row>
+    <SettingsRow title={title} desc={desc}>
+      <Switch checked={checked} onChange={onChange} disabled={disabled} label={title} />
+    </SettingsRow>
   )
 }
 
@@ -144,15 +133,15 @@ function PanelBackgroundSettings(): JSX.Element {
   return (
     <>
       <div className="section-label">{t('bg.section')}</div>
-      <div className="set-rowdesc pbg-section-desc">{t('bg.sectionDesc')}</div>
+      <SettingsDesc className="pbg-section-desc">{t('bg.sectionDesc')}</SettingsDesc>
       {PANEL_BG_KINDS.map((k) => (
         <div key={k} className={`pbg-kind${open === k ? ' open' : ''}`}>
-          <Row title={t(PANEL_BG_KIND_LABEL[k])}>
+          <SettingsRow title={t(PANEL_BG_KIND_LABEL[k])}>
             <BgThumb bg={kinds[k]} />
             <Button onClick={() => setOpen(open === k ? null : k)} aria-expanded={open === k}>
               {open === k ? t('common.close') : t('bg.edit')}
             </Button>
-          </Row>
+          </SettingsRow>
           {open === k && (
             <PanelBgEditor
               value={kinds[k] ?? null}
@@ -197,8 +186,8 @@ function DetectedClis(): JSX.Element {
     })
   }, [])
 
-  if (clis === null) return <div className="set-note">{t('settings.cliDetecting')}</div>
-  if (clis.length === 0) return <div className="set-note">{t('settings.cliNone')}</div>
+  if (clis === null) return <SettingsNote>{t('settings.cliDetecting')}</SettingsNote>
+  if (clis.length === 0) return <SettingsNote>{t('settings.cliNone')}</SettingsNote>
   return (
     <>
       {clis.map((c) => {
@@ -206,7 +195,7 @@ function DetectedClis(): JSX.Element {
         const running = u?.status === 'running'
         return (
           <div key={c.cmd}>
-            <Row title={c.name} desc={c.path}>
+            <SettingsRow title={c.name} desc={c.path}>
               <span className="cli-chip ok">{c.version ? `v${c.version}` : t('settings.cliFound')}</span>
               <Button
                 title={t('settings.cliUpdateDesc')}
@@ -221,9 +210,9 @@ function DetectedClis(): JSX.Element {
                   t('settings.cliUpdate')
                 )}
               </Button>
-            </Row>
+            </SettingsRow>
             {u && u.status !== 'running' && (
-              <div className={u.status === 'failed' ? 'set-note mcp-error' : 'set-note'}>
+              <SettingsNote className={u.status === 'failed' ? 'mcp-error' : undefined}>
                 {u.status === 'failed'
                   ? t('settings.cliUpdateFailed', { why: u.output.split('\n').slice(-3).join(' ') })
                   : u.from && u.to && u.from !== u.to
@@ -234,7 +223,7 @@ function DetectedClis(): JSX.Element {
                     t('settings.cliRestarted', { n: String(u.restarted) }) +
                     (u.deferred > 0 ? ' · ' + t('settings.cliRestartBusy', { n: String(u.deferred) }) : '')
                   : ''}
-              </div>
+              </SettingsNote>
             )}
           </div>
         )
@@ -242,7 +231,7 @@ function DetectedClis(): JSX.Element {
       {/* After an update the panes on that CLI are restarted automatically. This
           is for the other cases — a CLI updated outside riven, say. It replaces
           each pane's process and resumes the same conversation, in place. */}
-      <Row title={t('settings.cliRestart')} desc={t('settings.cliRestartDesc')}>
+      <SettingsRow title={t('settings.cliRestart')} desc={t('settings.cliRestartDesc')}>
         <Button
           onClick={() => {
             setRev((n) => n + 1)
@@ -251,14 +240,14 @@ function DetectedClis(): JSX.Element {
         >
           {t('settings.cliRestart')}
         </Button>
-      </Row>
+      </SettingsRow>
       {restart && (
-        <div className="set-note">
+        <SettingsNote>
           {t('settings.cliRestarted', { n: String(restart.restarted) })}
           {restart.busy > 0 ? ' · ' + t('settings.cliRestartBusy', { n: String(restart.busy) }) : ''}
-        </div>
+        </SettingsNote>
       )}
-      <div className="set-note">{t('settings.cliUpdateDesc')}</div>
+      <SettingsNote>{t('settings.cliUpdateDesc')}</SettingsNote>
     </>
   )
 }
@@ -341,7 +330,7 @@ export default function SettingsModal(): JSX.Element | null {
             {tab === 'general' && (
               <>
                 <div className="section-label">{t('settings.appearance')}</div>
-                <Row title={t('settings.language')} desc={t('settings.languageDesc')}>
+                <SettingsRow title={t('settings.language')} desc={t('settings.languageDesc')}>
                   <Segmented
                     value={settings.language}
                     onChange={(v) => upd('language', v)}
@@ -350,8 +339,8 @@ export default function SettingsModal(): JSX.Element | null {
                       { value: 'en', label: 'English' }
                     ]}
                   />
-                </Row>
-                <Row title={t('settings.uiScale')} desc={t('settings.uiScaleDesc')}>
+                </SettingsRow>
+                <SettingsRow title={t('settings.uiScale')} desc={t('settings.uiScaleDesc')}>
                   <div className="ui-seg">
                     <button
                       className="ui-seg-btn"
@@ -383,7 +372,7 @@ export default function SettingsModal(): JSX.Element | null {
                       +
                     </button>
                   </div>
-                </Row>
+                </SettingsRow>
 
                 <div className="section-label">{t('settings.theme')}</div>
                 <div className="theme-swatches">
@@ -414,13 +403,13 @@ export default function SettingsModal(): JSX.Element | null {
                 />
 
                 <div className="section-label">{t('settings.browserSection')}</div>
-                <Row title={t('settings.searchEngine')} desc={t('settings.searchEngineDesc')}>
+                <SettingsRow title={t('settings.searchEngine')} desc={t('settings.searchEngineDesc')}>
                   <TextInput
-                    className="set-grow"
+                    className="w-[320px] max-w-full"
                     value={settings.browserSearch}
                     onChange={(e) => upd('browserSearch', e.target.value)}
                   />
-                </Row>
+                </SettingsRow>
 
                 <div className="section-label">{t('settings.powerSection')}</div>
                 <ToggleRow
@@ -431,12 +420,12 @@ export default function SettingsModal(): JSX.Element | null {
                 />
 
                 <div className="section-label">{t('settings.advanced')}</div>
-                <Row title={t('settings.configFile')} desc={t('settings.configFileDesc')}>
+                <SettingsRow title={t('settings.configFile')} desc={t('settings.configFileDesc')}>
                   <Button onClick={() => window.api.config.reveal('settings.json')}>
                     {t('settings.openFile')}
                   </Button>
-                </Row>
-                <Row title={t('settings.resetAll')} desc={t('settings.resetAllDesc')}>
+                </SettingsRow>
+                <SettingsRow title={t('settings.resetAll')} desc={t('settings.resetAllDesc')}>
                   <Button
                     onClick={() => {
                       if (window.confirm(t('settings.resetConfirm'))) {
@@ -447,31 +436,31 @@ export default function SettingsModal(): JSX.Element | null {
                   >
                     {t('settings.resetAll')}
                   </Button>
-                </Row>
+                </SettingsRow>
               </>
             )}
             {tab === 'editor' && (
               <>
                 <div className="section-label">{t('settings.editor')}</div>
-                <Row title={t('settings.fontFamily')} desc={t('settings.fontFamilyDesc')}>
+                <SettingsRow title={t('settings.fontFamily')} desc={t('settings.fontFamilyDesc')}>
                   <FontField value={settings.editorFontFamily} onChange={(v) => upd('editorFontFamily', v)} />
-                </Row>
-                <Row title={t('settings.fontSize')}>
+                </SettingsRow>
+                <SettingsRow title={t('settings.fontSize')}>
                   <NumberInput
                     min={8}
                     max={32}
                     value={settings.editorFontSize}
                     onChange={(e) => upd('editorFontSize', Number(e.target.value))}
                   />
-                </Row>
-                <Row title={t('settings.tabSize')} desc={t('settings.tabSizeDesc')}>
+                </SettingsRow>
+                <SettingsRow title={t('settings.tabSize')} desc={t('settings.tabSizeDesc')}>
                   <NumberInput
                     min={1}
                     max={8}
                     value={settings.editorTabSize}
                     onChange={(e) => upd('editorTabSize', Math.max(1, Math.min(8, Number(e.target.value))))}
                   />
-                </Row>
+                </SettingsRow>
                 <ToggleRow
                   title={t('settings.wordWrap')}
                   desc={t('settings.wordWrapDesc')}
@@ -502,21 +491,21 @@ export default function SettingsModal(): JSX.Element | null {
             {tab === 'terminal' && (
               <>
                 <div className="section-label">{t('settings.terminal')}</div>
-                <Row title={t('settings.fontFamily')}>
+                <SettingsRow title={t('settings.fontFamily')}>
                   <FontField
                     value={settings.terminalFontFamily}
                     onChange={(v) => upd('terminalFontFamily', v)}
                   />
-                </Row>
-                <Row title={t('settings.fontSize')}>
+                </SettingsRow>
+                <SettingsRow title={t('settings.fontSize')}>
                   <NumberInput
                     min={8}
                     max={32}
                     value={settings.terminalFontSize}
                     onChange={(e) => upd('terminalFontSize', Number(e.target.value))}
                   />
-                </Row>
-                <Row title={t('settings.termCursorStyle')}>
+                </SettingsRow>
+                <SettingsRow title={t('settings.termCursorStyle')}>
                   <select
                     className="ui-select"
                     value={settings.terminalCursorStyle}
@@ -526,13 +515,13 @@ export default function SettingsModal(): JSX.Element | null {
                     <option value="bar">{t('settings.cursorBar')}</option>
                     <option value="underline">{t('settings.cursorUnderline')}</option>
                   </select>
-                </Row>
+                </SettingsRow>
                 <ToggleRow
                   title={t('settings.termCursorBlink')}
                   checked={settings.terminalCursorBlink}
                   onChange={(v) => upd('terminalCursorBlink', v)}
                 />
-                <Row title={t('settings.termScrollback')} desc={t('settings.termScrollbackDesc')}>
+                <SettingsRow title={t('settings.termScrollback')} desc={t('settings.termScrollbackDesc')}>
                   <NumberInput
                     min={200}
                     max={100000}
@@ -540,7 +529,7 @@ export default function SettingsModal(): JSX.Element | null {
                     value={settings.terminalScrollback}
                     onChange={(e) => upd('terminalScrollback', Number(e.target.value))}
                   />
-                </Row>
+                </SettingsRow>
                 <ToggleRow
                   title={t('settings.termCopyOnSelect')}
                   desc={t('settings.termCopyOnSelectDesc')}
@@ -553,7 +542,7 @@ export default function SettingsModal(): JSX.Element | null {
                   checked={settings.terminalRightClickPaste}
                   onChange={(v) => upd('terminalRightClickPaste', v)}
                 />
-                <Row title={t('settings.termColors')}>
+                <SettingsRow title={t('settings.termColors')}>
                   <label className="ui-colorwell" title={t('settings.termBg')}>
                     <input
                       type="color"
@@ -575,7 +564,7 @@ export default function SettingsModal(): JSX.Element | null {
                       onChange={(e) => upd('terminalCursor', e.target.value)}
                     />
                   </label>
-                </Row>
+                </SettingsRow>
 
               </>
             )}
@@ -631,7 +620,7 @@ export default function SettingsModal(): JSX.Element | null {
                 <div className="section-label">{t('pet.display')}</div>
                 <ToggleRow title={t('pet.showPet')} checked={settings.petShow} onChange={(v) => upd('petShow', v)} />
                 {settings.petShow && (
-                  <Row title={t('pet.where')}>
+                  <SettingsRow title={t('pet.where')}>
                     <Segmented
                       value={settings.petDetached ? 'outside' : 'inside'}
                       options={[
@@ -640,7 +629,7 @@ export default function SettingsModal(): JSX.Element | null {
                       ]}
                       onChange={(v) => upd('petDetached', v === 'outside')}
                     />
-                  </Row>
+                  </SettingsRow>
                 )}
                 {/* Only its own window can be lifted above other apps. */}
                 {settings.petShow && settings.petDetached && (
@@ -650,7 +639,7 @@ export default function SettingsModal(): JSX.Element | null {
                 <PetNestSettings />
 
                 <div className="section-label">{t('settings.petBreak')}</div>
-                <Row title={t('settings.petBreakEvery')} desc={t('settings.petBreakDesc')}>
+                <SettingsRow title={t('settings.petBreakEvery')} desc={t('settings.petBreakDesc')}>
                   <Select value={String(settings.petBreakMin)} onChange={(e) => upd('petBreakMin', Number(e.target.value))}>
                     {[30, 45, 60, 90, 120].map((n) => (
                       <option key={n} value={n}>
@@ -659,7 +648,7 @@ export default function SettingsModal(): JSX.Element | null {
                     ))}
                     <option value={0}>{t('settings.petBreakOff')}</option>
                   </Select>
-                </Row>
+                </SettingsRow>
               </>
             )}
 
@@ -672,7 +661,7 @@ export default function SettingsModal(): JSX.Element | null {
                 <OsPermissions />
 
                 <div className="section-label">{t('settings.perm.modeSection')}</div>
-                <Row title={t('settings.ai.defaultMode')} desc={t('settings.defaultPermModeDesc')}>
+                <SettingsRow title={t('settings.ai.defaultMode')} desc={t('settings.defaultPermModeDesc')}>
                   <Select
                     value={settings.defaultPermissionMode}
                     onChange={(e) => upd('defaultPermissionMode', e.target.value)}
@@ -681,14 +670,14 @@ export default function SettingsModal(): JSX.Element | null {
                     <option value="acceptEdits">{t('chat.mode.acceptEdits')}</option>
                     <option value="default">{t('chat.mode.ask')}</option>
                   </Select>
-                </Row>
+                </SettingsRow>
 
                 {/* Pre-approval, not prohibition: a tool switched off here is
                     simply not in --allowedTools, so the CLI asks before using
                     it. "Let it read, ask me before it writes" was not
                     expressible at all before — the list was hardcoded. */}
                 <div className="section-label">{t('settings.perm.toolsSection')}</div>
-                <div className="set-note">{t('settings.perm.toolsDesc')}</div>
+                <SettingsNote>{t('settings.perm.toolsDesc')}</SettingsNote>
                 {BUILTIN_TOOLS.map((name) => (
                   <ToggleRow
                     key={name}
@@ -734,7 +723,7 @@ export default function SettingsModal(): JSX.Element | null {
                 <DetectedClis />
 
                 <div className="section-label">{t('settings.agentDefaults')}</div>
-                <Row title={t('settings.ai.defaultModel')} desc={t('settings.defaultModelDesc')}>
+                <SettingsRow title={t('settings.ai.defaultModel')} desc={t('settings.defaultModelDesc')}>
                   <Select
                     value={settings.defaultChatModel}
                     onChange={(e) => upd('defaultChatModel', e.target.value)}
@@ -745,7 +734,7 @@ export default function SettingsModal(): JSX.Element | null {
                       current={settings.defaultChatModel}
                     />
                   </Select>
-                </Row>
+                </SettingsRow>
                 <ToggleRow
                   title={t('settings.autoTitle')}
                   desc={t('settings.autoTitleDesc')}
@@ -754,7 +743,7 @@ export default function SettingsModal(): JSX.Element | null {
                 />
 
                 <div className="section-label">{t('settings.promptSection')}</div>
-                <div className="set-note">{t('settings.ai.globalPromptNote')}</div>
+                <SettingsNote>{t('settings.ai.globalPromptNote')}</SettingsNote>
                 <TextArea
                   rows={4}
                   value={settings.globalPrompt}
@@ -763,7 +752,7 @@ export default function SettingsModal(): JSX.Element | null {
                 />
 
                 <div className="section-label">{t('settings.snippets')}</div>
-                <div className="set-note">{t('settings.snippetsHint')}</div>
+                <SettingsNote>{t('settings.snippetsHint')}</SettingsNote>
                 {settings.snippets.map((s, i) => (
                   <div className="snippet-row" key={i}>
                     <TextInput
@@ -805,7 +794,7 @@ export default function SettingsModal(): JSX.Element | null {
                 </Button>
 
                 <div className="section-label">{t('settings.ai.mcpSection')}</div>
-                <div className="set-note">{t('settings.ai.mcpNote')}</div>
+                <SettingsNote>{t('settings.ai.mcpNote')}</SettingsNote>
                 {MCP_TOOL_LABELS.map((tool) => (
                   <ToggleRow
                     key={tool.name}

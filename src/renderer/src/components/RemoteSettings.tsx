@@ -8,6 +8,7 @@ import { useSettings } from '../state/settings'
 import { cancelInvite, newInvite, resetRemote, revokeDevice, useRemote } from '../state/remote'
 import { useUI } from '../state/ui'
 import { Button, Switch } from './ui/Controls'
+import { SettingsRow } from './ui/settings-row'
 
 // Settings › 원격 제어. Adding a phone shows a QR code carrying a one-time
 // invite that lapses after 10 minutes; the phone app scans it and this machine
@@ -62,56 +63,34 @@ export default function RemoteSettings(): JSX.Element {
   return (
     <div className="remote-set">
       <div className="section-label">{t('remote.title')}</div>
-      <div className="set-row">
-        <div className="set-rowinfo">
-          <span className="set-rowtitle">{t('remote.enable')}</span>
-          <span className="set-rowdesc">{t('remote.enableDesc')}</span>
-        </div>
-        <div className="set-rowctl">
-          <Switch checked={enabled} onChange={toggle} />
-        </div>
-      </div>
+      <SettingsRow title={t('remote.enable')} desc={t('remote.enableDesc')}>
+        <Switch checked={enabled} onChange={toggle} />
+      </SettingsRow>
 
       {enabled && (
         <>
-          <div className="set-row">
-            <div className="set-rowinfo">
-              <span className="set-rowtitle">{t('remote.state')}</span>
-            </div>
-            <div className="set-rowctl">
-              <span className={`remote-state ${state}${present.length > 0 ? ' phone' : ''}`}>
-                <span className="remote-dot" />
-                {status}
-              </span>
-            </div>
-          </div>
+          <SettingsRow title={t('remote.state')}>
+            <span className={`remote-state ${state}${present.length > 0 ? ' phone' : ''}`}>
+              <span className="remote-dot" />
+              {status}
+            </span>
+          </SettingsRow>
 
           {state === 'signed-out' && (
-            <div className="set-row">
-              <div className="set-rowinfo">
-                <span className="set-rowdesc">{t('remote.signInNeeded')}</span>
-              </div>
-              <div className="set-rowctl">
-                <Button onClick={() => useUI.getState().openSettings('account')}>{t('remote.signIn')}</Button>
-              </div>
-            </div>
+            <SettingsRow desc={t('remote.signInNeeded')}>
+              <Button onClick={() => useUI.getState().openSettings('account')}>{t('remote.signIn')}</Button>
+            </SettingsRow>
           )}
 
-          <div className="set-row">
-            <div className="set-rowinfo">
-              <span className="set-rowtitle">{t('remote.pair')}</span>
-              <span className="set-rowdesc">{t('remote.pairDesc')}</span>
-            </div>
-            <div className="set-rowctl">
-              {invite ? (
-                <Button onClick={() => cancelInvite()}>{t('remote.hideQr')}</Button>
-              ) : (
-                <Button onClick={showQr} disabled={state === 'unconfigured' || state === 'signed-out' || state === 'nokeystore'}>
-                  {t('remote.showQr')}
-                </Button>
-              )}
-            </div>
-          </div>
+          <SettingsRow title={t('remote.pair')} desc={t('remote.pairDesc')}>
+            {invite ? (
+              <Button onClick={() => cancelInvite()}>{t('remote.hideQr')}</Button>
+            ) : (
+              <Button onClick={showQr} disabled={state === 'unconfigured' || state === 'signed-out' || state === 'nokeystore'}>
+                {t('remote.showQr')}
+              </Button>
+            )}
+          </SettingsRow>
           {invite && qr && (
             <div className="remote-qr">
               <img src={qr} alt={t('remote.pair')} width={220} height={220} />
@@ -127,16 +106,17 @@ export default function RemoteSettings(): JSX.Element {
             <p className="remote-note">{t('remote.noDevices')}</p>
           ) : (
             devices.map((d) => (
-              <div className="set-row" key={d.id}>
-                <div className="set-rowinfo">
-                  <span className="set-rowtitle">
+              <SettingsRow
+                key={d.id}
+                title={
+                  <>
                     {d.name}
                     {present.includes(d.id) && <span className="remote-live">{t('remote.live')}</span>}
-                  </span>
-                  <span className="set-rowdesc">
-                    {d.platform} · {t('remote.addedAt', { when: new Date(d.addedAt).toLocaleDateString() })}
-                  </span>
-                  {/* Terminal access: off for every phone until turned on here. */}
+                  </>
+                }
+                desc={<>{d.platform} · {t('remote.addedAt', { when: new Date(d.addedAt).toLocaleDateString() })}</>}
+                details={
+                  /* Terminal access: off for every phone until turned on here. */
                   <span className="remote-term-access">
                     <label>
                       <Switch checked={!!d.termView} onChange={(on) => setTermAccess(d.id, { termView: on })} />
@@ -151,38 +131,25 @@ export default function RemoteSettings(): JSX.Element {
                       {t('remoteTerm.input')}
                     </label>
                   </span>
-                </div>
-                <div className="set-rowctl">
-                  <Button onClick={() => revokeDevice(d.id)}>{t('remote.revoke')}</Button>
-                </div>
-              </div>
+                }
+              >
+                <Button onClick={() => revokeDevice(d.id)}>{t('remote.revoke')}</Button>
+              </SettingsRow>
             ))
           )}
 
           <div className="section-label">{t('remoteTerm.section')}</div>
           <p className="remote-note">{t('remoteTerm.sectionDesc')}</p>
-          <div className="set-row">
-            <div className="set-rowinfo">
-              <span className="set-rowtitle">{t('remoteTerm.stopAll')}</span>
-              <span className="set-rowdesc">{t('remoteTerm.stopAllDesc')}</span>
-            </div>
-            <div className="set-rowctl">
-              <Button onClick={() => stopAllRemoteTerminals()} disabled={!devices.some((d) => d.termView || d.termInput)}>
-                {t('remoteTerm.stop')}
-              </Button>
-            </div>
-          </div>
-          <div className="set-row">
-            <div className="set-rowinfo">
-              <span className="set-rowtitle">{t('remoteTerm.audit')}</span>
-              <span className="set-rowdesc">{t('remoteTerm.auditDesc')}</span>
-            </div>
-            <div className="set-rowctl">
-              <Button onClick={() => clearTermAudit()} disabled={audit.length === 0}>
-                {t('remoteTerm.auditClear')}
-              </Button>
-            </div>
-          </div>
+          <SettingsRow title={t('remoteTerm.stopAll')} desc={t('remoteTerm.stopAllDesc')}>
+            <Button onClick={() => stopAllRemoteTerminals()} disabled={!devices.some((d) => d.termView || d.termInput)}>
+              {t('remoteTerm.stop')}
+            </Button>
+          </SettingsRow>
+          <SettingsRow title={t('remoteTerm.audit')} desc={t('remoteTerm.auditDesc')}>
+            <Button onClick={() => clearTermAudit()} disabled={audit.length === 0}>
+              {t('remoteTerm.auditClear')}
+            </Button>
+          </SettingsRow>
           {audit.length === 0 ? (
             <p className="remote-note">{t('remoteTerm.auditEmpty')}</p>
           ) : (
@@ -203,17 +170,11 @@ export default function RemoteSettings(): JSX.Element {
             </div>
           )}
 
-          <div className="set-row">
-            <div className="set-rowinfo">
-              <span className="set-rowtitle">{t('remote.reset')}</span>
-              <span className="set-rowdesc">{t('remote.resetDesc')}</span>
-            </div>
-            <div className="set-rowctl">
-              <Button onClick={() => resetRemote()} disabled={state === 'unconfigured' || state === 'signed-out' || state === 'nokeystore'}>
-                {t('remote.resetBtn')}
-              </Button>
-            </div>
-          </div>
+          <SettingsRow title={t('remote.reset')} desc={t('remote.resetDesc')}>
+            <Button onClick={() => resetRemote()} disabled={state === 'unconfigured' || state === 'signed-out' || state === 'nokeystore'}>
+              {t('remote.resetBtn')}
+            </Button>
+          </SettingsRow>
 
           <p className="remote-note">{t('remote.awakeNote')}</p>
         </>

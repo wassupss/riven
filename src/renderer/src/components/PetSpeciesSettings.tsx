@@ -6,6 +6,7 @@ import { useUI } from '../state/ui'
 import { Button } from './ui/Controls'
 import PetMaker, { SpeciesPreview } from './PetMaker'
 import { MAX_CUSTOM, familyOfDesign, useCustomSpecies, type CustomSpecies } from '../state/petSpecies'
+import { SettingsNote, SettingsRow } from './ui/settings-row'
 
 // ---------------------------------------------------------------------------
 // Settings > 리븐펫 > 내가 만든 종: the keeper's own species, a button that
@@ -46,46 +47,46 @@ export default function PetSpeciesSettings({
 
   return (
     <>
-      <div className="set-row">
-        <div className="set-rowinfo">
-          <span className="set-rowdesc">{t('pet.maker.sectionDesc')}</span>
-          {own.length >= MAX_CUSTOM && <span className="set-rowdesc">{t('pet.maker.limit', { n: MAX_CUSTOM })}</span>}
-        </div>
-        <div className="set-rowctl">
-          <Button variant="primary" onClick={() => setMaking('new')} disabled={!canMake}>
-            <Plus size={14} /> {t('pet.maker.create')}
-          </Button>
-        </div>
-      </div>
-      {loaded && own.length === 0 && <div className="set-note">{t('pet.maker.empty')}</div>}
+      <SettingsRow
+        desc={
+          <>
+            <span className="block">{t('pet.maker.sectionDesc')}</span>
+            {own.length >= MAX_CUSTOM && <span className="block">{t('pet.maker.limit', { n: MAX_CUSTOM })}</span>}
+          </>
+        }
+      >
+        <Button variant="primary" onClick={() => setMaking('new')} disabled={!canMake}>
+          <Plus size={14} /> {t('pet.maker.create')}
+        </Button>
+      </SettingsRow>
+      {loaded && own.length === 0 && <SettingsNote>{t('pet.maker.empty')}</SettingsNote>}
       {own.map((s) => (
-        <div key={s.id} className="set-row pm-item">
-          <SpeciesPreview id={s.id} />
-          <div className="set-rowinfo">
-            <span className="set-rowtitle">{s.name}</span>
-            <span className="set-rowdesc">{t(`pet.maker.family.${familyOfDesign(s)}`)}</span>
-          </div>
-          <div className="set-rowctl">
-            <Button disabled={full} onClick={() => raise(s)}>
-              <PawPrint size={14} /> {t('pet.nest.adopt')}
-            </Button>
-            <Button variant="ghost" title={t('pet.maker.edit')} aria-label={t('pet.maker.edit')} onClick={() => setMaking(s)}>
-              <Pencil size={14} />
-            </Button>
-            <Button
-              variant="ghost"
-              title={t('pet.maker.delete')}
-              aria-label={t('pet.maker.delete')}
-              onClick={() => {
-                if (window.confirm(t('pet.maker.deleteConfirm', { name: s.name }))) remove(s.id)
-              }}
-            >
-              <Trash2 size={14} />
-            </Button>
-          </div>
-        </div>
+        <SettingsRow
+          key={s.id}
+          className="pm-item"
+          leading={<SpeciesPreview id={s.id} />}
+          title={s.name}
+          desc={t(`pet.maker.family.${familyOfDesign(s)}`)}
+        >
+          <Button disabled={full} onClick={() => raise(s)}>
+            <PawPrint size={14} /> {t('pet.nest.adopt')}
+          </Button>
+          <Button variant="ghost" title={t('pet.maker.edit')} aria-label={t('pet.maker.edit')} onClick={() => setMaking(s)}>
+            <Pencil size={14} />
+          </Button>
+          <Button
+            variant="ghost"
+            title={t('pet.maker.delete')}
+            aria-label={t('pet.maker.delete')}
+            onClick={() => {
+              if (window.confirm(t('pet.maker.deleteConfirm', { name: s.name }))) remove(s.id)
+            }}
+          >
+            <Trash2 size={14} />
+          </Button>
+        </SettingsRow>
       ))}
-      {raised && <div className="set-note">{raised}</div>}
+      {raised && <SettingsNote>{raised}</SettingsNote>}
       {making && (
         <PetMaker
           key={making === 'new' ? 'new' : making.id}

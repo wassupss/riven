@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Check, X as XIcon, HelpCircle, RotateCw } from 'lucide-react'
 import { useT } from '../i18n'
 import { Button } from './ui/Controls'
+import { SettingsNote, SettingsRow } from './ui/settings-row'
 
 // What macOS has granted riven.
 //
@@ -69,46 +70,35 @@ export default function OsPermissions(): JSX.Element {
     return () => window.removeEventListener('focus', onFocus)
   }, [refresh])
 
-  if (!report) return <div className="set-note">{t('perm.loading')}</div>
-  if (!report.supported) return <div className="set-note">{t('perm.notMac')}</div>
+  if (!report) return <SettingsNote>{t('perm.loading')}</SettingsNote>
+  if (!report.supported) return <SettingsNote>{t('perm.notMac')}</SettingsNote>
 
   return (
     <>
       {ROWS.map(({ key, askable }) => {
         const state = report[key]
         return (
-          <div className="set-row" key={key}>
-            <div className="set-rowinfo">
-              <span className="set-rowtitle">{t(`perm.${key}`)}</span>
-              <span className="set-rowdesc">{t(`perm.${key}Desc`)}</span>
-            </div>
-            <div className="set-rowctl">
-              <StateTag state={state} />
-              {askable && state === 'not-determined' ? (
-                <Button
-                  onClick={() => {
-                    void window.api.permissions.ask(key as 'microphone' | 'camera').then(refresh)
-                  }}
-                >
-                  {t('perm.ask')}
-                </Button>
-              ) : (
-                <Button onClick={() => void window.api.permissions.open(key)}>{t('perm.open')}</Button>
-              )}
-            </div>
-          </div>
+          <SettingsRow key={key} title={<>{t(`perm.${key}`)}</>} desc={<>{t(`perm.${key}Desc`)}</>}>
+            <StateTag state={state} />
+            {askable && state === 'not-determined' ? (
+              <Button
+                onClick={() => {
+                  void window.api.permissions.ask(key as 'microphone' | 'camera').then(refresh)
+                }}
+              >
+                {t('perm.ask')}
+              </Button>
+            ) : (
+              <Button onClick={() => void window.api.permissions.open(key)}>{t('perm.open')}</Button>
+            )}
+          </SettingsRow>
         )
       })}
-      <div className="set-row">
-        <div className="set-rowinfo">
-          <span className="set-rowdesc">{t('perm.refreshHint')}</span>
-        </div>
-        <div className="set-rowctl">
-          <Button onClick={refresh}>
-            <RotateCw size={12} /> {t('perm.refresh')}
-          </Button>
-        </div>
-      </div>
+      <SettingsRow desc={t('perm.refreshHint')}>
+        <Button onClick={refresh}>
+          <RotateCw size={12} /> {t('perm.refresh')}
+        </Button>
+      </SettingsRow>
     </>
   )
 }

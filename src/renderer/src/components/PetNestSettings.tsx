@@ -27,6 +27,7 @@ import PetAssistantSettings from './PetAssistantSettings'
 import { useUI } from '../state/ui'
 import { promptInput } from './promptInput'
 import ContextMenu, { type MenuItem } from './ContextMenu'
+import { SettingsNote, SettingsRow } from './ui/settings-row'
 
 // ---------------------------------------------------------------------------
 // Settings > 리븐펫: the pets ("내 펫") and the keeper's own species ("내가 만든
@@ -242,15 +243,17 @@ export default function PetNestSettings(): JSX.Element {
         // The one pet left out stays out.
         const last = out && nest.shown.length <= 1
         return (
-          <div key={`${p.bornAt}-${i}`} className={`set-row pm-item pet-nest-item${out ? '' : ' off'}`}>
-            <div className="pm-pet">
-              <Creature species={p.species} mood="ok" chewing={false} level={p.level} />
-            </div>
-            <div className="set-rowinfo">
-              <span className="set-rowtitle" title={petTitle(p, t)}>
-                {petTitle(p, t)}
-              </span>
-              <span className="set-rowdesc">
+          <SettingsRow
+            key={`${p.bornAt}-${i}`}
+            className={`pm-item pet-nest-item${out ? '' : ' off'}`}
+            leading={
+              <div className="pm-pet">
+                <Creature species={p.species} mood="ok" chewing={false} level={p.level} />
+              </div>
+            }
+            title={<span title={petTitle(p, t)}>{petTitle(p, t)}</span>}
+            desc={
+              <span>
                 <span className="pet-nest-sub">{petSubtitle(p, t)}</span>
                 {p.assistant?.on && (
                   <span className="pet-nest-shown assist" title={t('pet.assist.hint')}>
@@ -265,8 +268,8 @@ export default function PetNestSettings(): JSX.Element {
                   out && <span className="pet-nest-shown dim">{t('pet.nest.out')}</span>
                 )}
               </span>
-            </div>
-            <div className="set-rowctl">
+            }
+          >
               {i === nest.active ? (
                 <>
                   {/* On a narrow row these two keep only their icons (pet-maker.css). */}
@@ -316,16 +319,10 @@ export default function PetNestSettings(): JSX.Element {
               >
                 <MoreHorizontal size={16} />
               </Button>
-            </div>
-          </div>
+          </SettingsRow>
         )
       })}
-      <div className="set-row">
-        <div className="set-rowinfo">
-          <span className="set-rowtitle">{t('pet.nest.newPet')}</span>
-          {full && <span className="set-rowdesc">{t('pet.nest.full', { max: MAX_PETS })}</span>}
-        </div>
-        <div className="set-rowctl">
+      <SettingsRow title={t('pet.nest.newPet')} desc={full ? t('pet.nest.full', { max: MAX_PETS }) : undefined}>
           {own.length > 0 && (
             <Select aria-label={t('pet.nest.species')} value={pick} onChange={(e) => setPick(e.target.value)}>
               <option value="">{t('pet.nest.random')}</option>
@@ -343,8 +340,7 @@ export default function PetNestSettings(): JSX.Element {
           >
             <PawPrint size={14} /> {t('pet.nest.adopt')}
           </Button>
-        </div>
-      </div>
+      </SettingsRow>
       {menu && nest?.pets[menu.i] && (
         <ContextMenu
           x={menu.x}
@@ -367,7 +363,7 @@ export default function PetNestSettings(): JSX.Element {
           })()}
         />
       )}
-      {note && <div className="set-note">{note}</div>}
+      {note && <SettingsNote>{note}</SettingsNote>}
       {(() => {
         const i = assistFor === null ? -1 : (nest?.pets.findIndex((p) => p.bornAt === assistFor) ?? -1)
         const p = i >= 0 ? nest?.pets[i] : undefined

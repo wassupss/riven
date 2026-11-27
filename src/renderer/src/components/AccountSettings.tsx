@@ -7,6 +7,7 @@ import { useUsage } from '../state/usage'
 import { promptInput } from './promptInput'
 import { Button } from './ui/Controls'
 import { useT } from '../i18n'
+import { SettingsNote, SettingsRow } from './ui/settings-row'
 
 interface AiAccount {
   id: 'claude' | 'codex'
@@ -122,10 +123,10 @@ function ClaudeProfiles(): JSX.Element | null {
   if (!profiles.length)
     return (
       <>
-        <div className="set-row">
+        <SettingsRow>
           <Button onClick={() => void addProfile()}>{t('settings.account.addProfile')}</Button>
-        </div>
-        <div className="set-note">{t('settings.account.addProfileHint')}</div>
+        </SettingsRow>
+        <SettingsNote>{t('settings.account.addProfileHint')}</SettingsNote>
       </>
     )
 
@@ -175,10 +176,10 @@ function ClaudeProfiles(): JSX.Element | null {
           </div>
         )
       })}
-      <div className="set-row">
+      <SettingsRow>
         <Button onClick={() => void addProfile()}>{t('settings.account.addProfile')}</Button>
-      </div>
-      <div className="set-note">{t('settings.account.profilesNote')}</div>
+      </SettingsRow>
+      <SettingsNote>{t('settings.account.profilesNote')}</SettingsNote>
     </>
   )
 }
@@ -220,9 +221,9 @@ function AiAccounts(): JSX.Element {
     <>
       <div className="section-label">{t('settings.account.aiTitle')}</div>
       {accounts === null ? (
-        <div className="set-note">{t('settings.account.aiChecking')}</div>
+        <SettingsNote>{t('settings.account.aiChecking')}</SettingsNote>
       ) : accounts.length === 0 ? (
-        <div className="set-note">{t('settings.account.aiNone')}</div>
+        <SettingsNote>{t('settings.account.aiNone')}</SettingsNote>
       ) : (
         accounts.map((a) => {
           const status =
@@ -249,7 +250,7 @@ function AiAccounts(): JSX.Element {
           )
         })
       )}
-      <div className="set-note">{t('settings.account.aiNote')}</div>
+      <SettingsNote>{t('settings.account.aiNote')}</SettingsNote>
       <ClaudeProfiles />
     </>
   )
@@ -288,10 +289,10 @@ export default function AccountSettings(): JSX.Element {
     return (
       <>
         <div className="section-label">{t('settings.account.title')}</div>
-        <div className="set-note">{t('settings.account.notConfigured')}</div>
-        <div className="set-note account-code">
+        <SettingsNote>{t('settings.account.notConfigured')}</SettingsNote>
+        <SettingsNote className="account-code">
           VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
-        </div>
+        </SettingsNote>
         <AiAccounts />
       </>
     )
@@ -326,14 +327,14 @@ export default function AccountSettings(): JSX.Element {
           </Button>
         </div>
 
-        <div className="set-row account-sync-row">
+        <SettingsRow className="account-sync-row">
           <span className={`account-sync-status account-sync-${syncStatus}`}>{syncLabel}</span>
           <Button size="sm" onClick={() => void syncNow()} disabled={syncStatus === 'syncing'}>
             {t('settings.account.syncNow')}
           </Button>
-        </div>
-        <div className="set-note">{t('settings.account.syncNote')}</div>
-        {error && <div className="set-note account-error">{error}</div>}
+        </SettingsRow>
+        <SettingsNote>{t('settings.account.syncNote')}</SettingsNote>
+        {error && <SettingsNote className="account-error">{error}</SettingsNote>}
         <AiAccounts />
       </>
     )
@@ -343,16 +344,16 @@ export default function AccountSettings(): JSX.Element {
   return (
     <>
       <div className="section-label">{t('settings.account.title')}</div>
-      <div className="set-note">{t('settings.account.signInIntro')}</div>
+      <SettingsNote>{t('settings.account.signInIntro')}</SettingsNote>
       <div className="account-providers">
         <button className="account-provider-btn" disabled={busy} onClick={() => void signIn('github')}>
           <ProviderIcon provider="github" />
           <span>{t('settings.account.continueGithub')}</span>
         </button>
       </div>
-      {busy && <div className="set-note">{t('settings.account.waiting')}</div>}
-      <div className="set-note">{t('settings.account.syncNote')}</div>
-      {error && <div className="set-note account-error">{error}</div>}
+      {busy && <SettingsNote>{t('settings.account.waiting')}</SettingsNote>}
+      <SettingsNote>{t('settings.account.syncNote')}</SettingsNote>
+      {error && <SettingsNote className="account-error">{error}</SettingsNote>}
       <AiAccounts />
     </>
   )
