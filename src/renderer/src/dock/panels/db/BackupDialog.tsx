@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useHost } from '../../../lib/hostWindow'
 import type { ArchiveInfo, BackupOptions, DumpContent, DumpFormat, RestoreOptions, ToolInfo } from '../../../../../shared/db/dumpArgs'
 import { useT } from '../../../i18n'
 import { dbUid } from '../../../state/db'
 import { Button, NumberInput, Segmented, Select, Switch, TextInput } from '../../../components/ui/Controls'
 import { Row, errText } from './ConnectionForm'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 type Scope = 'db' | 'schemas' | 'table'
 const LS_TOOL = 'db.backup.tool'
@@ -105,13 +105,6 @@ export default function BackupDialog({
 
   useEffect(() => window.api.db.backup.onProgress((id, obj, lines) => setBusy((b) => (b && b.jobId === id ? { ...b, obj, lines } : b))), [])
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !busy) onClose()
-    }
-    host.win.addEventListener('keydown', esc)
-    return () => host.win.removeEventListener('keydown', esc)
-  }, [busy, onClose, host])
 
   const tool = useMemo(() => tools?.find((x) => x.dir === toolDir) ?? tools?.[0], [tools, toolDir])
   // pg_dump refuses servers newer than itself.
@@ -207,14 +200,14 @@ export default function BackupDialog({
   const plain = mode === 'restore' ? info?.format === 'plain' : format === 'plain'
   const archive = mode === 'restore' && !!info && info.format !== 'plain'
 
-  return createPortal(
-    <div className="modal-overlay" onClick={() => !busy && onClose()}>
-      <div className="modal dbx-form dbx-export dbx-bk" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>
-            {mode === 'backup' ? t('db.bk.title') : t('db.bk.restoreTitle')} · {db}
-          </span>
-        </div>
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent container={host.doc.body} dismissible={!busy} className="dbx-form dbx-export dbx-bk">
+        <DialogHeader>
+          <DialogTitle>
+              {mode === 'backup' ? t('db.bk.title') : t('db.bk.restoreTitle')} · {db}
+          </DialogTitle>
+        </DialogHeader>
         <div className="dbx-form-body">
           <Row label={t('db.bk.tool')} hint={t('db.bk.toolHint')}>
             <div className="dbx-imp-file">
@@ -425,9 +418,8 @@ export default function BackupDialog({
             {mode === 'backup' ? t('db.bk.run') : t('db.bk.restoreRun')}
           </Button>
         </div>
-      </div>
-    </div>,
-    host.doc.body
+      </DialogContent>
+    </Dialog>
   )
 }
 

@@ -4,6 +4,7 @@ import { launchAgent } from '../dock/registry'
 import { contextBus } from '../bridge/contextBus'
 import { useT } from '../i18n'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
 interface Cli {
   name: string
@@ -46,10 +47,10 @@ export default function AgentPicker(): JSX.Element | null {
   }
 
   return (
-    <div className="modal-overlay" onMouseDown={cancel}>
-      <div className="agent-picker" onMouseDown={(e) => e.stopPropagation()}>
+    <Dialog open onOpenChange={(o) => !o && cancel()}>
+      <DialogContent className="agent-picker">
         <div className="agent-picker-head">
-          <span>{t('agentPicker.title')}</span>
+          <DialogTitle>{t('agentPicker.title')}</DialogTitle>
           <span className="agent-picker-sub">{t('agentPicker.sub')}</span>
         </div>
         <div className="agent-picker-list">
@@ -69,7 +70,7 @@ export default function AgentPicker(): JSX.Element | null {
             {t('common.cancel')}
           </Button>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

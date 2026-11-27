@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useHost } from '../../../lib/hostWindow'
 import { planText, type DdlPlan } from '../../../../../shared/db/ddl'
 import { useT } from '../../../i18n'
 import { Button, Select, Switch, TextArea, TextInput } from '../../../components/ui/Controls'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Row, errText } from './ConnectionForm'
 import { invalidateCompletion } from './sqlComplete'
 
@@ -75,19 +75,18 @@ export default function DdlDialog({ action, onClose }: { action: DdlAction; onCl
     }
   }
 
-  return createPortal(
-    <div className="modal-overlay" onClick={onClose}>
-      <div
-        className="modal dbx-form dbx-ddl"
-        onClick={(e) => e.stopPropagation()}
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        container={host.doc.body}
+        className="dbx-form dbx-ddl"
         onKeyDown={(e) => {
-          if (e.key === 'Escape') onClose()
-          else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void apply()
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void apply()
         }}
       >
-        <div className="modal-header">
-          <span>{action.title}</span>
-        </div>
+        <DialogHeader>
+          <DialogTitle>{action.title}</DialogTitle>
+        </DialogHeader>
         <div className="dbx-form-body">
           {action.fields.map((f, i) => (
             <Row key={f.key} label={f.label} hint={f.hint}>
@@ -153,8 +152,7 @@ export default function DdlDialog({ action, onClose }: { action: DdlAction; onCl
             {busy ? t('db.d.applying') : (action.applyLabel ?? t('db.d.apply'))}
           </Button>
         </div>
-      </div>
-    </div>,
-    host.doc.body
+      </DialogContent>
+    </Dialog>
   )
 }

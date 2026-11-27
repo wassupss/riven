@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useHost } from '../../../lib/hostWindow'
 import type { QueryColumn } from '../../../../../shared/db/types'
 import {
@@ -15,6 +14,7 @@ import { useT } from '../../../i18n'
 import { dbUid } from '../../../state/db'
 import { Button, NumberInput, Segmented, Select, Switch, TextInput } from '../../../components/ui/Controls'
 import { Row, errText } from './ConnectionForm'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 type Cell = string | number | boolean | null
 type Scope = 'loaded' | 'all' | 'range'
@@ -81,13 +81,6 @@ export default function ExportDialog({
     () => window.api.db.onExportProgress((id, n) => setBusy((b) => (b && b.queryId === id ? { ...b, n } : b))),
     []
   )
-  useEffect(() => {
-    const esc = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !busy) onClose()
-    }
-    host.win.addEventListener('keydown', esc)
-    return () => host.win.removeEventListener('keydown', esc)
-  }, [busy, onClose, host])
 
   const picked = useMemo<ExportColumn[]>(() => cols.filter((c) => c.on).map(({ on: _on, ...c }) => c), [cols])
   const start = Math.max(0, Math.floor(from) - 1)
@@ -136,12 +129,12 @@ export default function ExportDialog({
         { value: 'range', label: t('db.x.range') }
       ]
 
-  return createPortal(
-    <div className="modal-overlay" onClick={() => !busy && onClose()}>
-      <div className="modal dbx-form dbx-export" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>{t('db.x.title')}</span>
-        </div>
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent container={host.doc.body} dismissible={!busy} className="dbx-form dbx-export">
+        <DialogHeader>
+          <DialogTitle>{t('db.x.title')}</DialogTitle>
+        </DialogHeader>
         <div className="dbx-form-body">
           <Row label={t('db.x.format')}>
             <Segmented value={format} options={FORMATS} onChange={setFormat} />
@@ -283,8 +276,7 @@ export default function ExportDialog({
             {t('db.x.run')}
           </Button>
         </div>
-      </div>
-    </div>,
-    host.doc.body
+      </DialogContent>
+    </Dialog>
   )
 }

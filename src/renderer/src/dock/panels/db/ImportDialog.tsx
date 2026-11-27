@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useHost } from '../../../lib/hostWindow'
 import { columnNames, ENCODINGS, guessType, type CsvEncoding, type ImportOptions, type ImportPreview, type ImportResult } from '../../../../../shared/db/csv'
 import type { ColumnInfo } from '../../../../../shared/db/types'
@@ -7,6 +6,7 @@ import { useT } from '../../../i18n'
 import { dbUid } from '../../../state/db'
 import { Button, Segmented, Select, Switch, TextInput } from '../../../components/ui/Controls'
 import { Row, errText } from './ConnectionForm'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
 type Mode = 'existing' | 'new'
 interface NewCol {
@@ -138,13 +138,6 @@ export default function ImportDialog({
     setBusy((b) => (b && b.queryId === id ? { ...b, rows, pct: size ? Math.min(100, Math.round((bytes / size) * 100)) : 0 } : b))
   ), [])
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !busy) onClose()
-    }
-    host.win.addEventListener('keydown', esc)
-    return () => host.win.removeEventListener('keydown', esc)
-  }, [busy, onClose, host])
 
   const width = useMemo(() => Math.max(0, ...(preview?.rows.slice(0, 50).map((r) => r.length) ?? [0])), [preview])
   const fields = useMemo(() => columnNames(header ? preview?.rows[0] ?? null : null, width), [preview, header, width])
@@ -215,12 +208,12 @@ export default function ImportDialog({
   const sample = data.slice(0, PREVIEW_ROWS)
   const shownCols = mapped
 
-  return createPortal(
-    <div className="modal-overlay" onClick={() => !busy && onClose()}>
-      <div className="modal dbx-form dbx-export dbx-imp" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <span>{t('db.imp.title')}</span>
-        </div>
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent container={host.doc.body} dismissible={!busy} className="dbx-form dbx-export dbx-imp">
+        <DialogHeader>
+          <DialogTitle>{t('db.imp.title')}</DialogTitle>
+        </DialogHeader>
         <div className="dbx-form-body">
           <Row label={t('db.imp.file')}>
             <div className="dbx-imp-file">
@@ -420,9 +413,8 @@ export default function ImportDialog({
             {t('db.imp.run')}
           </Button>
         </div>
-      </div>
-    </div>,
-    host.doc.body
+      </DialogContent>
+    </Dialog>
   )
 }
 
