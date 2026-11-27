@@ -478,3 +478,19 @@ mod tests {
     assert_eq!(super::parse_int("x"), 0);
   }
 }
+
+/// The main checkout of the repo `folder` belongs to (the first entry of
+/// `git worktree list`). Linked worktrees of one repo share it, so the sidebar
+/// groups them by it. `path` is null outside a git repo.
+pub async fn main_worktree(folder: &str) -> Value {
+  let r = git(args(folder, &["worktree", "list", "--porcelain"]), DEFAULT_MAX_BUFFER).await;
+  let main = r
+    .ok
+    .then(|| {
+      r.stdout
+        .lines()
+        .find_map(|l| l.strip_prefix("worktree ").map(|p| p.to_string()))
+    })
+    .flatten();
+  json!({ "path": main })
+}

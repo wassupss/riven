@@ -113,6 +113,7 @@ export const RUST_INVOKE: Record<string, readonly string[]> = {
   // git (services/git/repo.rs). 'git:changed' comes back as an event.
   'git:info': ['folder'],
   'git:repos': ['folder'],
+  'git:mainWorktree': ['folder'],
   'git:log': ['folder', 'limit'],
   'git:showFile': ['folder', 'relPath'],
   'git:blame': ['folder', 'filePath'],

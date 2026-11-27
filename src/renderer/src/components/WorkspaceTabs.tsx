@@ -20,6 +20,9 @@ import {
 } from '../lib/avatar'
 import { avatarUrl, parseRemote, repoLabel, type RepoRef } from '../lib/repo'
 import { groupPanes, stripGroup } from '../lib/paneGroups'
+import { groupWorkspaces } from '../lib/worktreeGroups'
+import { envFilesIn } from '../lib/envFiles'
+import { useWorktreeGroups } from '../state/worktreeGroups'
 import { useAgentGroups, type AgentGroup } from '../state/agentGroups'
 import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
@@ -36,6 +39,12 @@ export default function WorkspaceTabs(): JSX.Element {
   const [railMenu, setRailMenu] = useState<{ x: number; y: number } | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
+  const mainOf = useWorktreeGroups((st) => st.mainOf)
+  const loadMain = useWorktreeGroups((st) => st.load)
+  useEffect(() => {
+    for (const ws of openWorkspaces) loadMain(pathOf(ws))
+  }, [openWorkspaces, loadMain])
+  const groups = groupWorkspaces(openWorkspaces, mainOf, pathOf)
 
   const pick = useCallback(async () => {
     const picked = await window.api.workspace.pickFolder()
@@ -78,18 +87,26 @@ export default function WorkspaceTabs(): JSX.Element {
       </div>
 
       <div className="ws-list">
-        {openWorkspaces.map((ws, i) => (
-          <WorkspaceCard
-            key={ws}
-            ws={ws}
-            index={i}
-            dragging={dragIndex === i}
-            dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
-            onDragStart={() => setDragIndex(i)}
-            onDragEnter={() => setOverIndex(i)}
-            onDrop={() => drop(i)}
-            onDragEnd={endDrag}
-          />
+        {groups.map((g) => (
+          <div key={g.key} className={g.members.length > 1 ? 'ws-group' : undefined}>
+            {g.members.length > 1 && <div className="ws-group-head">{g.label}</div>}
+            {g.members.map((ws) => {
+              const i = openWorkspaces.indexOf(ws)
+              return (
+                <WorkspaceCard
+                  key={ws}
+                  ws={ws}
+                  index={i}
+                  dragging={dragIndex === i}
+                  dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
+                  onDragStart={() => setDragIndex(i)}
+                  onDragEnter={() => setOverIndex(i)}
+                  onDrop={() => drop(i)}
+                  onDragEnd={endDrag}
+                />
+              )
+            })}
+          </div>
         ))}
         {openWorkspaces.length === 0 && <div className="ws-empty">{t('ws.empty')}</div>}
       </div>
@@ -294,6 +311,21 @@ function WorkspaceCard({
   const [draft, setDraft] = useState(name)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const cardRef = useRef<HTMLDivElement>(null)
+  // Env files at this workspace's root, listed when the menu opens. Only the
+  // names and paths are read; the values are never loaded.
+  const [envFiles, setEnvFiles] = useState<{ name: string; path: string }[]>([])
+  const menuOpen = menu !== null
+  useEffect(() => {
+    if (!menuOpen) return
+    let alive = true
+    window.api.workspace
+      .readDir(pathOf(ws))
+      .then((entries) => alive && setEnvFiles(envFilesIn(entries)))
+      .catch(() => alive && setEnvFiles([]))
+    return () => {
+      alive = false
+    }
+  }, [menuOpen, ws])
 
   const beginRename = (): void => {
     setDraft(name)
@@ -547,6 +579,21 @@ function WorkspaceCard({
               >
                 {t('ws.newInstance')}
               </button>
+              <div className="ctx-sep" />
+              <div className="context-label">{t('ws.envFiles')}</div>
+              {envFiles.length === 0 && <div className="context-label">{t('ws.envNone')}</div>}
+              {envFiles.map((f) => (
+                <button
+                  key={f.path}
+                  className="ctx-item"
+                  onClick={() => {
+                    setMenu(null)
+                    useSession.getState().openFileIn(ws, f.path)
+                  }}
+                >
+                  {f.name}
+                </button>
+              ))}
               <div className="ctx-sep" />
               <div className="context-label">{t('tab.color')}</div>
               <div className="tab-swatches">

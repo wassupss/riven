@@ -26,6 +26,11 @@ pub async fn git_worktree_create(folder: String, branch: String, path: String, b
 }
 
 #[tauri::command]
+pub async fn git_main_worktree(folder: String) -> Value {
+  repo::main_worktree(&folder).await
+}
+
+#[tauri::command]
 pub async fn git_log(folder: String, limit: Option<Value>) -> Value {
   repo::log(&folder, limit.as_ref()).await
 }

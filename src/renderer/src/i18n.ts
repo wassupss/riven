@@ -71,6 +71,8 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'ws.renameHint': { ko: '더블클릭하여 이름 변경', en: 'Double-click to rename' },
   'ws.rename': { ko: '이름 변경', en: 'Rename' },
   'ws.newInstance': { ko: '새 인스턴스로 열기', en: 'Open another instance' },
+  'ws.envFiles': { ko: '환경변수 파일', en: 'Environment files' },
+  'ws.envNone': { ko: '.env 파일이 없습니다', en: 'No .env file here' },
   'ws.openInstance': { ko: '인스턴스 열기', en: 'Open instance' },
   'ws.activity.attn': { ko: '입력 대기', en: 'Awaiting input' },
   'ws.activity.busy': { ko: '실행 중', en: 'Running' },
