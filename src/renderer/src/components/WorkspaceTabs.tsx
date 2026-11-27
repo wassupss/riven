@@ -120,16 +120,14 @@ export default function WorkspaceTabs(): JSX.Element {
       <div className="ws-list">
         {groups.map((g) => (
           <div key={g.key} className={g.members.length > 1 ? 'ws-group' : undefined}>
-            {g.members.length > 1 && <div className="ws-group-head">{g.label}</div>}
             {flattenTree(g.members, parents, collapsedParents).map((row) => {
               const ws = row.ws
               const i = openWorkspaces.indexOf(ws)
               return (
-                <div key={ws} style={{ marginLeft: row.depth * 14 }}>
+                <div key={ws} className={row.depth > 0 ? 'ws-nested' : undefined} style={{ marginLeft: row.depth * 12 }}>
                   <WorkspaceCard
                     ws={ws}
                     index={i}
-                    nested={row.depth > 0}
                     dragging={dragIndex === i}
                     dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
                     onDragStart={() => setDragIndex(i)}
@@ -283,9 +281,6 @@ export function cardSurface(state: { active: boolean; dragging: boolean; dropTar
 interface CardProps {
   ws: string
   index: number
-  // A linked worktree listed under its main checkout: the repository line is the
-  // parent's, so the card shows only its own branch.
-  nested?: boolean
   dragging: boolean
   dropTarget: boolean
   onDragStart: () => void
@@ -297,7 +292,6 @@ interface CardProps {
 function WorkspaceCard({
   ws,
   index,
-  nested,
   dragging,
   dropTarget,
   onDragStart,
@@ -575,16 +569,11 @@ function WorkspaceCard({
           </span>
         )}
       </div>
-      {!nested && (
-        <div className="flex items-center gap-[7px] text-[length:var(--text-2xs)] text-[var(--fg-dim)]">
-          <span className="truncate font-[family-name:var(--font-mono)]" title={pathOf(ws)}>
-            {repoLabel(git?.repo ?? null) ?? shortenPath(pathOf(ws))}
-          </span>
-        </div>
-      )}
       {git && (
-        <div className="flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[length:var(--text-2xs)] text-[var(--fg-dim)]">
-          <span className="truncate"><GitBranch size={12} /> {git.branch ?? 'detached'}</span>
+        // Indented to the name's column (the tile is 16px, the gap 7px), so the
+        // branch reads as the name's detail, not as a second, unrelated line.
+        <div className="flex items-center gap-1.5 pl-[23px] font-[family-name:var(--font-mono)] text-[length:var(--text-2xs)] text-[var(--fg-dim)]">
+          <span className="flex min-w-0 items-center gap-1 truncate"><GitBranch size={11} className="flex-none" /> <span className="truncate">{git.branch ?? 'detached'}</span></span>
           {git.dirty > 0 && (
             <Badge variant="warning" className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">
               ±{git.dirty}
