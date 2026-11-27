@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useAskUser } from '../../state/askUser'
 import { useT } from '../../i18n'
 import { scrollWithin } from '../../lib/scrollWithin'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardFooter } from '@/components/ui/card'
 
 // The `ask_user` prompt, rendered INSIDE the conversation that asked it. Besides
 // the agent's options you can type your own answer or dismiss the question, so a
@@ -22,7 +24,7 @@ export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element
     setText('')
     setSel(0)
     scrollWithin(boxRef.current)
-    // Take focus so the arrow keys work immediately — the question is the thing
+    // Take focus so the arrow keys work immediately: the question is the thing
     // blocking the agent, so it owns the keyboard until answered.
     optsRef.current?.focus({ preventScroll: true })
   }, [req?.id])
@@ -33,14 +35,18 @@ export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element
   // looking buttons that quietly do nothing.
   if (req.expired)
     return (
-      <div className="ask-inline expired" ref={boxRef}>
-        <div className="ask-inline-q">{req.question}</div>
-        <div className="ask-inline-row">
-          <span className="ask-inline-note">{t('ask.expired')}</span>
-          <button className="ask-inline-cancel" onClick={() => dismiss(req.id)}>
-            {t('common.close')}
-          </button>
-        </div>
+      <div ref={boxRef}>
+        <Card className="cli-chat-ask expired">
+          <CardContent>
+            <div className="ask-inline-q">{req.question}</div>
+          </CardContent>
+          <CardFooter>
+            <span className="ask-inline-note">{t('ask.expired')}</span>
+            <Button size="sm" variant="ghost" onClick={() => dismiss(req.id)}>
+              {t('common.close')}
+            </Button>
+          </CardFooter>
+        </Card>
       </div>
     )
 
@@ -50,78 +56,84 @@ export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element
   }
 
   return (
-    <div className="ask-inline" ref={boxRef}>
-      <div className="ask-inline-q">{req.question}</div>
-      {/* Vertical list: ↑/↓ moves, Enter picks, Esc dismisses. */}
-      <div
-        className="ask-inline-opts"
-        ref={optsRef}
-        tabIndex={0}
-        role="listbox"
-        aria-activedescendant={`ask-opt-${sel}`}
-        onKeyDown={(e) => {
-          const n = req.options.length
-          if (e.key === 'ArrowDown') {
-            e.preventDefault()
-            // Past the last option the selection lands on the free-text field, so
-            // the whole prompt is one continuous keyboard list.
-            if (sel >= n - 1) {
-              inputRef.current?.focus()
-              setSel(n)
-            } else setSel(sel + 1)
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault()
-            setSel((i) => (i - 1 + n) % n)
-          } else if (e.key === 'Enter') {
-            e.preventDefault()
-            answer(req.id, req.options[sel])
-          } else if (e.key === 'Escape') {
-            e.preventDefault()
-            cancel(req.id)
-          }
-        }}
-      >
-        {req.options.map((o, i) => (
-          <button
-            key={i}
-            id={`ask-opt-${i}`}
-            role="option"
-            aria-selected={i === sel}
-            className={`ask-inline-opt${i === sel ? ' on' : ''}`}
-            onMouseEnter={() => setSel(i)}
-            onClick={() => answer(req.id, o)}
+    <div ref={boxRef}>
+      <Card className="cli-chat-ask">
+        <CardContent>
+          <div className="ask-inline-q">{req.question}</div>
+          {/* Vertical list: ↑/↓ moves, Enter picks, Esc dismisses. */}
+          <div
+            className="ask-inline-opts"
+            ref={optsRef}
+            tabIndex={0}
+            role="listbox"
+            aria-activedescendant={`ask-opt-${sel}`}
+            onKeyDown={(e) => {
+              const n = req.options.length
+              if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                // Past the last option the selection lands on the free-text field, so
+                // the whole prompt is one continuous keyboard list.
+                if (sel >= n - 1) {
+                  inputRef.current?.focus()
+                  setSel(n)
+                } else setSel(sel + 1)
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                setSel((i) => (i - 1 + n) % n)
+              } else if (e.key === 'Enter') {
+                e.preventDefault()
+                answer(req.id, req.options[sel])
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                cancel(req.id)
+              }
+            }}
           >
-            {o}
-          </button>
-        ))}
-      </div>
-      <div className="ask-inline-row">
-        <input
-          ref={inputRef}
-          className={`ask-inline-input${sel === req.options.length ? ' on' : ''}`}
-          value={text}
-          placeholder={t('ask.otherPlaceholder')}
-          onFocus={() => setSel(req.options.length)}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowUp' && !text) {
-              // Empty field → step back into the option list.
-              e.preventDefault()
-              optsRef.current?.focus()
-              setSel(req.options.length - 1)
-            } else if (e.key === 'Enter') {
-              e.preventDefault()
-              submitText()
-            } else if (e.key === 'Escape') cancel(req.id)
-          }}
-        />
-        <button className="ask-inline-send" disabled={!text.trim()} onClick={submitText}>
-          {t('ask.send')}
-        </button>
-        <button className="ask-inline-cancel" onClick={() => cancel(req.id)}>
-          {t('ask.cancel')}
-        </button>
-      </div>
+            {req.options.map((o, i) => (
+              <button
+                key={i}
+                id={`ask-opt-${i}`}
+                role="option"
+                aria-selected={i === sel}
+                className={`ask-inline-opt${i === sel ? ' on' : ''}`}
+                onMouseEnter={() => setSel(i)}
+                onClick={() => answer(req.id, o)}
+              >
+                {o}
+              </button>
+            ))}
+          </div>
+          <div className="ask-inline-row">
+            <input
+              ref={inputRef}
+              className={`ask-inline-input${sel === req.options.length ? ' on' : ''}`}
+              value={text}
+              placeholder={t('ask.otherPlaceholder')}
+              onFocus={() => setSel(req.options.length)}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowUp' && !text) {
+                  // Empty field → step back into the option list.
+                  e.preventDefault()
+                  optsRef.current?.focus()
+                  setSel(req.options.length - 1)
+                } else if (e.key === 'Enter') {
+                  e.preventDefault()
+                  submitText()
+                } else if (e.key === 'Escape') cancel(req.id)
+              }}
+            />
+          </div>
+        </CardContent>
+        <CardFooter>
+          <Button size="sm" variant="primary" disabled={!text.trim()} onClick={submitText}>
+            {t('ask.send')}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => cancel(req.id)}>
+            {t('ask.cancel')}
+          </Button>
+        </CardFooter>
+      </Card>
     </div>
   )
 }
