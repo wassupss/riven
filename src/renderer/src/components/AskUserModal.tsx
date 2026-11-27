@@ -1,6 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAskUser } from '../state/askUser'
 import { useT } from '../i18n'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+
+// Arrow keys move the highlighted option, wrapping at both ends. Returns the new
+// index, or null for a key this list does not handle.
+export function moveSelection(key: string, sel: number, count: number): number | null {
+  if (key === 'ArrowDown') return (sel + 1) % count
+  if (key === 'ArrowUp') return (sel - 1 + count) % count
+  return null
+}
 
 // The `ask_user` MCP tool's UI: an arrow-selectable option list (native chat's
 // choice card). Enter/click picks, Esc dismisses. Only the current request shows.
@@ -13,72 +23,69 @@ export default function AskUserModal(): JSX.Element | null {
   const dismissFn = useAskUser((s) => s.dismiss)
   const t = useT()
   const [sel, setSel] = useState(0)
-  const ref = useRef<HTMLDivElement>(null)
 
-  // Reset the highlighted row whenever a new question appears, and focus so the
-  // arrow keys work immediately.
+  // Reset the highlighted row whenever a new question appears.
   useEffect(() => {
     setSel(0)
-    ref.current?.focus()
   }, [current?.id])
 
   if (!current) return null
   const { question, options } = current
 
-  // The agent gave up first; keep the question visible but stop offering
-  // answers that can no longer reach anyone.
-  if (current.expired)
-    return (
-      <div className="askuser-backdrop" onClick={() => dismissFn(current.id)}>
-        <div className="askuser-card" onClick={(e) => e.stopPropagation()}>
-          <div className="askuser-q">{question}</div>
-          <div className="ask-inline-row">
-            <span className="ask-inline-note">{t('ask.expired')}</span>
-            <button className="ask-inline-cancel" onClick={() => dismissFn(current.id)}>
-              {t('common.close')}
-            </button>
-          </div>
-        </div>
-      </div>
-    )
+  // Escape and an overlay press both come through onOpenChange. The agent gave up
+  // first (expired), so the question stays visible but answers are no longer offered;
+  // closing it then only dismisses it.
+  const onOpenChange = (open: boolean): void => {
+    if (open) return
+    if (current.expired) dismissFn(current.id)
+    else cancelFn(current.id)
+  }
 
   return (
-    <div className="askuser-backdrop" onClick={() => cancelFn(current.id)}>
-      <div
-        ref={ref}
-        className="askuser-card"
-        tabIndex={0}
-        onClick={(e) => e.stopPropagation()}
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent
+        // A new question is a new dialog: the content remounts, so its focus lands on it.
+        key={current.id}
+        className="w-[min(460px,90vw)] p-4"
+        // Radix focuses the first option on open (the highlighted one), so the arrow
+        // keys work at once. Enter is cancelled on keydown so it cannot also click it.
         onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') {
+          if (current.expired) return
+          const next = moveSelection(e.key, sel, options.length)
+          if (next !== null) {
             e.preventDefault()
-            setSel((i) => (i + 1) % options.length)
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault()
-            setSel((i) => (i - 1 + options.length) % options.length)
+            setSel(next)
           } else if (e.key === 'Enter') {
             e.preventDefault()
             answerFn(current.id, options[sel])
-          } else if (e.key === 'Escape') {
-            e.preventDefault()
-            cancelFn(current.id)
           }
         }}
       >
-        <div className="askuser-q">{question}</div>
-        <div className="askuser-options">
-          {options.map((opt, i) => (
-            <button
-              key={i}
-              className={`askuser-option${i === sel ? ' sel' : ''}`}
-              onMouseEnter={() => setSel(i)}
-              onClick={() => answerFn(current.id, opt)}
-            >
-              {opt}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
+        <DialogTitle asChild>
+          <div className="askuser-q">{question}</div>
+        </DialogTitle>
+        {current.expired ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[length:var(--text-xs)] text-[var(--fg-dim)]">{t('ask.expired')}</span>
+            <Button size="sm" onClick={() => dismissFn(current.id)}>
+              {t('common.close')}
+            </Button>
+          </div>
+        ) : (
+          <div className="askuser-options">
+            {options.map((opt, i) => (
+              <button
+                key={i}
+                className={`askuser-option${i === sel ? ' sel' : ''}`}
+                onMouseEnter={() => setSel(i)}
+                onClick={() => answerFn(current.id, opt)}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   )
 }

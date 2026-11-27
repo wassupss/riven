@@ -101,7 +101,7 @@ export default function WorkspaceTabs(): JSX.Element {
       onContextMenu={(e) => {
         // Only the rail's own empty space: a card handles its own menu and must
         // keep its rename/colour items.
-        if ((e.target as HTMLElement).closest('.ws-card, .ws-sched-row')) return
+        if ((e.target as HTMLElement).closest('[data-rail-row], .ws-sched-row')) return
         e.preventDefault()
         setRailMenu({ x: Math.min(e.clientX, window.innerWidth - 200), y: e.clientY })
       }}
@@ -263,6 +263,20 @@ interface GitState {
   dirty: number
   /** Where this checkout came from, for the owner's picture and its name. */
   repo: RepoRef | null
+}
+
+// The card's surface, from its state. The active card wins over a drop mark (it
+// sets every border colour and its own shadow), as it did when both were rules of
+// equal weight with the active one last.
+const CARD_BASE =
+  'relative mb-0.5 flex cursor-pointer flex-col gap-0.5 rounded-[var(--radius-md)] border px-2 pt-[5px] pb-1.5 transition-[background,border-color] duration-[var(--dur-fast)] ease-[ease]'
+export function cardSurface(state: { active: boolean; dragging: boolean; dropTarget: boolean }): string {
+  const surface = state.active
+    ? 'border-[var(--edge)] bg-[var(--bg-3)] [box-shadow:var(--lift)]'
+    : `border-transparent hover:bg-[var(--hover)]${
+        state.dropTarget ? ' border-t-[var(--accent)] [box-shadow:inset_0_2px_0_-1px_var(--accent)]' : ''
+      }`
+  return `${CARD_BASE}${state.dragging ? ' opacity-40' : ''} ${surface}`
 }
 
 interface CardProps {
@@ -439,7 +453,8 @@ function WorkspaceCard({
   return (
     <div
       ref={cardRef}
-      className={`ws-card${active ? ' active' : ''}${dragging ? ' dragging' : ''}${dropTarget ? ' drop-target' : ''} ${activity}`}
+      data-rail-row
+      className={cardSurface({ active, dragging, dropTarget })}
       title={`${pathOf(ws)}  (⌘${index + 1})`}
       draggable={!editing}
       onClick={() => setActiveWorkspace(ws)}
@@ -458,8 +473,8 @@ function WorkspaceCard({
     >
       {/* Same ring the finished chat panel wears — a completion you haven't
           acknowledged is visible from the rail, not just from inside the pane. */}
-      {cardActivity === 'done' && <span className="chat-ring" aria-hidden />}
-      <div className="ws-card-top">
+      {cardActivity === 'done' && <span className="chat-ring [--ring-radius:var(--radius-md)]" aria-hidden />}
+      <div className="flex items-center gap-[7px]">
         {/* Six checkouts of the same project differ by their repository, not by
             their folder name — riven, riven-electron, riven-tamagotchi all read
             the same at a glance. The owner's avatar is the one thing that says
@@ -470,14 +485,19 @@ function WorkspaceCard({
             initials on its own colour, and the activity the dot used to carry
             lives in the corner pip either way. */}
         <span
-          className={`ws-card-avatar ${cardActivity}`}
+          className="relative block h-4 w-4 flex-none overflow-hidden rounded-[var(--radius-sm)] bg-[var(--bg-2)] [box-shadow:inset_0_0_0_1px_var(--hairline)]"
           title={t(ACTIVITY_LABEL_KEY[activity])}
         >
           {avatar && !avatarFailed ? (
-            <img src={avatar} alt="" onError={() => setAvatarFailed(true)} />
+            <img
+              className="block h-full w-full object-cover"
+              src={avatar}
+              alt=""
+              onError={() => setAvatarFailed(true)}
+            />
           ) : (
             <span
-              className="ws-card-glyph"
+              className="grid h-full w-full place-items-center [&_svg]:[stroke-width:2.25]"
               style={{
                 // The tile and its glyph are the same hue: a saturated square
                 // with black ink on it shouted louder than the repository
@@ -493,10 +513,19 @@ function WorkspaceCard({
               <WsGlyph size={12} />
             </span>
           )}
+          {/* A busy or finished agent shows as a pip on the tile's corner. */}
+          {(cardActivity === 'busy' || cardActivity === 'done') && (
+            <span
+              aria-hidden
+              className={`absolute -right-px -bottom-px h-1.5 w-1.5 rounded-full border-[1.5px] border-[var(--bg)] ${
+                cardActivity === 'busy' ? 'bg-[var(--accent-2)]' : 'bg-[var(--success)]'
+              }`}
+            />
+          )}
         </span>
         {editing ? (
           <input
-            className="ws-card-rename"
+            className="min-w-0 flex-[1_1_auto] rounded-[var(--radius-xs)] border border-[var(--accent-border)] bg-[var(--bg-3)] px-1 text-[length:var(--text-md)] font-[550] text-[var(--fg)] outline-none"
             value={draft}
             autoFocus
             spellCheck={false}
@@ -511,7 +540,7 @@ function WorkspaceCard({
           />
         ) : (
           <span
-            className="ws-card-title"
+            className="min-w-0 flex-[1_1_auto] truncate text-[length:var(--text-md)] font-[550] text-[var(--fg)]"
             title={t('ws.renameHint')}
             onDoubleClick={(e) => {
               e.stopPropagation()
@@ -535,16 +564,20 @@ function WorkspaceCard({
             <Badge className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">{agents.length}</Badge>
           </Button>
         )}
-        {index < 9 && metaHeld && <span className="ws-card-kbd">⌘{index + 1}</span>}
+        {index < 9 && metaHeld && (
+          <span className="flex-none animate-[pop-in_var(--dur-fast)_ease] text-[10px] tabular-nums text-[var(--fg-dim)]">
+            ⌘{index + 1}
+          </span>
+        )}
       </div>
-      <div className="ws-card-meta">
-        <span className="ws-card-path" title={pathOf(ws)}>
+      <div className="flex items-center gap-[7px] text-[length:var(--text-2xs)] text-[var(--fg-dim)]">
+        <span className="truncate font-[family-name:var(--font-mono)]" title={pathOf(ws)}>
           {repoLabel(git?.repo ?? null) ?? shortenPath(pathOf(ws))}
         </span>
       </div>
       {git && (
-        <div className="ws-card-git">
-          <span className="ws-card-branch"><GitBranch size={12} /> {git.branch ?? 'detached'}</span>
+        <div className="flex items-center gap-1.5 font-[family-name:var(--font-mono)] text-[length:var(--text-2xs)] text-[var(--fg-dim)]">
+          <span className="truncate"><GitBranch size={12} /> {git.branch ?? 'detached'}</span>
           {git.dirty > 0 && (
             <Badge variant="warning" className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">
               ±{git.dirty}
@@ -553,7 +586,7 @@ function WorkspaceCard({
         </div>
       )}
       {agents.length > 0 && !collapsed && (
-        <div className="ws-card-agents">
+        <div className="mt-1 flex flex-col gap-0.5">
           {/* A team reads as a team. Flat, five members of one group sat among
               whatever else was open and the only thing explaining them — the
               group they were made as — lived inside the group panel. */}
