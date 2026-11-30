@@ -71,14 +71,34 @@ export function DialogContent({
     const win = (container?.ownerDocument ?? document).defaultView
     if (!win) return
     const onKey = (e: KeyboardEvent): void => {
+      // Escape with a dropdown open closes the dropdown only.
+      if (win.document.querySelector('[data-radix-select-viewport]')) return
       dismissOnEscape(e.key, dismissible, () => closeRef.current(false))
     }
     win.addEventListener('keydown', onKey)
     return () => win.removeEventListener('keydown', onKey)
   }, [container, dismissible])
 
+  // A dropdown (Radix Select) open at the moment of the press: that press closes
+  // the dropdown, not the dialog. Recorded in the capture phase, before Radix's
+  // own pointerdown handler closes the dropdown.
+  const dropdownWasOpen = useRef(false)
+  useEffect(() => {
+    const doc = container?.ownerDocument ?? document
+    const onDown = (): void => {
+      dropdownWasOpen.current = doc.querySelector('[data-radix-select-viewport]') !== null
+    }
+    doc.addEventListener('pointerdown', onDown, true)
+    return () => doc.removeEventListener('pointerdown', onDown, true)
+  }, [container])
+
   const onOverlayMouseDown = (e: ReactMouseEvent<HTMLDivElement>): void => {
-    if (e.target === e.currentTarget) dismissOnOverlay(dismissible, () => closeRef.current(false))
+    if (e.target !== e.currentTarget) return
+    if (dropdownWasOpen.current) {
+      dropdownWasOpen.current = false
+      return
+    }
+    dismissOnOverlay(dismissible, () => closeRef.current(false))
   }
   const stop = isolate
     ? {

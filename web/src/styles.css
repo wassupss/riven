@@ -137,6 +137,7 @@
   --z-float: 10;
   --z-popover: 100;
   --z-modal: 500;
+  --z-menu: 501; /* a dropdown opened from inside a modal: one step above it */
   --z-context: 800;
   --z-blocking: 1000;
 
