@@ -1440,6 +1440,20 @@ select {
   color: var(--fg-dim);
   opacity: 0.8;
 }
+.ws-root-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 3px 0 0 6px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  color: var(--fg-dim);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
 /* A workspace card holds its folders: the card, then one block per root. A root
    folds its checkouts; the block of the active root is marked. */
 .ws-container {
