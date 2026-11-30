@@ -354,7 +354,10 @@ function WorkspaceCard({
   const claudeProfiles = useSettings((s) => s.settings.claudeProfiles)
   const profileByWorkspace = useSettings((s) => s.settings.claudeProfileByWorkspace)
   const setSettings = useSettings((s) => s.set)
-  const name = useSession((s) => workspaceName(ws, s.names))
+  // A second open of the same folder is named "riven (2)" in the store. The card shows
+  // the plain name: the number there would read as this workspace's roots.
+  const names = useSession((s) => s.names)
+  const name = workspaceName(ws, names).replace(names[ws]?.trim() ? /$^/ : / \(\d+\)$/, '')
   const active = ws === activeWorkspace
   const openWorkspace = useSession((s) => s.openWorkspace)
   const metaHeld = useUI((s) => s.metaHeld)
@@ -568,7 +571,7 @@ function WorkspaceCard({
               setRootsOpen((o) => !o)
             }}
           >
-            {rootsOpen ? <ChevronDown size={9} /> : <ChevronRight size={9} />}
+            <Folder size={9} aria-hidden />
             {roots.length}
           </button>
         )}
