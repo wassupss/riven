@@ -9648,3 +9648,21 @@ body.win-hidden *::after {
   color: var(--fg);
   background: var(--hover);
 }
+
+/* The explorer's root filter: a quiet select in the header. */
+.ex-root-select {
+  height: 22px;
+  max-width: 45%;
+  min-width: 0;
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  color: var(--fg-dim);
+  font-size: var(--text-2xs);
+}
+.ex-root-select:hover {
+  color: var(--fg);
+  border-color: var(--edge-strong);
+}

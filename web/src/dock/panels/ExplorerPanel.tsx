@@ -333,6 +333,9 @@ export default function ExplorerPanel({
   const multi = !params?.root && wsRoots.length > 1
   const wsName = useSession((s) => workspaceName(workspace, s.names))
   const rootsKey = wsRoots.join('\n')
+  // With many roots the tree can be narrowed to one of them; "all" lists each root folded.
+  const [onlyRoot, setOnlyRoot] = useState<string | null>(null)
+  const shownRoots = multi && onlyRoot && wsRoots.includes(onlyRoot) ? [onlyRoot] : wsRoots
   const rootVersion = useTree((s) => s.versions[root] ?? 0)
   const refreshToken = useTree((s) => s.refreshToken)
   const refreshAll = useTree((s) => s.refreshAll)
@@ -368,7 +371,7 @@ export default function ExplorerPanel({
     let live = true
     if (multi) {
       // Each root is a top-level folder; its children load when it is opened.
-      const tops: DirEntry[] = rootsKey.split('\n').map((p) => ({ name: lastTwo(p), path: p, isDirectory: true }))
+      const tops: DirEntry[] = shownRoots.map((p) => ({ name: lastTwo(p), path: p, isDirectory: true }))
       setRoots(tops)
     } else {
       window.api.workspace.readDir(root).then((list) => live && setRoots(list))
@@ -376,7 +379,7 @@ export default function ExplorerPanel({
     return () => {
       live = false
     }
-  }, [root, rootsKey, multi, rootVersion, refreshToken])
+  }, [root, rootsKey, multi, shownRoots.join('\n'), rootVersion, refreshToken])
 
   useEffect(() => {
     return window.api.bridge.onFsChanged(({ type, path }) => {
@@ -551,6 +554,22 @@ export default function ExplorerPanel({
     <div className="explorer-panel" onContextMenu={(e) => openMenu(e, null)}>
       <div className="ex-header">
         <span className="ex-title">{multi ? wsName : root.split('/').pop()}</span>
+        {multi && (
+          <select
+            className="ex-root-select"
+            value={onlyRoot && wsRoots.includes(onlyRoot) ? onlyRoot : ''}
+            aria-label={t('explorer.rootFilter')}
+            title={t('explorer.rootFilter')}
+            onChange={(e) => setOnlyRoot(e.target.value || null)}
+          >
+            <option value="">{t('explorer.allRoots', { n: wsRoots.length })}</option>
+            {wsRoots.map((r) => (
+              <option key={r} value={r}>
+                {lastTwo(r)}
+              </option>
+            ))}
+          </select>
+        )}
         <span className="ex-header-actions">
           <button title={t('explorer.newFile')} onClick={() => onNew('new-file', root)}>
             <ActionIcon type="new-file" />
