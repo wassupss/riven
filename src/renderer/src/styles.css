@@ -718,6 +718,74 @@ select {
   flex-direction: column;
   min-height: 0;
 }
+/* The left column, shaped like a shadcn sidebar: a menu of destinations on top, a
+   labelled list in the middle, one full-width action pinned to the bottom. */
+.rail-menu {
+  flex: 0 0 auto;
+  padding: 8px 8px 0;
+}
+.ws-sched-row {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: var(--ctl-h);
+  padding: 0 8px;
+  font-size: var(--text-sm);
+  color: var(--fg-dim);
+  background: none;
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.ws-sched-row:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.rail-label {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 14px 4px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--track-caps);
+  color: var(--fg-dim);
+}
+.rail-count {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.rail-footer {
+  flex: 0 0 auto;
+  padding: 6px 8px 8px;
+  border-top: 1px solid var(--hairline);
+}
+.rail-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: var(--ctl-h);
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--fg-dim);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.rail-add:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
 /* sidebar vertical stack — each region resizable */
 .sidebar-stack {
   flex: 1 1 auto;
@@ -728,39 +796,6 @@ select {
   display: flex;
   flex-direction: column;
   min-height: 0;
-}
-.ws-rail-head {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 30px;
-  padding: 0 6px 0 12px;
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: var(--track-caps);
-  color: var(--fg-dim);
-}
-.ws-rail-add {
-  background: transparent;
-  border: none;
-  color: var(--fg-dim);
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-size: 15px;
-  line-height: 1;
-  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
-}
-.ws-rail-add:hover {
-  background: var(--hover-strong);
-  color: var(--fg);
-}
-/* How many jobs are armed, on the button that opens them. */
-.ws-rail-add {
-  position: relative;
 }
 
 /* The top-bar schedule menu. Anchored under its button, dismissed by the scrim
@@ -832,27 +867,6 @@ select {
    reads as an advert for itself, which is what three attempts at this looked
    like. The divider under it separates app-level destinations from the
    workspaces, the way the rest of the rail is grouped. */
-.ws-sched-row {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  height: 32px;
-  padding: 0 10px 0 11px;
-  margin-bottom: 4px;
-  font-size: var(--text-xs);
-  color: var(--fg-dim);
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--edge);
-  cursor: pointer;
-  text-align: left;
-}
-.ws-sched-row:hover {
-  color: var(--fg);
-  background: var(--hover);
-}
 .ws-sched-row.armed {
   color: var(--fg);
 }
@@ -1346,14 +1360,6 @@ select {
   padding: 0 6px 6px;
 }
 /* cmux-style workspace card — compact: title · live status · path · git */
-.ws-group-head {
-  padding: 6px 10px 2px;
-  font-size: 11px;
-  color: var(--fg-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* The worktree count: a small pill on the parent's name row, which folds them. */
 .ws-children-pill {
   display: inline-flex;

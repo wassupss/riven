@@ -125,12 +125,12 @@ export default function WorkspaceTabs(): JSX.Element {
       {/* Above the workspaces, on its own line. It fits now because the row
           that used to be here — "패널 추가" — moved to the right-click menu on
           a workspace, which is what it acts on anyway. */}
-      <ScheduleMenu />
-      <div className="ws-rail-head">
-        <span className="ws-rail-title">{t('ws.title')}</span>
-        <button className="ws-rail-add" title={t('ws.openFolder')} onClick={pick}>
-          <Plus size={14} />
-        </button>
+      <nav className="rail-menu" aria-label={t('ws.title')}>
+        <ScheduleMenu />
+      </nav>
+      <div className="rail-label">
+        <span>{t('ws.title')}</span>
+        {openWorkspaces.length > 0 && <span className="rail-count">{openWorkspaces.length}</span>}
       </div>
 
       <div className="ws-list">
@@ -161,6 +161,12 @@ export default function WorkspaceTabs(): JSX.Element {
           </div>
         ))}
         {openWorkspaces.length === 0 && <div className="ws-empty">{t('ws.empty')}</div>}
+      </div>
+      <div className="rail-footer">
+        <button className="rail-add" onClick={pick}>
+          <Plus size={14} />
+          <span>{t('ws.openFolder')}</span>
+        </button>
       </div>
       {railMenu &&
         createPortal(
