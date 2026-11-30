@@ -1338,6 +1338,11 @@ select {
   color: var(--fg-dim);
   cursor: pointer;
 }
+.ws-roots-toggle {
+  gap: 3px;
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+}
 .ws-roots-toggle:hover {
   color: var(--fg);
 }

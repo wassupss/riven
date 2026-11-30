@@ -120,6 +120,7 @@ function WorkspaceRoots({ ws, roots }: { ws: string; roots: string[] }): JSX.Ele
         onClick={toggle}
       >
         {collapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
+        <span className="ws-roots-count">{roots.length}</span>
       </button>
       {!collapsed && rows}
     </div>
