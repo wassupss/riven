@@ -472,6 +472,22 @@ select {
 .dv-sash:hover {
   background: var(--accent) !important;
 }
+/* The focused group gets one plain rectangle round its outside edge: tab row and body
+   together. No inner lines, so nothing to open or cut. An agent's own ring replaces it. */
+.workbench .dv-groupview.dv-active-group {
+  position: relative;
+}
+.workbench .dv-groupview.dv-active-group::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-panel);
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.workbench .dv-groupview:has(.chat-ring)::after {
+  content: none;
+}
 /* Window dragging now lives in the full-width TopHeader, so the dock tab strip
    is fully interactive (no drag region here). */
 .dv-tab,
