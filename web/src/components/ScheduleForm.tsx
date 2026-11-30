@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Check, X as XIcon } from 'lucide-react'
 import { useT } from '../i18n'
+import { Button, NumberInput, Segmented, Select, TextArea, TextInput } from './ui/Controls'
 import { listAgents } from '../state/agents'
 import { useJobs, type Job, type JobTarget } from '../state/jobs'
 import { nextRun, triggerLabel, untilLabel, type Trigger } from '../lib/schedule'
@@ -119,10 +120,15 @@ export default function ScheduleForm({
     onDone()
   }
 
+  const dayOptions = DAYS.map((d, i) => ({ value: String(i), label: d }))
+  const everyOptions = [
+    ...EVERY_CHIPS.map((m) => ({ value: String(m), label: m % 60 === 0 ? `${m / 60}시간` : `${m}분` }))
+  ]
+
   return (
-    <div className="sf">
-      <textarea
-        className="sf-prompt"
+    <div className="flex flex-col gap-3">
+      <TextArea
+        className="min-h-[72px] resize-none"
         placeholder={t('sched.promptPlaceholder')}
         value={prompt}
         rows={3}
@@ -130,38 +136,21 @@ export default function ScheduleForm({
         onChange={(e) => setPrompt(e.target.value)}
       />
 
-      <div className="sf-chips">
-        {PRESETS.map((p) => (
-          <button
-            key={p}
-            className={`sf-chip${preset === p ? ' on' : ''}`}
-            onClick={() => setPreset(p)}
-          >
-            {t(`sched.preset.${p}`)}
-          </button>
-        ))}
-      </div>
+      <Segmented<Preset>
+        value={preset}
+        onChange={setPreset}
+        options={PRESETS.map((p) => ({ value: p, label: t(`sched.preset.${p}`) }))}
+      />
 
-      <div className="sf-when">
+      <div className="flex flex-wrap items-center gap-2">
         {preset === 'weekly' && (
-          <span className="sf-days">
-            {DAYS.map((d, i) => (
-              <button key={d} className={`sf-day${day === i ? ' on' : ''}`} onClick={() => setDay(i)}>
-                {d}
-              </button>
-            ))}
-          </span>
+          <Segmented value={String(day)} onChange={(v) => setDay(Number(v))} options={dayOptions} />
         )}
         {preset === 'every' ? (
           <>
-            {EVERY_CHIPS.map((m) => (
-              <button key={m} className={`sf-chip${every === m ? ' on' : ''}`} onClick={() => setEvery(m)}>
-                {m % 60 === 0 ? `${m / 60}시간` : `${m}분`}
-              </button>
-            ))}
-            <input
-              className="sf-num"
-              type="number"
+            <Segmented value={String(every)} onChange={(v) => setEvery(Number(v))} options={everyOptions} />
+            <NumberInput
+              className="w-20"
               min={1}
               value={every}
               aria-label={t('sched.minutes')}
@@ -169,7 +158,7 @@ export default function ScheduleForm({
             />
           </>
         ) : preset === 'hourly' ? (
-          <label className="sf-inline">
+          <label className="flex items-center gap-2 text-[length:var(--text-xs)] text-[var(--fg-dim)]">
             {t('sched.atMinute')}
             <MinuteSelect minute={minute} onChange={setMinute} />
           </label>
@@ -186,37 +175,35 @@ export default function ScheduleForm({
         )}
       </div>
 
-      <div className="sf-target">
-        <select className="sf-sel" value={targetPane} onChange={(e) => setTargetPane(e.target.value)}>
+      <div className="grid grid-cols-2 gap-2">
+        <Select value={targetPane} onChange={(e) => setTargetPane(e.target.value)}>
           <option value="">{t('sched.newPane')}</option>
           {panes.map((p) => (
             <option key={p.id} value={p.id}>
               {p.title}
             </option>
           ))}
-        </select>
+        </Select>
         {!targetPane && (
-          <>
-            <select
-              className="sf-sel"
-              value={cli}
-              onChange={(e) => {
-                setCli(e.target.value as 'claude' | 'codex')
-                setModel('default')
-              }}
-            >
-              <option value="claude">Claude</option>
-              <option value="codex">Codex</option>
-            </select>
-            <select className="sf-sel" value={model} onChange={(e) => setModel(e.target.value)}>
-              <ModelOptions cli={cli} configDir={claudeConfigDirFor(workspace)} current={model} />
-            </select>
-          </>
+          <Select
+            value={cli}
+            onChange={(e) => {
+              setCli(e.target.value as 'claude' | 'codex')
+              setModel('default')
+            }}
+          >
+            <option value="claude">Claude</option>
+            <option value="codex">Codex</option>
+          </Select>
+        )}
+        {!targetPane && (
+          <Select className="col-span-2" value={model} onChange={(e) => setModel(e.target.value)}>
+            <ModelOptions cli={cli} configDir={claudeConfigDirFor(workspace)} current={model} />
+          </Select>
         )}
       </div>
 
-      <input
-        className="sf-name"
+      <TextInput
         placeholder={t('sched.namePlaceholder')}
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -224,22 +211,22 @@ export default function ScheduleForm({
 
       {/* The rule said back, with when it first fires: two different questions,
           both of which get asked out loud while filling this in. */}
-      <div className="sf-preview">
-        <span className="sf-rule">{triggerLabel(trigger)}</span>
-        <span className="sf-next">{t('sched.next', { when: untilLabel(firstRun, Date.now()) })}</span>
+      <div className="flex items-center justify-between gap-3 rounded-[var(--radius-md)] border border-[var(--hairline)] bg-[var(--bg-2)] px-3 py-2 text-[length:var(--text-xs)]">
+        <span className="text-[var(--fg)]">{triggerLabel(trigger)}</span>
+        <span className="tabular-nums text-[var(--fg-dim)]">{t('sched.next', { when: untilLabel(firstRun, Date.now()) })}</span>
       </div>
 
-      {hint && <div className="sf-hint">{hint}</div>}
+      {hint && <div className="text-[length:var(--text-2xs)] text-[var(--warning)]">{hint}</div>}
 
-      <div className="sf-actions">
+      <div className="flex justify-end gap-2">
         {onCancel && (
-          <button className="sf-btn" onClick={onCancel}>
+          <Button size="sm" variant="ghost" onClick={onCancel}>
             <XIcon size={12} /> {t('sched.cancel')}
-          </button>
+          </Button>
         )}
-        <button className="sf-btn primary" onClick={save}>
+        <Button size="sm" variant="primary" onClick={save}>
           <Check size={12} /> {job ? t('sched.saveEdit') : t('sched.save')}
-        </button>
+        </Button>
       </div>
     </div>
   )
