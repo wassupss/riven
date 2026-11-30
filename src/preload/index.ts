@@ -76,7 +76,7 @@ const onPtyDone = multiplexed<{ key: string; reason: 'finished' | 'needs_input';
 )
 
 // Terminal output carries the main-side model revision and flow-control epoch;
-// a snapshot restores the model and starts a new epoch (see main/pty.ts).
+// a snapshot restores the model and starts a new epoch.
 export interface PtyChunk {
   data: string
   rev: number
@@ -166,10 +166,10 @@ const api = {
     snapshotContents: (folder: string): Promise<Record<string, string>> =>
       ipcRenderer.invoke('workspace:snapshotContents', folder)
   },
-  // The on-disk path of a dragged File. Electron removed the non-standard
-  // `File.path` property in v32, so every `(file as {path}).path` read silently
-  // yields undefined on the Electron we ship; webUtils is the replacement and
-  // must be called here, in the preload, with the real File object.
+  // The on-disk path of a dragged File. The non-standard `File.path` property
+  // is gone, so every `(file as {path}).path` read silently yields undefined;
+  // webUtils is the replacement and must be called here, in the preload, with
+  // the real File object.
   pathForFile: (file: File): string => {
     try {
       return webUtils.getPathForFile(file)
@@ -426,7 +426,7 @@ const api = {
   },
   win: {
     // Whether the main window is minimised or hidden — which the page cannot
-    // see for itself (see main/index.ts, backgroundThrottling).
+    // see for itself.
     onVisibility: (cb: (v: { hidden: boolean }) => void): (() => void) => {
       const listener = (_e: unknown, v: { hidden: boolean }): void => cb(v)
       ipcRenderer.on('win:visibility', listener)
@@ -440,7 +440,7 @@ const api = {
     // Remote control is on: keep the machine reachable even when idle.
     remote: (on: boolean): void => ipcRenderer.send('power:remote', on)
   },
-  // Remote control's key pair, sealed with the OS keystore (main/remoteKey.ts).
+  // Remote control's key pair, sealed with the OS keystore.
   remoteKey: {
     available: (): Promise<boolean> => ipcRenderer.invoke('remoteKey:available'),
     load: (): Promise<{ publicKey: string; secretKey: string } | null> => ipcRenderer.invoke('remoteKey:load'),
@@ -830,7 +830,7 @@ const api = {
       Array<{ pid: number; type: string; serviceName?: string; name?: string; cpu: number }>
     > => ipcRenderer.invoke('perf:metrics')
   },
-  // The menu bar icon's list (main/tray). Sent whole whenever it changes.
+  // The menu bar icon's list. Sent whole whenever it changes.
   tray: {
     feed: (feed: {
       enabled: boolean
@@ -842,7 +842,7 @@ const api = {
   },
   notify: {
     // Main decides whether and where to show it from every window's presence
-    // (see main/notify.ts). opts.paneId names the pane it is about: a window
+    //. opts.paneId names the pane it is about: a window
     // already looking at that pane suppresses it, and a click lands there.
     show: (title: string, body: string, opts?: { force?: boolean; paneId?: string }): void =>
       ipcRenderer.send('notify:show', { title, body, ...opts }),
@@ -1217,7 +1217,7 @@ const api = {
     ipcRenderer.on('ui:zoom', listener)
     return () => ipcRenderer.removeListener('ui:zoom', listener)
   },
-  // 리븐펫's own always-on-top window (see src/main/pet.ts). The renderer
+  // 리븐펫's own always-on-top window. The renderer
   // asks for it; main owns whether it exists.
   pet: {
     open: (): Promise<void> => ipcRenderer.invoke('pet:open'),
@@ -1305,8 +1305,7 @@ const api = {
     cancel: (id: string): Promise<void> => ipcRenderer.invoke('petAi:cancel', id),
     engines: (): Promise<{ claude: boolean; codex: boolean }> => ipcRenderer.invoke('petAi:engines')
   },
-  // The Claude models this account can use, from the CLI itself (see
-  // main/modelCatalog). null when the CLI could not be asked.
+  // The Claude models this account can use, from the CLI itself. null when the CLI could not be asked.
   models: {
     claude: (
       configDir?: string
@@ -1321,23 +1320,21 @@ const api = {
       ipcRenderer.sendSync('config:save-sync', name, data) === true,
     reveal: (name: string): Promise<void> => ipcRenderer.invoke('config:reveal', name)
   },
-  // Panel background images, copied into userData/backgrounds (main/
-  // backgrounds.ts). import resolves to the stored file's name; gc deletes
+  // Panel background images, copied into userData/backgrounds. import resolves to the stored file's name; gc deletes
   // every stored image not in `keep` (the names still in use) and resolves to
   // how many went.
   background: {
     import: (dataUrl: string): Promise<string> => ipcRenderer.invoke('background:import', dataUrl),
     gc: (keep: string[]): Promise<number> => ipcRenderer.invoke('background:gc', keep)
   },
-  // The renderer's own data as files, userData/store/<name>.json (see
-  // main/store and renderer lib/fileStore). Saving null removes the file.
+  // The renderer's own data as files, userData/store/<name>.json. Saving null removes the file.
   store: {
     loadAll: (): Promise<Record<string, unknown>> => ipcRenderer.invoke('store:loadAll'),
     save: (name: string, data: unknown): Promise<void> => ipcRenderer.invoke('store:save', name, data),
     // Blocking write, for the last moment before the renderer goes away.
     saveSync: (name: string, data: unknown): boolean => ipcRenderer.sendSync('store:save-sync', name, data) === true,
-    // Electron only (main/chromiumExport): the page is ready for the one-time
-    // export of what only Chromium holds. The Tauri build has no handler.
+    // One-time migration from the older Electron build: the page is ready for
+    // the export of what only Chromium held. The Tauri build has no handler.
     exportReady: (): Promise<boolean> => ipcRenderer.invoke('export:ready')
   },
   auth: {

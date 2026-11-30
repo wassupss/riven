@@ -2,8 +2,8 @@
 //
 // document.visibilityState alone cannot answer it here: riven runs with
 // backgroundThrottling off (so an occluded window keeps laying out its dock —
-// see main/index.ts), and that also pins visibilityState at 'visible' while the
-// window is minimised. Main reports minimise/hide, and this folds the two.
+// see lifecycle.rs), and that also pins visibilityState at 'visible' while the
+// window is minimised. The Rust side reports minimise/hide, and this folds the two.
 //
 // When main's answer changes, a 'visibilitychange' event is dispatched, so every
 // existing listener re-runs — they only need to ask isPageHidden() instead of

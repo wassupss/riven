@@ -8,7 +8,7 @@ import { AssistantCard } from './PetChatDialog'
 // Decides WHERE 리븐펫 lives, so only one of the two ever runs.
 //
 //  · attached  → the device is rendered inside riven's window.
-//  · detached  → main opens its own desktop window (src/main/pet.ts), which
+//  · detached  → main opens its own desktop window, which
 //                mounts the same device; nothing is rendered here. The default:
 //                a desk pet belongs on the desk.
 //

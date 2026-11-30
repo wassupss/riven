@@ -27,7 +27,7 @@ export function modelForCli(model: string | null | undefined, cli: Cli): string 
 // ---- what the aliases mean -------------------------------------------------
 //
 // The aliases above say nothing about versions; the CLI's own model list does
-// (main/modelCatalog). Everything below turns that list into labels, and falls
+//. Everything below turns that list into labels, and falls
 // back to the bare alias when the list is not available — offline, logged out,
 // or under e2e, where the CLI is withheld.
 

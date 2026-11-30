@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client'
 import InputModal from './InputModal'
 import { activeDoc } from '../lib/hostWindow'
 
-// Electron implements neither window.prompt nor a replacement, so every
+// The webview has no window.prompt, so every
 // `const name = window.prompt(...)` in the app was dead: the button appeared to
 // do nothing at all. This is the drop-in async replacement, rendering the same
 // InputModal the rest of the app uses.

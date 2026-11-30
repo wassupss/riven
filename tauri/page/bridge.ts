@@ -1,7 +1,7 @@
-// 'electron' as src/preload sees it in the Tauri build. The preload bundle is
+// The preload's `window.api` bridge as src/preload sees it in the Tauri build. The preload bundle is
 // loaded by a <script> Rust puts at the top of every app page (src-tauri/src/
-// page.rs), so it runs before the page's own scripts, as Electron's preload
-// did, but in the page's world (there is no isolated world to bridge from).
+// page.rs), so it runs before the page's own scripts, in the page's world (there
+// is no isolated world to bridge from).
 //
 // Every channel is Rust's (rust-owned.ts): invoke/send become Tauri commands,
 // and Rust's events arrive as the Tauri event 'riven:ipc'. There is no
@@ -30,7 +30,7 @@ w.__RIVEN_MEDIA__ = '/__riven/media/{}'
 // The panel background image, from userData/backgrounds (page.rs).
 w.__RIVEN_BG__ = '/__riven/bg/{}'
 
-// Electron's listener shape: the payload is whatever the channel sends.
+// Listener shape: the payload is whatever the channel sends.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Listener = (event: unknown, ...args: any[]) => void
 const listeners = new Map<string, Listener[]>()
@@ -56,9 +56,8 @@ function tauriInvoke(cmd: string, args: Record<string, unknown> = {}): Promise<u
 
 // ---- the Rust side ------------------------------------------------------------
 
-// Positional ipc arguments -> the command's named ones. A rejection reads like
-// Electron's ("Error invoking remote method 'ch': Error: ..."), as the Node
-// path's did.
+// Positional ipc arguments -> the command's named ones. A rejection reads
+// like this ("Error invoking remote method 'ch': Error: ...").
 function rustInvoke(channel: string, names: readonly string[], args: unknown[]): Promise<unknown> {
   const t = w.__TAURI_INTERNALS__
   if (!t) return Promise.reject(new Error(`riven: Tauri is not available for '${channel}'`))
@@ -120,7 +119,7 @@ export const ipcRenderer: IpcR = {
   send(channel: string, ...args: unknown[]): void {
     const names = RUST_INVOKE[channel]
     if (names) return void rustInvoke(channel, names, args).catch((e) => console.warn(`[ipc] ${channel}`, e))
-    // Electron drops a send nobody listens for (browser:focusApp has no handler there either).
+    // A send nobody listens for is dropped (browser:focusApp has no handler either).
   },
   sendSync(channel: string, ...args: unknown[]): unknown {
     const twin = RUST_SYNC[channel]
@@ -132,8 +131,7 @@ export const ipcRenderer: IpcR = {
   },
   on(channel: string, fn: Listener): typeof ipcRenderer {
     // The page that answers riven's MCP tool calls (App.tsx registers this
-    // once, in the app window only) tells Rust where to send them, as
-    // Electron's main was told with setAppWindow.
+    // once, in the app window only) tells Rust where to send them.
     if (channel === 'mcp:invoke') {
       w.__TAURI_INTERNALS__?.invoke('mcp_attach').catch((e) => console.error('[ipc] mcp_attach failed', e))
     }
@@ -253,7 +251,7 @@ w.open = ((url?: string | URL, target?: string, features?: string): Window | nul
     /* not a url */
   }
   if (u?.origin !== location.origin) {
-    // Electron's setWindowOpenHandler sent real links to the default browser.
+    // Real links go to the default browser, not a new app window.
     void tauriInvoke('shell_open_external', { url: s }).catch(() => {})
     return null
   }
@@ -467,7 +465,7 @@ document.addEventListener(
 
 // ---- drag regions -------------------------------------------------------------
 
-// Electron reads `-webkit-app-region` from the stylesheet; WebKit drops the
+// Read `-webkit-app-region` from the stylesheet; WebKit drops the
 // property while parsing, so it never reaches the CSSOM. Read the rules from
 // the CSS source instead and drag the window ourselves on mousedown.
 let dragSel = ''
@@ -535,8 +533,8 @@ function validSelectors(list: string[]): string {
 }
 
 function regionAt(target: Element | null): boolean {
-  // Electron: the innermost element with a region decides; buttons and fields
-  // inside a drag region are still meant to be clicked.
+  // The innermost element with a region decides; buttons and fields inside a
+  // drag region are still meant to be clicked.
   for (let el = target; el && el !== document.documentElement; el = el.parentElement) {
     if (noDragSel && el.matches(noDragSel)) return false
     if (el.matches(INTERACTIVE)) return false

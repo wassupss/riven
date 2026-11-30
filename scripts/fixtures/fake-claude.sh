@@ -2,7 +2,7 @@
 # A stand-in for the Claude CLI, used by scripts/e2e-hooks-smoke.mjs.
 #
 # The shell shim riven installs runs `${RIVEN_REAL_CLAUDE:-claude}` with
-# `--settings <file>` appended (src/main/pty.ts), so pointing RIVEN_REAL_CLAUDE
+# `--settings <file>` appended, so pointing RIVEN_REAL_CLAUDE
 # at this script exercises the ENTIRE hook path — shim → settings file → the
 # hook command → curl → main's /hook route → activity state machine → renderer
 # badge — with only the model itself replaced. No quota, no network.

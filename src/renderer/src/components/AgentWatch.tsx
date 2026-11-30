@@ -12,7 +12,7 @@ import { workspaceOfPane } from '../state/roster'
 // above all a `git checkout` — which rewrites half the tree at once — all
 // landed in the review queue, and the panel stopped answering the question it
 // exists for. Main now reports edits from the agent's own tool calls
-// (main/agentEdits.ts), so a file that no agent wrote never appears, and a
+//, so a file that no agent wrote never appears, and a
 // change with no tool behind it (an editor of the user's own, a build, a branch
 // switch) belongs to the Git panel instead.
 //

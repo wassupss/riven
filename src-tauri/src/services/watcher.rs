@@ -1,4 +1,4 @@
-// The workspace watcher (watch:start in src/main/bridge.ts): file and folder
+// The workspace watcher: file and folder
 // changes under the active workspace, sent to the page that asked as
 // 'fs:changed' batches of {type, path} with type add | change | unlink |
 // addDir | unlinkDir. One watcher for the whole app, as before: starting a new

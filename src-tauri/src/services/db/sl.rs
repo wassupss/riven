@@ -1,4 +1,4 @@
-// SQLite driver (src/main/db/sqlite.ts + sqliteCore.ts). Each handle lives on
+// SQLite driver. Each handle lives on
 // its own thread ("worker"), as node:sqlite's did in a worker_thread: a small
 // pool per connection for one-off work, one worker per manual-commit session.
 // A query that runs too long or is cancelled ends its worker: the caller gets

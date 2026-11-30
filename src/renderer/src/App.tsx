@@ -243,7 +243,7 @@ export default function App(): JSX.Element {
     // Presence for main's notification plan: is this window visible + focused,
     // which pane is on screen, and when the user last touched it. Reported on
     // every relevant transition plus a heartbeat, so main never reasons from a
-    // stale picture (see main/notify.ts).
+    // stale picture.
     let lastActivity = Date.now()
     const reportPresence = (): void =>
       window.api.notify.presence({

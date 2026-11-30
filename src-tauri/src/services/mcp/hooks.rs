@@ -1,5 +1,4 @@
-// Agent lifecycle hooks (was src/main/agentHooks.ts, agents.ts, agentEdits.ts
-// and the hook mapping of terminal/activity.ts). Claude Code and Codex tell
+// Agent lifecycle hooks. Claude Code and Codex tell
 // riven when a turn starts, ends and when it waits on the user, which
 // conversation a pane is in, what the agent answered, and which files it
 // wrote.

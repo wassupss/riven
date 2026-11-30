@@ -164,7 +164,7 @@ export function startRoster(): () => void {
   const { patch, drop, bump } = useRoster.getState()
 
   // Tell main how many panes are mid-turn, so it can hold sleep off while any
-  // are (see main/keepAwake). Reported from here rather than tracked there:
+  // are. Reported from here rather than tracked there:
   // this store is the one place that knows, for chats AND terminals alike,
   // whether anything is still working.
   const reportBusy = (): void => {

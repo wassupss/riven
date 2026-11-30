@@ -18,8 +18,7 @@ export const REDIRECT_TO =
 export const isSupabaseConfigured = !!(url && anonKey)
 
 // The session lives in userData/store/auth.json (lib/fileStore), not in the
-// engine's localStorage, so signing in once holds for the Electron and the
-// Tauri build alike. Same keys as supabase-js put in localStorage (sb-...).
+// engine's localStorage, so signing in once holds for every build alike. Same keys as supabase-js put in localStorage (sb-...).
 const fileStorage = {
   getItem: (k: string): string | null => storeMapGet<string>('auth', k) ?? null,
   setItem: (k: string, v: string): void => storeMapSet('auth', k, v),

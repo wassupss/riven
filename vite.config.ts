@@ -1,5 +1,5 @@
 // The renderer build (src/renderer -> out-tauri/renderer, Tauri's frontendDist).
-// The page is plain Vite now: there is no Electron main or preload to build here.
+// The page is plain Vite; nothing else is built here.
 // The preload is bundled by tauri/build.mjs.
 import { resolve } from 'path'
 import { defineConfig } from 'vite'

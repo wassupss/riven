@@ -1,4 +1,4 @@
-// remoteKey:available / load / save (src/main/remoteKey.ts): remote control's
+// remoteKey:available / load / save: remote control's
 // long-term key pair, sealed with the OS keystore, in userData/remote-key.bin.
 //
 // Sealed as Electron's safeStorage seals (services/safe_storage.rs: "v10" +

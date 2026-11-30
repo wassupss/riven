@@ -13,8 +13,8 @@ import { sanitizeSpeciesMotion, type SpeciesMotion } from '../lib/petFrames'
 // way for every machine, so a design is all that has to travel: in the shared
 // store file, in a pet's save as a snapshot, and in a battle code.
 //
-// The file is userData/store/pet-species.json, which the Electron and Tauri
-// builds both read and write (main/store.ts, src-tauri commands/store.rs).
+// The file is userData/store/pet-species.json, which the Tauri build reads and
+// writes (src-tauri commands/store.rs).
 // ---------------------------------------------------------------------------
 
 /** The art grid of a design: the inside of a 16x16 body, one dot of air and one of outline all round. */

@@ -1,4 +1,4 @@
-// watch:start / watch:stop (src/main/bridge.ts). Changes go to the page that
+// watch:start / watch:stop. Changes go to the page that
 // started the watch as 'fs:changed' batches.
 
 use super::{emit_ipc, CmdResult};

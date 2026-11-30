@@ -483,7 +483,7 @@ function WorkspaceCard({
           acknowledged is visible from the rail, not just from inside the pane. */}
       <div className="flex items-center gap-[7px]">
         {/* Six checkouts of the same project differ by their repository, not by
-            their folder name — riven, riven-electron, riven-tamagotchi all read
+            their folder name — riven, riven-next, riven-tamagotchi all read
             the same at a glance. The owner's avatar is the one thing that says
             which project a card belongs to without reading anything. */}
         {/* Always a tile, never sometimes a tile and sometimes a dot: half the

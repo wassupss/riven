@@ -13,7 +13,7 @@ import type { Plugin } from 'vite'
 //   toggleDropdown:    isChildEntirelyVisibleWithinParent    (right > right by 1e-6)
 //
 // WebKit rounds scrollWidth up and clientWidth down for a fractional box (Chrome
-// snaps them the same way, which is why Electron never showed it), so both
+// snaps them the same way, which is why it never showed there), so both
 // compares trip on rounding alone. A tab clipped by less than one CSS pixel is
 // not hidden from anyone, so both now allow 1px. A real overflow (a tab cut by
 // more than that) is unchanged and keeps its exact count. Layout, the strip's
@@ -42,8 +42,8 @@ export function dockviewSubpixelOverflow(): Plugin {
   let patched = false
   return {
     name: 'riven:dockview-subpixel-overflow',
-    // Like dockviewFilePopout: the build (Electron package, and the Tauri
-    // renderer, which is always a build) is where it matters. Dev pre-bundles
+    // Like dockviewFilePopout: the build (the Tauri renderer, which is always a
+    // build) is where it matters. Dev pre-bundles
     // deps with esbuild and runs in Chromium, which snaps both sides alike.
     apply: 'build',
     enforce: 'pre',

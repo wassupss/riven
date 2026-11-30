@@ -1,4 +1,4 @@
-// Databases (src/main/db): saved data sources, the PostgreSQL, MySQL/MariaDB
+// Databases: saved data sources, the PostgreSQL, MySQL/MariaDB
 // and SQLite drivers, their catalogs, and everything the DB panels and the
 // riven_db_* MCP tools do with them (engine.rs has the channel table).
 //

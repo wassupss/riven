@@ -1,4 +1,4 @@
-// search:inFiles / search:replaceInFiles (src/main/search.ts).
+// search:inFiles / search:replaceInFiles.
 
 use super::{blocking, CmdResult};
 use crate::services::search::{self, ReplaceResult, SearchOpts, SearchResult};

@@ -1,4 +1,4 @@
-// The desk pet's own window and its 17 channels (src/main/pet.ts): a
+// The desk pet's own window and its 17 channels: a
 // frameless, transparent pane that never takes the keyboard, can sit anywhere
 // on the desktop, follows across spaces and floats above other apps only when
 // the person asks (settings.petOnTop). It renders src/renderer/pet.html, the
@@ -340,7 +340,7 @@ pub fn set_break(min: &Value) {
 }
 
 pub fn set_on_top(on: bool) {
-  // Tauri's always-on-top is NSFloatingWindowLevel: Electron's 'floating'.
+  // Tauri's always-on-top is NSFloatingWindowLevel.
   if let Some(w) = win() {
     let _ = w.set_always_on_top(on);
   }

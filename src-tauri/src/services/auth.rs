@@ -1,4 +1,4 @@
-// auth:oauth (src/main/auth.ts): sign-in in its own window. Supabase hands the
+// auth:oauth: sign-in in its own window. Supabase hands the
 // page a provider authorize URL; it opens here, the person signs in with
 // Google/GitHub, and the redirect back to our callback URL is caught before it
 // loads to lift the PKCE `code` out of its query. The page (which holds the

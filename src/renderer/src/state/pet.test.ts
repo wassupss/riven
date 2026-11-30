@@ -451,7 +451,7 @@ describe('normalize', () => {
 
 describe('how it ships', () => {
   // The pet lives on the desk, not in the dock: a first-run riven shows the
-  // floating device straight away. It is also NOT always-on-top, so main/pet.ts
+  // floating device straight away. It is also NOT always-on-top, so the Rust side
   // has to open it BESIDE riven's window: inside those bounds it would be
   // covered the moment riven took focus, i.e. open but invisible.
   it('is out on the desk by default, and not in the way', () => {

@@ -1,7 +1,7 @@
 // Who a workspace belongs to.
 //
 // A folder name and a colour dot say very little when six of the cards are
-// checkouts of the same project — riven-electron, riven-tamagotchi, riven — and
+// checkouts of the same project — riven-next, riven-tamagotchi, riven — and
 // the thing that actually distinguishes them is which repository they point at.
 // The remote already knows; nothing here talks to a network API to find out.
 

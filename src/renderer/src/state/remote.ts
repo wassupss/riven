@@ -118,7 +118,7 @@ function hasAccess(owner: string): Promise<boolean> {
 }
 
 // The secret half of this machine's key pair. It lives in memory only; on disk
-// it is sealed with the OS keystore (main/remoteKey.ts), never in settings.json,
+// it is sealed with the OS keystore, never in settings.json,
 // which any process running as the user can read. deskSecretFor is the public
 // half it belongs to, so a reset made since is noticed.
 let deskSecret = ''

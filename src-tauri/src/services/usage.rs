@@ -1,4 +1,4 @@
-// Local agent usage (src/main/usage.ts): today's Claude Code tokens and cost
+// Local agent usage: today's Claude Code tokens and cost
 // from the CLI's own session logs, and Codex's tokens and plan windows from
 // its rollouts. Files only: no network, no keychain.
 //

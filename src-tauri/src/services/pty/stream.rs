@@ -1,7 +1,6 @@
 // The binary line from the terminals to the page: one loopback WebSocket per
 // page (window label), carrying output, snapshots, exit, bell and title as
-// binary frames, in order (see frame() in mod.rs, decoded by
-// tauri/shim/pty-stream.ts).
+// binary frames, in order (see frame() in mod.rs, decoded by pty-stream.ts).
 //
 // Why not a Tauri Channel: measured again in phase 8, with the page on
 // riven://localhost where Channel is a real binary path (each message one

@@ -1,5 +1,4 @@
-// workspace:*, plus image:saveTemp, font:import and scripts:list, which lived
-// in src/main/workspace.ts too.
+// workspace:*, plus image:saveTemp, font:import and scripts:list.
 
 use super::{blocking, CmdResult};
 use crate::services::workspace::{self as ws, DirEntry, ImportResult, Scripts};

@@ -3,8 +3,8 @@ import { useOutput } from './outputLog'
 import { useNav } from './nav'
 import { useSession, pathOf } from './session'
 
-// Renderer-side debug session state. Bridges main's Node/CDP debugger (see
-// src/main/debugger.ts) to the editor gutter + Debug drawer.
+// Renderer-side debug session state. Bridges the Node/CDP debugger (see
+// services/debug.rs) to the editor gutter + Debug drawer.
 
 export interface DebugFrame {
   id: string

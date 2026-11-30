@@ -60,7 +60,7 @@ export function isDocFile(filePath: string): boolean {
 }
 
 // The URL the renderer uses to load a workspace file as media. Served by main
-// (see src/main/media.ts) rather than file://, which a page on http://localhost
+// rather than file://, which a page on http://localhost
 // (dev) is not allowed to read.
 export function mediaUrl(absPath: string): string {
   // The Tauri build serves the same handler on the page's own origin.

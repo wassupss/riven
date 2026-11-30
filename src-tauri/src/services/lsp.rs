@@ -1,4 +1,4 @@
-// Language servers (was src/main/lsp.ts). One server per serverKey, started
+// Language servers. One server per serverKey, started
 // lazily by the editor (src/renderer/src/lsp/client.ts), spoken to over stdio
 // with LSP's Content-Length framing.
 //
@@ -120,7 +120,7 @@ pub fn resolve(key: &str, root: &str) -> Option<Spec> {
       .or_else(|| on_path("yaml-language-server", &["--stdio"])),
     "svelte" => {
       if let Some(mut s) = from_workspace(root, "svelte-language-server/bin/server.js").and_then(|e| via_node(e, &["--stdio"])) {
-        // See src/main/lsp.ts: the client owns file watching (the server's own
+        // The client owns file watching (the server's own
         // chokidar watcher dies with EMFILE on a large root), and Monaco filters.
         s.client_watches_files = true;
         s.init_options = Some(json!({

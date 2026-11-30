@@ -1,8 +1,8 @@
 // Small main-process features that only read the machine:
-//   cli:list          which dev / AI CLIs are installed (src/main/cli.ts)
-//   ports:list/kill   this workspace's listening ports (src/main/ports.ts)
-//   models:claude     the account's Claude models, from the CLI (src/main/modelCatalog.ts)
-//   diagnostics:run   the workspace's own tsc / eslint (src/main/diagnostics.ts)
+//   cli:list          which dev / AI CLIs are installed
+//   ports:list/kill   this workspace's listening ports
+//   models:claude     the account's Claude models, from the CLI
+//   diagnostics:run   the workspace's own tsc / eslint
 // Same answers as the Node modules; executables come from the login PATH.
 
 use crate::services::git::exec;

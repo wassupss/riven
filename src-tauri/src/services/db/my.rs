@@ -1,4 +1,4 @@
-// MySQL / MariaDB driver (src/main/db/mysql.ts). One pool per (connection,
+// MySQL / MariaDB driver. One pool per (connection,
 // database) of at most 4 connections; idle ones close after 5 minutes. Reads
 // stream row by row and stop at limit+1, so a big table never lands in memory:
 // past the limit a pool connection is closed (the server stops sending), a

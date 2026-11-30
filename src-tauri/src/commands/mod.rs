@@ -1,5 +1,5 @@
 // Commands the page calls with Tauri invoke. One per ipcMain channel a group
-// had: 'workspace:readFile' -> workspace_read_file (tauri/shim/rust-owned.ts
+// has a name here: 'workspace:readFile' -> workspace_read_file (tauri/page/rust-owned.ts
 // holds the channel list the preload routes here, with the argument names).
 //
 // Every #[tauri::command] in this directory is allowed for the app's own
@@ -9,7 +9,7 @@
 //
 // Main -> page events: emit_ipc() sends {ch, args} as the Tauri event
 // 'riven:ipc' to one window; the preload hands it to ipcRenderer.on
-// listeners exactly like Electron's webContents.send.
+// listeners, like a webContents.send.
 
 pub mod app;
 pub mod browser;

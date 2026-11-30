@@ -34,7 +34,7 @@ const waitingOn: AskEdges = new Map()
 // native ChatAskServer dispatch (main.swift), scoped to what the port supports.
 
 // Implemented riven MCP tools with labels, for the settings toggle list. Keep in
-// sync with MCP_TOOLS (implemented: true) in src/main/mcpServer.ts.
+// sync with MCP_TOOLS (implemented: true) in tauri/catalog/tools.ts.
 export const MCP_TOOL_LABELS: Array<{ name: string; ko: string; en: string }> = [
   { name: 'riven_open_file', ko: '에디터에 파일 열기', en: 'Open file in editor' },
   { name: 'riven_panels', ko: '패널 목록', en: 'List panels' },

@@ -1,4 +1,4 @@
-// Dev-only driving hook (was Node's /__riven/test in tauri/shim/server.ts).
+// Dev-only driving hook.
 // Off unless RIVEN_TAURI_TEST_KEY is set when launching; listens on loopback
 // only (127.0.0.1:47391, or RIVEN_TAURI_TEST_PORT), every request carries the key:
 //

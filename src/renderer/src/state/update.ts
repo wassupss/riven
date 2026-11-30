@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-// Update status mirrored from the main process (electron-updater). Drives the
+// Update status pushed from the Rust updater (tauri-plugin-updater). Drives the
 // Settings → About panel and the status-bar "update ready" pill.
 export type UpdateStatus =
   | { state: 'idle' }

@@ -1,5 +1,4 @@
-// git and GitHub (src/main/git.ts, githubPr.ts, githubPrDetail.ts,
-// githubPrReview.ts). Everything shells out to the user's own `git` and `gh`,
+// git and GitHub. Everything shells out to the user's own `git` and `gh`,
 // found on the login PATH (services/shell_env), so the same binaries and the
 // same `gh` wrapper a terminal would use answer here. GitHub access is the gh
 // CLI's login; riven keeps no token.

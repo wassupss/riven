@@ -3,7 +3,7 @@ import { useAgents } from './agents'
 import { useSession, pathOf } from './session'
 import { useSettings } from './settings'
 
-// What the menu bar icon shows (main/tray): every agent, in every open
+// What the menu bar icon shows: every agent, in every open
 // workspace, that is waiting on the user or finished something nobody has looked
 // at yet — the same two states the rail marks, read from the same roster.
 //

@@ -1,8 +1,6 @@
 // riven's own MCP tool server: the tools agents get (open file,
 // panels, browser, notes, agents, DB, ...) over Streamable-HTTP on a loopback
-// port, plus the agent hook route on the same port. Port of
-// src/main/mcpServer.ts + agentHooks.ts + agents.ts + agentEdits.ts and the
-// riven environment and zsh shim src/main/pty.ts gave a terminal.
+// port, plus the agent hook route on the same port.
 //
 // Every agent riven starts (a chat pane's CLI, or a CLI typed in a riven
 // terminal) gets a URL that names its pane and a per-run token; nothing is
@@ -13,7 +11,7 @@
 // here (services/db/engine.rs).
 //
 // The tool catalog and the tool prompt are not written here: catalog.json is
-// generated from src/main/mcpServer.ts by tauri/build.mjs, so the Electron and
+// generated from tauri/catalog/tools.ts by tauri/build.mjs, so the app and
 // Tauri builds offer agents the same tools, schemas, descriptions and prompt.
 //
 // Why a hand-rolled HTTP server (http.rs) and not rmcp + axum: the Node one

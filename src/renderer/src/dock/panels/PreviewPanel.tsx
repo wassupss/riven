@@ -190,7 +190,7 @@ export default function PreviewPanel({
     // The window this panel is drawn in. Popped out, that is not `window`: the
     // pop-out is a separate window that this same code renders into, so its
     // measurements are against ITS viewport, and main has to be told which
-    // window to put the page in (see main/browser, pop-outs).
+    // window to put the page in.
     const hostWin = el.ownerDocument.defaultView ?? window
     const host = hostWin === window ? null : popoutKey(hostWin)
     // Also require the dock panel itself to be the visible tab of its group — the

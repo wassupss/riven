@@ -1,5 +1,4 @@
-// Dev affordances gated by environment variables (src/main/index.ts and
-// demo.ts). None of them runs in normal use.
+// Dev affordances gated by environment variables. None of them runs in normal use.
 //
 //   RIVEN_CAPTURE=<path> [RIVEN_CAPTURE_DELAY=ms]  the window as a PNG once
 //       loaded (default 7s later), then quit. For authentic screenshots.
@@ -8,8 +7,8 @@
 //       (f-0000.png ...), 1280 wide, then quit. Encoded to video elsewhere.
 //
 // WebKit draws the page into an image itself (no screen-recording permission),
-// as Electron's capturePage did. The demo's wheel ticks are DOM wheel events
-// at a point (Monaco scrolls on them like on Electron's synthetic input).
+// as a page capture does. The demo's wheel ticks are DOM wheel events
+// at a point (Monaco scrolls on them like on any synthetic input).
 
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};

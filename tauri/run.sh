@@ -46,7 +46,7 @@ dev_app() {
   # packaged app (tauri.conf.json's identifier). RIVEN_TAURI_DEV_ID overrides.
   id=${RIVEN_TAURI_DEV_ID:-riven-tauri}
   # dev.riven.app is the released app's id: run as it, the app opens the real
-  # Electron data folder and keychain item (src-tauri/src/services/paths.rs).
+  # data folder and keychain item (src-tauri/src/services/paths.rs).
   if [ "$id" = dev.riven.app ]; then
     echo "run.sh: refusing the release bundle id for a dev build" >&2
     return 1

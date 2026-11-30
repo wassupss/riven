@@ -1,12 +1,11 @@
-// app:version and update:* (src/main/update.ts), with the status the page shows
+// app:version and update:*, with the status the page shows
 // ('update:status' to every app page): idle, checking, available, downloading,
 // downloaded, upToDate, error.
 //
-// Electron's autoUpdater read GitHub Releases. This app uses
-// tauri-plugin-updater: a latest.json manifest {version, notes, pub_date,
+// Updates use tauri-plugin-updater: a latest.json manifest {version, notes, pub_date,
 // platforms: {"darwin-aarch64": {url, signature}}} at the feed, the bundle
 // (riven-tauri.app.tar.gz) signed with the updater key (minisign), checked
-// against the public key built in. Like Electron's: check on launch,
+// against the public key built in. Check on launch,
 // download in the background, then "update ready" (a notification whose
 // click, or update:install, swaps the bundle and restarts).
 //

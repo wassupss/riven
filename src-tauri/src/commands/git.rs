@@ -1,5 +1,4 @@
-// git:* (src/main/git.ts) and gh:* (src/main/githubPr.ts, githubPrDetail.ts,
-// githubPrReview.ts). Loosely typed arguments arrive as JSON values and are
+// git:* and gh:* (the GitHub PR channels). Loosely typed arguments arrive as JSON values and are
 // read the way the Node handlers read them (`??`, truthiness, String()).
 // 'git:changed' goes to the page that last called git:watch.
 

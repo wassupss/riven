@@ -1,5 +1,5 @@
-// The last channels Node answered (src/main/index.ts env:defaults, bridge.ts
-// capture:save / shell:openExternal / ui:setZoom) and the preload's own
+// The last channels answered here (env:defaults, capture:save /
+// shell:openExternal / ui:setZoom) and the preload's own
 // plumbing (dropped files' paths, closing and theming dockview popouts).
 
 use super::{blocking, CmdResult};
@@ -139,7 +139,7 @@ pub fn shell_open_external(url: String) {
 // ---- ui:setZoom ------------------------------------------------------------------
 
 /// Whole-UI zoom on the page's own webview (WebKit's pageZoom survives loads,
-/// so there is no re-apply after did-finish-load as Electron needed).
+/// so there is no re-apply after did-finish-load).
 #[tauri::command]
 pub fn ui_set_zoom(webview: Webview, factor: f64) {
   if factor.is_finite() && factor > 0.0 {

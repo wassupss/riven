@@ -8,7 +8,7 @@ import { ZoomIn, ZoomOut } from 'lucide-react'
 // behaves like opening any other file rather than filling the editor with the
 // mojibake of a binary read as UTF-8.
 //
-// The bytes come from main over the riven-media scheme (src/main/media.ts), not
+// The bytes come from main over the riven-media scheme, not
 // from a readFile round trip — a video must not be pulled into a JS string, and
 // ranged requests are what make seeking work.
 

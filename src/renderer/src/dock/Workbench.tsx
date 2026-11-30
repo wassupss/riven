@@ -104,7 +104,7 @@ function pruneUnknownComponents(
 // afterwards, because dockview only hands us the new Window for a popout WE
 // open — one restored from a saved layout is opened by dockview itself. The url
 // is serialized with the group, so the name survives a restart. Main reads it
-// back and titles the window (see did-create-window in main/index.ts).
+// back and titles the window.
 function popoutUrlFor(name: string): string {
   const u = new URL('popout.html', window.location.href)
   if (name) u.searchParams.set('ws', name)

@@ -1,4 +1,4 @@
-// SQL text rules (src/main/db/sqlText.ts): statement splitting, identifier
+// SQL text rules: statement splitting, identifier
 // quoting, and the read-only / dangerous-statement guards. Also the few ddl.ts
 // and privs.ts pieces main used (isDdl, qualify, truncateSql, PRIVS).
 //

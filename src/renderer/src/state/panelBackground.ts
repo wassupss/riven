@@ -9,8 +9,7 @@
 //      (PaneState.bg): a background of its own, or 'none'
 // The panel's own override wins, then its kind's default, then nothing.
 //
-// Each image is a copy in userData/backgrounds/ (main/backgrounds.ts and
-// src-tauri services/backgrounds.rs), named by a hash of its bytes, so the
+// Each image is a copy in userData/backgrounds/ (src-tauri services/backgrounds.rs), named by a hash of its bytes, so the
 // original can move or be deleted. Settings and panes keep only that file name;
 // files nothing refers to any more are removed (referencedBackgrounds + the
 // main process's background:gc).

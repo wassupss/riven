@@ -126,7 +126,7 @@ export interface Settings {
   remoteChannel: string
   remoteDeskPublic: string
   // Always '' now: the secret half is sealed in the OS keystore
-  // (main/remoteKey.ts). Older builds kept it here; it is moved out on load.
+  //. Older builds kept it here; it is moved out on load.
   remoteDeskSecret: string
   remoteDevices: RemoteDevice[]
   // The account the identity above belongs to. Signing in as someone else

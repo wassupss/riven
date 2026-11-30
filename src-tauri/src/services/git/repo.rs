@@ -1,4 +1,4 @@
-// git:* (src/main/git.ts): the git panel, the explorer's badges, the status
+// git:*: the git panel, the explorer's badges, the status
 // bar, the commit graph, inline blame. Same git commands, arguments, limits and
 // answers as the Node module.
 
@@ -316,7 +316,7 @@ pub async fn pull(folder: &str) -> Value {
 /// Tracked files go back to HEAD; an untracked file or folder is deleted.
 /// git.ts used rm without recursive, which refuses a folder (git status shows
 /// a new folder as one `dir/` entry), and answered ok anyway: nothing went and
-/// the panel said it had. Electron still does that.
+/// the panel said it had.
 pub async fn discard(folder: &str, rel: &str, untracked: Option<&Value>) -> Value {
   bump();
   if truthy(untracked) {
@@ -414,8 +414,7 @@ pub async fn stash_pop(folder: &str) -> Value {
 
 pub async fn stash_list(folder: &str) -> Value {
   // %x00: git log's pretty format has no %00 (that is for-each-ref's), so
-  // git.ts got "stash@{0}%00" with no subject and every title was empty.
-  // Electron still sends %00.
+  // the earlier code got "stash@{0}%00" with no subject and every title was empty.
   let r = git(args(folder, &["stash", "list", "--format=%gd%x00%s"]), DEFAULT_MAX_BUFFER).await;
   if !r.ok {
     return json!([]);

@@ -1,4 +1,4 @@
-// DB entry points (src/main/db/engine.ts): the db:* channels the panels call
+// DB entry points: the db:* channels the panels call
 // and the riven_db_* MCP tools agents call. Browsing, querying, editing and
 // DDL go through the connection's driver; roles, monitoring, backup and the
 // other tools are PostgreSQL-only.
@@ -82,7 +82,7 @@ pub const CHANNELS: &[(&str, &[&str])] = &[
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
-/// A native file dialog request (Electron's showOpenDialog / showSaveDialog options).
+/// A native file dialog request (open and save options).
 #[derive(Clone, Debug)]
 pub enum Dialog {
   Open { directory: bool, create_dirs: bool, filters: Vec<(String, Vec<String>)> },

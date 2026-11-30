@@ -1,4 +1,4 @@
-// lsp:* (was src/main/lsp.ts). services/lsp owns the server processes.
+// lsp:*. services/lsp owns the server processes.
 // lsp:notify is a send (no answer): sync, so it runs in the page's order.
 
 use crate::services::lsp;

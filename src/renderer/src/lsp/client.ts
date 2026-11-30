@@ -8,7 +8,7 @@ import { releaseModel } from '../editor/modelStore'
 
 // Maps a Monaco language id to the server that owns it + the LSP languageId that
 // server expects. To support a new language, add an entry here and a matching
-// resolver in src/main/lsp.ts. Languages Monaco validates on its own via bundled
+// resolver in the Rust side (services/lsp.rs). Languages Monaco validates on its own via bundled
 // web workers (json/css/scss/less/html) are intentionally left out.
 interface LangSpec {
   server: string

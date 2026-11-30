@@ -1,4 +1,4 @@
-// The zsh startup dir riven owns (was setupShellShim in src/main/pty.ts),
+// The zsh startup dir riven owns,
 // sourced INSTEAD of the user's (it sources theirs first). Its .zshrc defines
 // `claude`/`codex` functions that inject riven's MCP server and agent hooks,
 // so a CLI typed in a riven terminal gets the same tools as a chat pane.

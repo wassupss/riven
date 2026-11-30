@@ -2,11 +2,10 @@
 // snippets, API client requests, ERD layouts, the sign-in session) as files in
 // the user data folder, userData/store/<name>.json, instead of localStorage.
 //
-// localStorage belongs to the browser engine: Chromium in the Electron build,
-// WebKit in the Tauri one, each with its own copy under its own origin. Files
+// localStorage belongs to the browser engine (WebKit), with its own copy under
+// its own origin. Files
 // in the shared folder are the same for both, so the data follows the user
-// from one build to the other. The main process (src/main/store.ts, and
-// src-tauri/src/commands/store.rs) reads and writes them; both use the same
+// from one build to the other. The Rust side (src-tauri/src/commands/store.rs) reads and writes them; both use the same
 // folder and format.
 //
 // The API is synchronous, as localStorage's was: every file is read once at
@@ -176,9 +175,8 @@ export async function hydrateFileStore(): Promise<void> {
     channel = null
   }
   window.addEventListener('beforeunload', flushFileStore)
-  // The bridge to the Tauri build (Electron's main/chromiumExport): main reads
-  // this to copy the localStorage that did not move into files. The Tauri
-  // build has no handler for exportReady; that rejection is expected.
+  // Read by the Rust side to copy the localStorage that did not move into files.
+  // Nothing answers exportReady in this build; that rejection is expected.
   ;(window as unknown as { __rivenLocalStorageExport?: () => Record<string, string> }).__rivenLocalStorageExport =
     remainingLocalStorage
   void a.exportReady?.()?.catch(() => {})
