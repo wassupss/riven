@@ -1397,6 +1397,18 @@ select {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: var(--text-2xs);
 }
+/* A single-folder workspace's branch, on its name line. */
+.ws-branch-inline {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 50%;
+  color: var(--fg-dim);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-2xs);
+}
 /* The count on the name row that folds a grouped workspace's roots. Like the worktree
    count it replaced: a small pill, quiet until hovered. */
 .ws-roots-badge {
