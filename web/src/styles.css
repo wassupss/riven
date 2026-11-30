@@ -9729,3 +9729,23 @@ body.win-hidden *::after {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* Inside the add-workspace and schedule dialogs the header stacks its title over its
+   hint, with no rule and no inner padding (the dialog body supplies it). The footer
+   sits right under the content, also without a rule. */
+.addws [data-slot="dialog-header"] {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 0;
+  border-bottom: 0;
+}
+.addws [data-slot="dialog-footer"] {
+  padding: 0;
+  border-top: 0;
+}
+.addws .sf-prompt {
+  overflow-x: hidden;
+  resize: none;
+}

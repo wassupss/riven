@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Clock, Plus, ListChecks, ChevronLeft } from 'lucide-react'
+import { Clock, Plus, ListChecks } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -9,6 +9,7 @@ import { useSession, pathOf, workspaceName } from '../state/session'
 import { useJobs, nextRunOf, type Job } from '../state/jobs'
 import { triggerLabel, untilLabel } from '../lib/schedule'
 import ScheduleForm from './ScheduleForm'
+import { lastTwo } from '../lib/rootLabel'
 
 // Scheduled work, from the rail. The row shows what is pending and when. The dialog
 // is where it is used: it lists every workspace's scheduled work (switch it on or
@@ -144,7 +145,7 @@ export default function ScheduleMenu(): JSX.Element {
                   >
                     {openWorkspaces.map((ws) => (
                       <option key={ws} value={ws}>
-                        {workspaceName(ws, names)} · {pathOf(ws)}
+                        {workspaceName(ws, names)} · {lastTwo(pathOf(ws))}
                       </option>
                     ))}
                   </select>
@@ -154,12 +155,6 @@ export default function ScheduleMenu(): JSX.Element {
                 )}
               </div>
 
-              <DialogFooter>
-                <Button size="sm" variant="ghost" onClick={() => setStep('list')}>
-                  <ChevronLeft size={13} />
-                  {t('addws.back')}
-                </Button>
-              </DialogFooter>
             </>
           )}
         </DialogContent>
