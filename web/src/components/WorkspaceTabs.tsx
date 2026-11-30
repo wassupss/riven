@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useSession, workspaceName, pathOf, loadPaneState } from '../state/session'
+import { useSession, workspaceName, pathOf, loadPaneState, rootsOfWid } from '../state/session'
 import { type PaneActivity } from '../state/workspaceStatus'
 import { useAgents } from '../state/agents'
 import { useRoster, rosterFor } from '../state/roster'
 import { useUI } from '../state/ui'
 import { useSettings } from '../state/settings'
-import { getActiveApi, togglePanel } from '../dock/registry'
+import { addRootPanel, getActiveApi, togglePanel } from '../dock/registry'
 import {
   tintStyle,
   decodeAvatar,
@@ -20,61 +20,109 @@ import {
 } from '../lib/avatar'
 import { avatarUrl, parseRemote, repoLabel, type RepoRef } from '../lib/repo'
 import { groupPanes, stripGroup } from '../lib/paneGroups'
-import { groupWorkspaces } from '../lib/worktreeGroups'
 import { envFilesIn } from '../lib/envFiles'
-import { useWorktreeGroups } from '../state/worktreeGroups'
 import { useAgentGroups, type AgentGroup } from '../state/agentGroups'
 import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Plus, GitBranch, Users } from 'lucide-react'
+import { Plus, GitBranch, Users, SquareTerminal, MessageSquare, Folder } from 'lucide-react'
 import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
 
 // Vertical workspace rail — cmux-style cards. Workspaces are the primary
 // navigation unit (each is an agent/project context), so each card surfaces its
 // live activity, path, and git state at a glance.
-// The head of a repository's group: its picture and name, from the repo's main checkout.
-function GroupHead({ path, fallback }: { path: string; fallback: string }): JSX.Element {
-  const [repo, setRepo] = useState<RepoRef | null>(null)
+// One root folder of a workspace: its repository's picture and name, its path and
+// branch, and buttons that open a panel in this folder. The workspace's own folder
+// is the one it was opened on, so it cannot be taken off.
+function RootRow({ ws, path, isPrimary }: { ws: string; path: string; isPrimary: boolean }): JSX.Element {
+  const t = useT()
+  const removeRoot = useSession((s) => s.removeRoot)
+  const [git, setGit] = useState<{ branch: string | null; repo: RepoRef | null } | null>(null)
   const [avatarFailed, setAvatarFailed] = useState(false)
   useEffect(() => {
     let alive = true
     window.api.git
       .status(path)
-      .then((st) => alive && setRepo(st.isRepo ? parseRemote(st.remote) : null))
-      .catch(() => alive && setRepo(null))
+      .then((st) => {
+        if (alive) setGit(st.isRepo ? { branch: st.branch, repo: parseRemote(st.remote) } : null)
+      })
+      .catch(() => alive && setGit(null))
     return () => {
       alive = false
     }
   }, [path])
-  const avatar = avatarUrl(repo, 48)
+  const avatar = avatarUrl(git?.repo ?? null, 48)
+  const name = path.replace(/\/+$/, '').split('/').pop() || path
+  const acts = [
+    { kind: 'terminal' as const, icon: <SquareTerminal size={12} />, label: t('ws.rootTerminal') },
+    { kind: 'chat' as const, icon: <MessageSquare size={12} />, label: t('ws.rootChat') },
+    { kind: 'explorer' as const, icon: <Folder size={12} />, label: t('ws.rootExplorer') },
+    { kind: 'git' as const, icon: <GitBranch size={12} />, label: t('ws.rootGit') }
+  ]
   return (
-    <div className="ws-group-head" title={path}>
-      <span className="ws-group-tile" aria-hidden>
+    <div className="ws-root">
+      <span className="ws-root-tile" aria-hidden>
         {avatar && !avatarFailed ? (
           <img className="block h-full w-full object-cover" src={avatar} alt="" onError={() => setAvatarFailed(true)} />
         ) : (
           <GitBranch size={10} />
         )}
       </span>
-      <span className="ws-group-name">{repo ? repoLabel(repo) : fallback}</span>
-      <span className="ws-group-path">{shortenPath(path)}</span>
+      <span className="ws-root-text" title={path}>
+        <span className="ws-root-name">{git?.repo ? repoLabel(git.repo) : name}</span>
+        <span className="ws-root-path">
+          {shortenPath(path)}
+          {git?.branch ? ` · ${git.branch}` : ''}
+        </span>
+      </span>
+      <span className="ws-root-acts">
+        {acts.map((a) => (
+          <button
+            key={a.kind}
+            className="ws-root-act"
+            title={a.label}
+            aria-label={a.label}
+            onClick={() => addRootPanel(a.kind, path, ws)}
+          >
+            {a.icon}
+          </button>
+        ))}
+        {!isPrimary && (
+          <button
+            className="ws-root-act"
+            title={t('ws.removeRoot')}
+            aria-label={t('ws.removeRoot')}
+            onClick={() => removeRoot(ws, path)}
+          >
+            ×
+          </button>
+        )}
+      </span>
     </div>
   )
 }
 
-// A checkout of the repo that nothing has opened yet: its branch, dimmed. A click opens it.
-function ClosedWorktreeRow({ path, branch, onOpen }: { path: string; branch: string | null; onOpen: () => void }): JSX.Element {
+// A workspace's root folders, listed under its card, and the button that adds one.
+function WorkspaceRoots({ ws, roots }: { ws: string; roots: string[] }): JSX.Element {
   const t = useT()
+  const addRoot = useSession((s) => s.addRoot)
+  const primary = pathOf(ws)
   return (
-    <button className="ws-closed" title={path} onClick={onOpen}>
-      <span className="ws-closed-mark" aria-hidden>
-        <GitBranch size={12} />
-      </span>
-      <span className="truncate">{branch ?? 'detached'}</span>
-      <span className="ws-closed-hint">{t('ws.openIt')}</span>
-    </button>
+    <div className="ws-roots">
+      {roots.map((r) => (
+        <RootRow key={r} ws={ws} path={r} isPrimary={r === primary} />
+      ))}
+      <button
+        className="ws-root-add"
+        onClick={async () => {
+          const picked = await window.api.workspace.pickFolder()
+          if (picked) addRoot(ws, picked)
+        }}
+      >
+        <Plus size={11} /> {t('ws.addFolder')}
+      </button>
+    </div>
   )
 }
 
@@ -86,27 +134,7 @@ export default function WorkspaceTabs(): JSX.Element {
   const [railMenu, setRailMenu] = useState<{ x: number; y: number } | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
-  const mainOf = useWorktreeGroups((st) => st.mainOf)
-  const trees = useWorktreeGroups((st) => st.trees)
-  const loadMain = useWorktreeGroups((st) => st.load)
-  const refreshTree = useWorktreeGroups((st) => st.refreshTree)
-  useEffect(() => {
-    for (const ws of openWorkspaces) loadMain(pathOf(ws))
-  }, [openWorkspaces, loadMain])
-  // Every repo's checkouts, polled: a worktree an agent just made shows up in its
-  // repo's group whether or not anyone opened it.
-  const mains = [...new Set(Object.values(mainOf).filter((m): m is string => !!m))].join('\n')
-  useEffect(() => {
-    const list = mains ? mains.split('\n') : []
-    const tick = (): void => list.forEach(refreshTree)
-    tick()
-    const timer = window.setInterval(tick, 5000)
-    return () => window.clearInterval(timer)
-  }, [mains, refreshTree])
-  // A repo's workspaces share one group; a workspace with no known repo stands alone.
-  const groups = groupWorkspaces(openWorkspaces, mainOf, pathOf)
-  const openPaths = new Set(openWorkspaces.map(pathOf))
-
+  const sessions = useSession((s) => s.sessions)
   const pick = useCallback(async () => {
     const picked = await window.api.workspace.pickFolder()
     if (!picked) return
@@ -152,36 +180,21 @@ export default function WorkspaceTabs(): JSX.Element {
       </div>
 
       <div className="ws-list">
-        {groups.map((g) => {
-          const cards = g.members.map((ws) => {
-            const i = openWorkspaces.indexOf(ws)
-            return (
-              <WorkspaceCard
-                key={ws}
-                ws={ws}
-                index={i}
-                dragging={dragIndex === i}
-                dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
-                onDragStart={() => setDragIndex(i)}
-                onDragEnter={() => setOverIndex(i)}
-                onDrop={() => drop(i)}
-                onDragEnd={endDrag}
-              />
-            )
-          })
-          if (g.key.startsWith('solo:')) return <div key={g.key} className="ws-group">{cards}</div>
-          // The repo's group: its checkouts that are not open show below its workspaces.
-          const closed = (trees[g.key] ?? []).filter((w) => !openPaths.has(w.path))
-          return (
-            <div key={g.key} className="ws-group repo">
-              <GroupHead path={g.key} fallback={g.label} />
-              {cards}
-              {closed.map((w) => (
-                <ClosedWorktreeRow key={w.path} path={w.path} branch={w.branch} onOpen={() => openWorkspace(w.path)} />
-              ))}
-            </div>
-          )
-        })}
+        {openWorkspaces.map((ws, i) => (
+          <div key={ws} className="ws-container">
+            <WorkspaceCard
+              ws={ws}
+              index={i}
+              dragging={dragIndex === i}
+              dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
+              onDragStart={() => setDragIndex(i)}
+              onDragEnter={() => setOverIndex(i)}
+              onDrop={() => drop(i)}
+              onDragEnd={endDrag}
+            />
+            <WorkspaceRoots ws={ws} roots={rootsOfWid(ws, sessions)} />
+          </div>
+        ))}
         {openWorkspaces.length === 0 && <div className="ws-empty">{t('ws.empty')}</div>}
       </div>
       {railMenu &&

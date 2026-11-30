@@ -330,7 +330,9 @@ export function addChat(
   // passes ITS OWN workspace so the pane never lands in the visible one.
   inWorkspace?: string | null,
   // Which agent backs the pane. Omitted = Claude Code.
-  cli?: 'claude' | 'codex'
+  cli?: 'claude' | 'codex',
+  // The root folder the chat runs in. Omitted = the workspace's own folder.
+  root?: string
 ): string {
   const target = dockAndWidFor(inWorkspace)
   if (!target) return ''
@@ -366,7 +368,7 @@ export function addChat(
     id,
     component: 'chat',
     title: title || (cli === 'codex' ? 'Codex' : t('title.chat')), // else updated to the conversation's short title
-    params: { chatKey: id, pinnedTitle: title || undefined, agent: agent || undefined },
+    params: { chatKey: id, pinnedTitle: title || undefined, agent: agent || undefined, root },
     renderer: 'always',
     position: placement(api, dir, refId)
   })
@@ -447,7 +449,9 @@ export function addTerminal(
   dir?: SplitDir,
   refId?: string,
   // See addChat's `inWorkspace`: agent-driven opens name their own workspace.
-  inWorkspace?: string | null
+  inWorkspace?: string | null,
+  // The root folder the shell starts in. Omitted = the workspace's own folder.
+  root?: string
 ): void {
   const api = dockFor(inWorkspace)
   if (!api) return
@@ -459,9 +463,33 @@ export function addTerminal(
     id: `term-${paneId}`,
     component: 'terminal',
     title: initialCommand ? `❯ ${initialCommand}` : `❯ ${t('title.terminal')}`,
-    params: { paneId, initialCommand },
+    params: { paneId, initialCommand, root },
     renderer: 'always',
     position: dir ? placement(api, dir, refId) : undefined
+  })
+}
+
+/**
+ * A panel that works in one root folder of a workspace: a terminal, an agent chat,
+ * the explorer or git. Each call makes a new panel, so a workspace can have one per root.
+ */
+export function addRootPanel(kind: 'terminal' | 'chat' | 'explorer' | 'git', root: string, wid: string): void {
+  if (kind === 'terminal') return addTerminal(undefined, undefined, undefined, wid, root)
+  if (kind === 'chat') {
+    addChat(undefined, undefined, undefined, undefined, undefined, false, undefined, undefined, wid, 'claude', root)
+    return
+  }
+  const api = dockFor(wid)
+  if (!api) return
+  const name = root.replace(/\/+$/, '').split('/').pop() || root
+  const ref = api.activePanel?.id
+  api.addPanel({
+    id: `${kind}-${nextPaneId()}`,
+    component: kind,
+    title: `${t(kind === 'explorer' ? 'title.explorer' : 'title.git')} · ${name}`,
+    renderer: 'always',
+    params: { root },
+    position: ref ? { referencePanel: ref, direction: 'within' } : { direction: 'right' }
   })
 }
 

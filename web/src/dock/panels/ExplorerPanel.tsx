@@ -303,7 +303,13 @@ function TreeNode({
 }
 
 /* ---- panel --------------------------------------------------------------- */
-export default function ExplorerPanel({ workspace }: { workspace: string }): JSX.Element {
+export default function ExplorerPanel({
+  workspace,
+  params
+}: {
+  workspace: string
+  params?: { root?: string }
+}): JSX.Element {
   const t = useT()
   const [roots, setRoots] = useState<DirEntry[]>([])
   const [menu, setMenu] = useState<Menu | null>(null)
@@ -318,7 +324,7 @@ export default function ExplorerPanel({ workspace }: { workspace: string }): JSX
   // workspace id, which is the path plus a suffix when a folder is open twice —
   // then nothing that happened on disk ever reached the top level.
   // The workspace's active root: the primary folder, or a worktree picked as one.
-  const root = pathOf(workspace)
+  const root = params?.root ?? pathOf(workspace)
   const rootVersion = useTree((s) => s.versions[root] ?? 0)
   const refreshToken = useTree((s) => s.refreshToken)
   const refreshAll = useTree((s) => s.refreshAll)

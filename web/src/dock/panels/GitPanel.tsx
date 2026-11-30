@@ -38,10 +38,16 @@ interface Status {
   files: GitFile[]
 }
 
-export default function GitPanel({ workspace: wid }: { workspace: string }): JSX.Element {
+export default function GitPanel({
+  workspace: wid,
+  params
+}: {
+  workspace: string
+  params?: { root?: string }
+}): JSX.Element {
   // Git operates on the real folder; several workspaces can share one path.
   // The workspace's active root: the primary folder, or a worktree picked as a root.
-  const root = pathOf(wid)
+  const root = params?.root ?? pathOf(wid)
   // A workspace often CONTAINS many repos (e.g. ~/hs-playground). List them and let
   // the user pick which one this panel is showing, instead of only ever looking at
   // the top folder (which usually isn't a repo at all).

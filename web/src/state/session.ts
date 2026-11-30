@@ -50,6 +50,8 @@ export interface Session {
   activePath: string | null
   previewUrl: string
   dockLayout: unknown | null // dockview SerializedDockview
+  // Folders besides the workspace's own (its primary root), added to the group.
+  extraRoots?: string[]
   panes?: Record<string, PaneState> // chatKey → pane state (the tree)
   // Agent-group rosters for this workspace. Kept HERE, beside the panes they
   // name, rather than in localStorage: the two used to be separate stores, so a
@@ -205,6 +207,9 @@ interface SessionState {
   reorderWorkspace: (from: number, to: number) => void
   renameWorkspace: (wid: string, name: string) => void
   setWorkspaceColor: (wid: string, spec: string | null) => void
+  // A workspace's root folders besides its own: add one, or take one off.
+  addRoot: (wid: string, path: string) => void
+  removeRoot: (wid: string, path: string) => void
   patch: (wid: string, p: Partial<Session>) => void
   openFile: (path: string) => void
   openFileIn: (ws: string | null, path: string) => void
@@ -218,6 +223,13 @@ interface SessionState {
 // further instances append `<ordinal>` — an invisible control char that
 // can't appear in a real path. FS operations resolve the real folder via pathOf.
 const WID_SEP = String.fromCharCode(1)
+/** A workspace's root folders: its own folder first, then the ones added to it. */
+export function rootsOfWid(wid: string, sessions: Record<string, Session>): string[] {
+  const primary = pathOf(wid)
+  const extra = (sessions[wid]?.extraRoots ?? []).filter((p) => p !== primary)
+  return [primary, ...new Set(extra)]
+}
+
 export function pathOf(wid: string): string {
   const i = wid.indexOf(WID_SEP)
   return i < 0 ? wid : wid.slice(0, i)
@@ -303,6 +315,7 @@ export const useSession = create<SessionState>((set) => ({
           activePath: s.activePath ?? null,
           previewUrl: s.previewUrl ?? '',
           dockLayout: s.dockLayout ?? null,
+          extraRoots: s.extraRoots ?? [],
           // Preserve per-pane state (model / mode / session id / transcript / title /
           // avatar). Dropping it here wiped the tree on every launch: the first
           // layout-change save afterwards then persisted panes-less sessions to disk.
@@ -407,6 +420,19 @@ export const useSession = create<SessionState>((set) => ({
       return { names }
     }),
 
+  addRoot: (wid, path) =>
+    set((st) => {
+      const cur = st.sessions[wid] ?? emptySession()
+      if (path === pathOf(wid) || cur.extraRoots?.includes(path)) return {}
+      return { sessions: { ...st.sessions, [wid]: { ...cur, extraRoots: [...(cur.extraRoots ?? []), path] } } }
+    }),
+  removeRoot: (wid, path) =>
+    set((st) => {
+      const cur = st.sessions[wid] ?? emptySession()
+      return {
+        sessions: { ...st.sessions, [wid]: { ...cur, extraRoots: (cur.extraRoots ?? []).filter((p) => p !== path) } }
+      }
+    }),
   setWorkspaceColor: (wid, spec) =>
     set((st) => {
       const colors = { ...st.colors }
@@ -520,7 +546,7 @@ let lastRoots = ''
 useSession.subscribe((st) => {
   // Resolve wids to real folder paths (deduped) — the main-process confinement
   // list must contain paths, and several instances can share one folder.
-  const roots = [...new Set(st.openWorkspaces.map((ws) => pathOf(ws)))]
+  const roots = [...new Set(st.openWorkspaces.flatMap((ws) => rootsOfWid(ws, st.sessions)))]
   const key = roots.join('\n')
   if (key === lastRoots) return
   lastRoots = key

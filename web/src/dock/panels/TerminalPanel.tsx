@@ -16,6 +16,8 @@ import { resumeCommand, type TerminalCli } from '../../lib/agentResume'
 export interface TerminalParams {
   paneId: number
   initialCommand?: string
+  /** The root folder this shell starts in; omitted = the workspace's own folder. */
+  root?: string
 }
 
 // Ring at most once per this window — a terminal bell says "look at me", and
@@ -34,9 +36,9 @@ export default function TerminalPanel({
   params: TerminalParams
   api?: DockviewPanelApi
 }): JSX.Element {
-  const { paneId, initialCommand } = params
+  const { paneId, initialCommand, root } = params
   // Read once: the shell it starts stays in the folder it was opened in.
-  const cwdRoot = pathOf(workspace)
+  const cwdRoot = root ?? pathOf(workspace)
   const sessionKey = `term-${paneId}`
   // What the CLI in this terminal was last talking to, read ONCE at mount. On a
   // fresh app start that is the conversation the pane had before quitting, so it

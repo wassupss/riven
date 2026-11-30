@@ -179,18 +179,21 @@ export default function Workbench({ workspace }: { workspace: string }): JSX.Ele
       preview: (props: IDockviewPanelProps) =>
         boxed('preview', props, <PreviewPanel workspace={workspace} api={props.api} />),
       search: (props: IDockviewPanelProps) => boxed('search', props, <SearchPanel workspace={workspace} />),
-      git: (props: IDockviewPanelProps) => boxed('git', props, <GitPanel workspace={workspace} />),
+      git: (props: IDockviewPanelProps<{ root?: string }>) =>
+        boxed('git', props, <GitPanel workspace={workspace} params={props.params} />),
       notes: (props: IDockviewPanelProps) => boxed('notes', props, <NotesPanel workspace={workspace} />),
       api: (props: IDockviewPanelProps) => boxed('api', props, <ApiClientPanel />),
       db: (props: IDockviewPanelProps) => boxed('db', props, <DbPanel />),
       agentgroup: (props: IDockviewPanelProps) => boxed('agentgroup', props, <AgentGroupPanel workspace={workspace} />),
       scheduler: (props: IDockviewPanelProps) => boxed('scheduler', props, <SchedulerPanel workspace={workspace} />),
-      explorer: (props: IDockviewPanelProps) => boxed('explorer', props, <ExplorerPanel workspace={workspace} />),
+      explorer: (props: IDockviewPanelProps<{ root?: string }>) =>
+        boxed('explorer', props, <ExplorerPanel workspace={workspace} params={props.params} />),
       chat: (
         props: IDockviewPanelProps<{
           chatKey: string
           pinnedTitle?: string
           agent?: string
+          root?: string
         }>
       ) =>
         boxed(

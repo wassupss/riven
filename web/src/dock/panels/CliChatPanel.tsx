@@ -45,6 +45,8 @@ export interface CliChatParams {
   /** A name given by whoever opened the pane (an agent group member). */
   pinnedTitle?: string
   agent?: string
+  /** The root folder this chat runs in; omitted = the workspace's own folder. */
+  root?: string
 }
 
 const NO_AGENTS: Record<string, AgentProgress> = {}
@@ -110,7 +112,7 @@ export default function CliChatPanel({
   const composerRef = useRef<ComposerHandle>(null)
   const atBottom = useRef(true)
   // Read once: a chat's CLI keeps the folder it started in, whatever root is active later.
-  const cwd = pathOf(workspace)
+  const cwd = params.root ?? pathOf(workspace)
   const configDir = claudeConfigDirFor(workspace)
   const { state } = model
   // What the view shows: the pane's own pick, else what the CLI will use.
