@@ -47,10 +47,7 @@ function RootRow({ ws, path, isPrimary }: { ws: string; path: string; isPrimary:
   return (
     <div className="ws-root">
       <span className="ws-root-text" title={path}>
-        <span className="ws-root-name">
-          <Folder size={10} className="ws-root-icon" aria-hidden />
-          {name}
-        </span>
+        <span className="ws-root-name">{name}</span>
         <span className="ws-root-path">{shortenPath(path)}</span>
       </span>
       <span className="ws-root-acts">
