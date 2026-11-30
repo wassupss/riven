@@ -534,14 +534,7 @@ export default function CliChatPanel({
       }}
     >
       {paneStatus !== 'busy' && (paneStatus === 'done' || rosterDone) && <span className="chat-ring" aria-hidden />}
-      <Header
-        state={state}
-        title={model.title}
-        sessionsOpen={sessionsOpen}
-        onSessions={() => setSessionsOpen((o) => !o)}
-        onTerminal={toggleTerminal}
-        onRestart={restart}
-      />
+      <Header state={state} title={model.title} onRestart={restart} />
       {sessionsOpen && (
         <SessionPicker
           chatKey={key}
@@ -699,6 +692,9 @@ export default function CliChatPanel({
                 configDir={configDir}
                 onModel={pickModel}
                 onMode={pickMode}
+                sessionsOpen={sessionsOpen}
+                onSessions={() => setSessionsOpen((o) => !o)}
+                onTerminal={toggleTerminal}
               />
             }
             onSubmit={(msg, now) => {

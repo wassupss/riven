@@ -458,3 +458,17 @@
   color: var(--fg);
   font-weight: 600;
 }
+/* The composer's control row: mode and model, then the history and terminal
+   buttons, all 26px tall so they sit on one line. */
+.cli-chat-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cli-chat-iconbtn {
+  height: 26px;
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
