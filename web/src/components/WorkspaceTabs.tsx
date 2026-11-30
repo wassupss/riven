@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSession, workspaceName, pathOf, loadPaneState, rootsOfWid } from '../state/session'
 import { type PaneActivity } from '../state/workspaceStatus'
@@ -355,7 +355,10 @@ function WorkspaceCard({
   const setWorkspaceColor = useSession((s) => s.setWorkspaceColor)
   const wsColor = useSession((s) => s.colors[ws])
   // The folders added to this workspace, besides its own: each can be taken off.
-  const extraRoots = useSession((s) => (s.sessions[ws]?.extraRoots ?? []).filter((p) => p !== pathOf(ws)))
+  // Selected as the stored array (a stable reference), filtered after: a selector that
+  // builds a new array on every read makes zustand re-render forever.
+  const storedRoots = useSession((s) => s.sessions[ws]?.extraRoots)
+  const extraRoots = useMemo(() => (storedRoots ?? []).filter((p) => p !== pathOf(ws)), [storedRoots, ws])
   const claudeProfiles = useSettings((s) => s.settings.claudeProfiles)
   const profileByWorkspace = useSettings((s) => s.settings.claudeProfileByWorkspace)
   const setSettings = useSettings((s) => s.set)
