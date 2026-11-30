@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
-import { Clock, Plus, ListChecks } from 'lucide-react'
+import { Clock, Plus, ListChecks, ChevronLeft } from 'lucide-react'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
 import { useT } from '../i18n'
 import { togglePanel } from '../dock/registry'
 import { useSession } from '../state/session'
@@ -8,13 +9,9 @@ import { useJobs, nextRunOf, type Job } from '../state/jobs'
 import { triggerLabel, untilLabel } from '../lib/schedule'
 import ScheduleForm from './ScheduleForm'
 
-// Scheduled work, from the rail.
-//
-// The row answers "is anything pending, and when" without being clicked. The
-// menu ADDS one without going anywhere: registering used to mean opening a dock
-// panel and filling a form in there — three steps and a change of context for
-// something that is two sentences long. The panel is where you manage what
-// exists, not where you create it.
+// Scheduled work, from the rail. The row shows what is pending and when; a click opens
+// the same kind of dialog as adding a workspace: the list of scheduled work, and a step
+// that adds one. The scheduler panel is where existing work is managed.
 
 function nextUp(jobs: Job[], now: number): Array<{ job: Job; at: number | null }> {
   return jobs
@@ -24,8 +21,8 @@ function nextUp(jobs: Job[], now: number): Array<{ job: Job; at: number | null }
 
 export default function ScheduleMenu(): JSX.Element {
   const t = useT()
-  const [open, setOpen] = useState<{ x: number; y: number; w: number } | null>(null)
-  const [adding, setAdding] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [step, setStep] = useState<'list' | 'new'>('list')
   const byWorkspace = useJobs((s) => s.byWorkspace)
   const activeWorkspace = useSession((s) => s.activeWorkspace)
   const all = Object.values(byWorkspace).flat()
@@ -33,93 +30,95 @@ export default function ScheduleMenu(): JSX.Element {
   const now = Date.now()
   const next = nextUp(armed, now)[0] ?? null
   const close = (): void => {
-    setOpen(null)
-    setAdding(false)
+    setOpen(false)
+    setStep('list')
   }
 
   return (
     <>
       <button
         className={`ws-sched-row${armed.length ? ' armed' : ''}`}
-        onClick={(e) => {
-          const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-          // Hung under the row and as wide as it: the rail is at the window's
-          // left edge, so a menu measured from anywhere else grows off screen.
-          if (open) close()
-          else setOpen({ x: r.left, y: r.bottom + 2, w: r.width })
-        }}
+        onClick={() => setOpen(true)}
       >
         <Clock size={14} />
-        {/* A destination, named like one. What is pending goes on the right, the
-            way a nav row carries a count — the label itself staying put is what
-            makes a list of these read as a list. */}
+        {/* A destination, named like one. What is pending goes on the right, the way a
+            nav row carries a count — the label itself staying put is what makes a list
+            of these read as a list. */}
         <span className="ws-sched-label">{t('ws.scheduler')}</span>
         {next && <span className="ws-sched-next">{untilLabel(next.at, now)}</span>}
         {armed.length > 1 && <span className="ws-sched-count">{armed.length}</span>}
       </button>
-      {open &&
-        createPortal(
-          <>
-            <div className="sched-menu-scrim" onClick={close} />
-            <div
-              className={`sched-menu${adding ? ' wide' : ''}`}
-              style={{ left: open.x, top: open.y, minWidth: Math.max(open.w, adding ? 300 : 240) }}
-            >
-              {adding && activeWorkspace ? (
-                <>
-                  <div className="sched-menu-head">
-                    {t('sched.newIn', { ws: activeWorkspace.split('/').pop() ?? '' })}
-                  </div>
-                  <ScheduleForm workspace={activeWorkspace} onDone={close} onCancel={() => setAdding(false)} />
-                </>
-              ) : (
-                <>
-                  <div className="sched-menu-head">{t('ws.scheduler')}</div>
-                  {armed.length === 0 && <div className="sched-menu-empty">{t('sched.menuEmpty')}</div>}
-                  {nextUp(armed, now)
-                    .slice(0, 6)
-                    .map(({ job, at }) => (
-                      <button
-                        key={job.id}
-                        className="sched-menu-item"
-                        onClick={() => {
-                          close()
-                          togglePanel('scheduler', job.workspace)
-                        }}
-                      >
-                        <span className="sched-menu-name">{job.name}</span>
-                        <span className="sched-menu-when">{triggerLabel(job.trigger)}</span>
-                        <span className="sched-menu-next">{untilLabel(at, now)}</span>
-                      </button>
-                    ))}
-                  <div className="sched-menu-foot">
+
+      <Dialog open={open} onOpenChange={(o) => !o && close()}>
+        <DialogContent className="addws w-[min(520px,92vw)] p-5" dismissible>
+          {step === 'list' ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{t('ws.scheduler')}</DialogTitle>
+                <DialogDescription>{t('sched.dialogHint')}</DialogDescription>
+              </DialogHeader>
+              <div className="sched-list">
+                {armed.length === 0 && <div className="sched-list-empty">{t('sched.menuEmpty')}</div>}
+                {nextUp(armed, now)
+                  .slice(0, 8)
+                  .map(({ job, at }) => (
                     <button
-                      className="sched-menu-item action"
-                      disabled={!activeWorkspace}
-                      onClick={() => setAdding(true)}
+                      key={job.id}
+                      className="sched-list-item"
+                      onClick={() => {
+                        close()
+                        togglePanel('scheduler', job.workspace)
+                      }}
                     >
-                      <Plus size={12} />
-                      {t('sched.createHere')}
+                      <span className="sched-list-main">
+                        <span className="sched-list-name">{job.name}</span>
+                        <span className="sched-list-when">{triggerLabel(job.trigger)}</span>
+                      </span>
+                      <span className="sched-list-next">{untilLabel(at, now)}</span>
                     </button>
-                    {all.length > 0 && (
-                      <button
-                        className="sched-menu-item action"
-                        onClick={() => {
-                          close()
-                          togglePanel('scheduler')
-                        }}
-                      >
-                        <ListChecks size={12} />
-                        {t('sched.manage')}
-                      </button>
-                    )}
-                  </div>
-                </>
+                  ))}
+              </div>
+              <DialogFooter>
+                {all.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      close()
+                      togglePanel('scheduler')
+                    }}
+                  >
+                    <ListChecks size={13} />
+                    {t('sched.manage')}
+                  </Button>
+                )}
+                <Button size="sm" variant="primary" disabled={!activeWorkspace} onClick={() => setStep('new')}>
+                  <Plus size={13} />
+                  {t('sched.createHere')}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle>{t('sched.createHere')}</DialogTitle>
+                <DialogDescription>
+                  {t('sched.newIn', { ws: activeWorkspace?.split('/').pop() ?? '' })}
+                </DialogDescription>
+              </DialogHeader>
+              {activeWorkspace && (
+                <ScheduleForm workspace={activeWorkspace} onDone={close} onCancel={() => setStep('list')} />
               )}
-            </div>
-          </>,
-          document.body
-        )}
+              <DialogFooter>
+                <Button size="sm" variant="ghost" onClick={() => setStep('list')}>
+                  <ChevronLeft size={13} />
+                  {t('addws.back')}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
