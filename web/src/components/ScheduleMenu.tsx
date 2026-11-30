@@ -160,7 +160,7 @@ export default function ScheduleMenu(): JSX.Element {
                 <label className="addws-field">
                   <span className="addws-label">{t('sched.workspace')}</span>
                   <Select
-                    className="addws-input"
+                    className="w-full"
                     value={target ?? ''}
                     onChange={(e) => setNewWs(e.target.value)}
                   >

@@ -19,7 +19,7 @@ export function MinuteSelect({
   const t = useT()
   const options = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort((a, b) => a - b)
   return (
-    <Select className="sf-sel" value={minute} aria-label={t('sched.minute')} onChange={(e) => onChange(Number(e.target.value))}>
+    <Select className="tf-sel" value={minute} aria-label={t('sched.minute')} onChange={(e) => onChange(Number(e.target.value))}>
       {options.map((m) => (
         <option key={m} value={m}>
           {String(m).padStart(2, '0')}
@@ -46,7 +46,7 @@ export default function TimeField({
   return (
     <span className="tf">
       <Select
-        className="sf-sel"
+        className="tf-sel"
         value={pm ? 'pm' : 'am'}
         aria-label={t('sched.time')}
         onChange={(e) => onChange(to24(h12, e.target.value === 'pm'), minute)}
@@ -55,7 +55,7 @@ export default function TimeField({
         <option value="pm">{t('sched.pm')}</option>
       </Select>
       <Select
-        className="sf-sel"
+        className="tf-sel"
         value={h12}
         aria-label={t('sched.hour')}
         onChange={(e) => onChange(to24(Number(e.target.value), pm), minute)}

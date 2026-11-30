@@ -875,8 +875,7 @@ select {
 }
 .sf-prompt,
 .sf-name,
-.sf-num,
-.sf-sel {
+.sf-num {
   font-size: var(--text-xs);
   color: var(--fg);
   background: var(--bg);
@@ -892,8 +891,7 @@ select {
 }
 .sf-prompt:focus,
 .sf-name:focus,
-.sf-num:focus,
-.sf-sel:focus {
+.sf-num:focus {
   border-color: var(--accent-border);
 }
 /* The six rules that exist, shown as six choices — a dropdown hid five of them
@@ -955,7 +953,7 @@ select {
   width: 100%;
   min-width: 0;
 }
-.tf .sf-sel {
+.tf .tf-sel {
   flex: 1 1 0;
   min-width: 0;
 }
@@ -965,13 +963,6 @@ select {
   gap: 5px;
   font-size: var(--text-2xs);
   color: var(--fg-dim);
-}
-/* Wrap rather than squeeze: three pickers shrunk to fit a 300px menu is three
-   pickers you cannot read. */
-.sf-sel {
-  flex: 1 1 120px;
-  min-width: 110px;
-  max-width: 100%;
 }
 /* The rule said back, and when it first fires. */
 .sf-preview {
@@ -9559,7 +9550,7 @@ body.win-hidden *::after {
   min-width: 0;
   padding: 0 10px;
   border: 1px solid var(--edge);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-2);
   color: var(--fg);
   font-size: var(--text-sm);
