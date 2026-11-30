@@ -547,9 +547,11 @@ select {
 @keyframes group-orbit {
   from {
     --group-orbit: 0deg;
+    opacity: 1;
   }
   to {
     --group-orbit: 360deg;
+    opacity: 0;
   }
 }
 .workbench .dv-groupview:has(.riven-tab.done)::after {
@@ -560,6 +562,9 @@ select {
   pointer-events: none;
   border-radius: var(--radius-md) var(--radius-md) 0 0;
   padding: 1.5px;
+  /* At rest the light is invisible: the .done state stays on, so the element stays
+     matched, and without this its base paint would sit there as a static arc. */
+  opacity: 0;
   background: conic-gradient(
     from var(--group-orbit),
     transparent 0deg 250deg,
