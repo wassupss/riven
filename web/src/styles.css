@@ -391,13 +391,13 @@ select {
   height: 100%;
   width: 100%;
   --dv-group-view-background-color: var(--bg);
-  --dv-tabs-and-actions-container-background-color: var(--bg);
+  --dv-tabs-and-actions-container-background-color: var(--bg-2);
   --dv-tabs-and-actions-container-height: 28px; /* a quiet 28px strip: the tab row is a header, not a toolbar */
   --dv-tabs-and-actions-container-font-size: var(--text-sm);
   --dv-activegroup-visiblepanel-tab-background-color: var(--bg);
-  --dv-activegroup-hiddenpanel-tab-background-color: var(--bg-2);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
   --dv-inactivegroup-visiblepanel-tab-background-color: var(--bg);
-  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--bg-2);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
   --dv-activegroup-visiblepanel-tab-color: var(--fg);
   --dv-activegroup-hiddenpanel-tab-color: var(--fg-dim);
   --dv-inactivegroup-visiblepanel-tab-color: var(--fg-dim);
@@ -416,15 +416,16 @@ select {
   --dv-background-color: var(--bg);
 }
 /* tab strip: flat, quiet chrome — no machined gradient */
-/* The strip is the panel's own surface: no tone change between the tab row and the
-   body, so there is no line between them. Inactive tabs are raised tiles on it. */
 .dv-tabs-and-actions-container {
-  background: var(--bg);
+  background: var(--bg-2);
 }
-
+/* The focused group's strip is one step lighter, so the group you are typing in
+   reads at a glance (the active tab's underline alone was too faint to find). */
+.workbench .dv-groupview.dv-active-group > .dv-tabs-and-actions-container {
+  background: var(--bg-3);
+}
 /* tab: soft ghost at rest, fuses with the canvas + a slim ember seam when active */
 .dv-tab {
-  background: var(--bg-2);
   padding: 0 10px;
   gap: 6px;
   font-size: var(--text-xs);
