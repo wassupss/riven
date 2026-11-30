@@ -454,7 +454,6 @@ function WorkspaceCard({
     <div
       ref={cardRef}
       data-rail-row
-      data-active={active || undefined}
       className={cardSurface({ active, dragging, dropTarget })}
       title={`${pathOf(ws)}  (⌘${index + 1})`}
       draggable={!editing}

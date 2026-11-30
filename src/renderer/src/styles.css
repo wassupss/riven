@@ -1374,33 +1374,24 @@ select {
   color: var(--fg);
   border-color: var(--edge-strong);
 }
-/* A workspace and its linked worktrees are one card: the main row on top, each
-   worktree a row under it, separated by hairlines. One container, so the group
-   reads as a single thing. The rows inside lose their own borders and corners. */
+/* A workspace and its linked worktrees are separate cards that sit on one shared
+   layer: a tray a step lighter than the rail, so they read as one level. Each card
+   keeps its own shape; the tray only holds them together. */
 .ws-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin-bottom: 8px;
-  border: 1px solid var(--edge);
+  padding: 4px;
   border-radius: var(--radius-lg);
-  background: var(--bg-2);
-  overflow: hidden;
+  /* Lighter than the sidebar chrome (bg-2), so the tray is visible as a layer. */
+  background: color-mix(in srgb, var(--bg-3) 55%, var(--bg-2));
 }
 .ws-group [data-rail-row] {
-  border-radius: 0;
-  border-color: transparent !important;
-  margin: 0;
+  margin-bottom: 0;
 }
-.ws-group [data-rail-row]:hover {
-  background: var(--hover);
-}
-.ws-group .ws-nested [data-rail-row] {
-  padding-left: 24px;
-  border-top: 1px solid var(--hairline) !important;
-}
-.ws-group [data-rail-row][data-active] {
-  background: var(--bg-3);
-}
-.ws-nested {
-  position: relative;
+.ws-group .ws-nested {
+  margin-left: 14px;
 }
 .ws-children-chip:hover {
   color: var(--fg);
