@@ -22,176 +22,58 @@ import { avatarUrl, parseRemote, repoLabel, type RepoRef } from '../lib/repo'
 import { groupPanes, stripGroup } from '../lib/paneGroups'
 import { groupWorkspaces } from '../lib/worktreeGroups'
 import { envFilesIn } from '../lib/envFiles'
-import { derivedParents, flattenTree } from '../lib/workspaceTree'
-import { useWorktreeGroups, type WorktreeItem } from '../state/worktreeGroups'
-import { activeRootOf, rootsOf } from '../lib/roots'
+import { useWorktreeGroups } from '../state/worktreeGroups'
 import { useAgentGroups, type AgentGroup } from '../state/agentGroups'
 import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Plus, GitBranch, ChevronRight, ChevronDown, Users } from 'lucide-react'
+import { Plus, GitBranch, Users } from 'lucide-react'
 import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
-
-// The git worktree mark: an elbow (ㄴ) from a parent node to a child node, the way
-// `git worktree` draws a checkout hanging off the main repository. Same 16px box as
-// a repository tile, so a worktree's name sits in the parent's name column.
-function WorktreeMark(): JSX.Element {
-  return (
-    <span className="ws-mark flex h-4 w-4 flex-none items-center justify-center text-[var(--fg-dim)]" aria-hidden>
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="3.5" cy="2.5" r="1.6" />
-        <path d="M3.5 4.1V9.5a3 3 0 0 0 3 3h6" />
-        <circle cx="13.5" cy="12.5" r="1.6" />
-      </svg>
-    </span>
-  )
-}
 
 // Vertical workspace rail — cmux-style cards. Workspaces are the primary
 // navigation unit (each is an agent/project context), so each card surfaces its
 // live activity, path, and git state at a glance.
-// Which parent rows have their children folded away (persisted, like the rail's roster).
-const CHILD_COLLAPSED_KEY = 'wsChildrenCollapsed'
-function childCollapsed(): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(CHILD_COLLAPSED_KEY) ?? '[]') as string[])
-  } catch {
-    return new Set()
-  }
-}
-function saveChildCollapsed(set: Set<string>): void {
-  try {
-    localStorage.setItem(CHILD_COLLAPSED_KEY, JSON.stringify([...set]))
-  } catch {
-    /* ignore */
-  }
-}
-
-// A space's name, above its workspaces. Double-click to rename it in place.
-function SpaceHead({ name, onRename }: { name: string; onRename: (name: string) => void }): JSX.Element {
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(name)
-  if (editing) {
-    return (
-      <input
-        className="ws-space-input"
-        autoFocus
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          onRename(draft)
-          setEditing(false)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
-          if (e.key === 'Escape') setEditing(false)
-        }}
-      />
-    )
-  }
-  return (
-    <div
-      className="ws-space-head"
-      title="double-click to rename"
-      onDoubleClick={() => {
-        setDraft(name)
-        setEditing(true)
-      }}
-    >
-      {name}
-    </div>
-  )
-}
-
-// One folder of a workspace: its path, the git checkout it belongs to, and its branch.
-// A root can be picked as the active one (where new panels start), given an agent,
-// or taken off the workspace. The primary folder is the workspace's own and stays.
-function RootBlock({
-  path,
-  gitPath,
-  branch,
-  isPrimary,
-  active,
-  onPick,
-  onRemove
-}: {
-  path: string
-  gitPath: string | null
-  branch: string | null
-  isPrimary: boolean
-  active: boolean
-  onPick: () => void
-  onRemove: () => void
-}): JSX.Element {
-  const t = useT()
-  const name = path.replace(/\/+$/, '').split('/').pop() || path
-  // The root's own git state: its branch, and the repo whose picture it wears.
-  const [git, setGit] = useState<{ branch: string | null; repo: RepoRef | null } | null>(null)
+// The head of a repository's group: its picture and name, from the repo's main checkout.
+function GroupHead({ path, fallback }: { path: string; fallback: string }): JSX.Element {
+  const [repo, setRepo] = useState<RepoRef | null>(null)
   const [avatarFailed, setAvatarFailed] = useState(false)
   useEffect(() => {
     let alive = true
     window.api.git
       .status(path)
-      .then((st) => {
-        if (alive) setGit(st.isRepo ? { branch: st.branch, repo: parseRemote(st.remote) } : null)
-      })
-      .catch(() => alive && setGit(null))
+      .then((st) => alive && setRepo(st.isRepo ? parseRemote(st.remote) : null))
+      .catch(() => alive && setRepo(null))
     return () => {
       alive = false
     }
   }, [path])
-  const avatar = avatarUrl(git?.repo ?? null, 48)
+  const avatar = avatarUrl(repo, 48)
   return (
-    <div className={`ws-root-block${active ? ' on' : ''}`}>
-      <div className="ws-root-head" title={path}>
-        <span className="ws-root-tile" aria-hidden>
-          {avatar && !avatarFailed ? (
-            <img className="block h-full w-full object-cover" src={avatar} alt="" onError={() => setAvatarFailed(true)} />
-          ) : (
-            <GitBranch size={10} />
-          )}
-        </span>
-        <button className="ws-root-pick" onClick={onPick}>
-          <span className="ws-root-name">{git?.repo ? repoLabel(git.repo) : name}</span>
-          <span className="ws-root-path">{shortenPath(path)}</span>
-          <span className="ws-root-branch">
-            {git?.branch ?? branch ?? (gitPath ? '' : 'detached')}
-            {gitPath && <span className="ws-root-git">{t('ws.rootOf', { name: gitPath.split('/').pop() ?? gitPath })}</span>}
-          </span>
-        </button>
-        {!isPrimary && (
-          <button className="ws-root-remove" onClick={onRemove} aria-label="remove root">
-            ×
-          </button>
+    <div className="ws-group-head" title={path}>
+      <span className="ws-group-tile" aria-hidden>
+        {avatar && !avatarFailed ? (
+          <img className="block h-full w-full object-cover" src={avatar} alt="" onError={() => setAvatarFailed(true)} />
+        ) : (
+          <GitBranch size={10} />
         )}
-      </div>
+      </span>
+      <span className="ws-group-name">{repo ? repoLabel(repo) : fallback}</span>
+      <span className="ws-group-path">{shortenPath(path)}</span>
     </div>
   )
 }
 
-// A checkout nobody has opened: its branch, dimmed. A click adds it as a root of
-// the repo's open workspace, or opens it when none is open.
-function ClosedWorktreeRow({
-  path,
-  branch,
-  addAsRoot,
-  onOpen
-}: {
-  path: string
-  branch: string | null
-  /** An open workspace of this repo exists: the click adds the checkout as its root. */
-  addAsRoot: boolean
-  onOpen: () => void
-}): JSX.Element {
+// A checkout of the repo that nothing has opened yet: its branch, dimmed. A click opens it.
+function ClosedWorktreeRow({ path, branch, onOpen }: { path: string; branch: string | null; onOpen: () => void }): JSX.Element {
   const t = useT()
   return (
-    <button className="ws-closed" title={`${path}${addAsRoot ? `  ·  ${t('ws.addRootHint')}` : ''}`} onClick={onOpen}>
+    <button className="ws-closed" title={path} onClick={onOpen}>
       <span className="ws-closed-mark" aria-hidden>
         <GitBranch size={12} />
       </span>
       <span className="truncate">{branch ?? 'detached'}</span>
-      <span className="ws-closed-hint">{addAsRoot ? t('ws.addRoot') : t('ws.openIt')}</span>
+      <span className="ws-closed-hint">{t('ws.openIt')}</span>
     </button>
   )
 }
@@ -199,31 +81,8 @@ function ClosedWorktreeRow({
 export default function WorkspaceTabs(): JSX.Element {
   const t = useT()
   const openWorkspaces = useSession((s) => s.openWorkspaces)
-  const [collapsedParents, setCollapsedParents] = useState<Set<string>>(() => childCollapsed())
-  const toggleChildren = (ws: string): void => {
-    setCollapsedParents((prev) => {
-      const next = new Set(prev)
-      next.has(ws) ? next.delete(ws) : next.add(ws)
-      saveChildCollapsed(next)
-      return next
-    })
-  }
   const openWorkspace = useSession((s) => s.openWorkspace)
   const reorderWorkspace = useSession((s) => s.reorderWorkspace)
-  const sessions = useSession((s) => s.sessions)
-  const spacesMap = useSession((s) => s.spaces)
-  const spaceOf = useSession((s) => s.spaceOf)
-  const renameSpace = useSession((s) => s.renameSpace)
-  // A workspace's space, if that space still exists. Spaces are a plain grouping: the
-  // ungrouped workspaces come first, then each space's workspaces in space order.
-  const spaceKeyOf = (ws: string): string | null => (spaceOf[ws] && spacesMap[spaceOf[ws]] !== undefined ? spaceOf[ws] : null)
-  const ordered = [
-    ...openWorkspaces.filter((w) => !spaceKeyOf(w)),
-    ...Object.keys(spacesMap).flatMap((id) => openWorkspaces.filter((w) => spaceKeyOf(w) === id))
-  ]
-  const addRoot = useSession((s) => s.addRoot)
-  const removeRoot = useSession((s) => s.removeRoot)
-  const setActiveRoot = useSession((s) => s.setActiveRoot)
   const [railMenu, setRailMenu] = useState<{ x: number; y: number } | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
@@ -232,13 +91,10 @@ export default function WorkspaceTabs(): JSX.Element {
   const loadMain = useWorktreeGroups((st) => st.load)
   const refreshTree = useWorktreeGroups((st) => st.refreshTree)
   useEffect(() => {
-    for (const ws of openWorkspaces) {
-      loadMain(pathOf(ws))
-      for (const r of rootsOf(pathOf(ws), sessions[ws]?.extraRoots)) loadMain(r)
-    }
-  }, [openWorkspaces, sessions, loadMain])
-  // Every repo's checkouts, polled: a worktree an agent just made shows up here
-  // whether or not anyone opened it.
+    for (const ws of openWorkspaces) loadMain(pathOf(ws))
+  }, [openWorkspaces, loadMain])
+  // Every repo's checkouts, polled: a worktree an agent just made shows up in its
+  // repo's group whether or not anyone opened it.
   const mains = [...new Set(Object.values(mainOf).filter((m): m is string => !!m))].join('\n')
   useEffect(() => {
     const list = mains ? mains.split('\n') : []
@@ -247,31 +103,9 @@ export default function WorkspaceTabs(): JSX.Element {
     const timer = window.setInterval(tick, 5000)
     return () => window.clearInterval(timer)
   }, [mains, refreshTree])
+  // A repo's workspaces share one group; a workspace with no known repo stands alone.
   const groups = groupWorkspaces(openWorkspaces, mainOf, pathOf)
-  // Parent = the open main checkout of the same repo, derived from git each render.
-  const parents = derivedParents(openWorkspaces, mainOf, pathOf)
-  // Worktrees follow the main workspace on their own: a checkout that appears after
-  // the first look (an agent made it) becomes a root of that workspace; a root whose
-  // checkout is gone is taken off. The first look only records what is there.
-  const seenTrees = useRef<Record<string, Set<string>>>({})
-  useEffect(() => {
-    for (const g of groups) {
-      if (g.key.startsWith('solo:')) continue
-      const tree = trees[g.key]
-      if (!tree) continue
-      const paths = tree.map((t) => t.path)
-      const seen = seenTrees.current[g.key]
-      seenTrees.current[g.key] = new Set(paths)
-      if (!seen) continue
-      const mainWid = g.members.find((m) => pathOf(m) === g.key)
-      if (!mainWid) continue
-      for (const p of paths) if (!seen.has(p) && p !== g.key) addRoot(mainWid, p)
-      const extra = useSession.getState().sessions[mainWid]?.extraRoots ?? []
-      for (const r of extra) if (!paths.includes(r)) removeRoot(mainWid, r)
-    }
-    // groups is rebuilt each render; the inputs that change it are listed here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trees, mainOf, openWorkspaces])
+  const openPaths = new Set(openWorkspaces.map(pathOf))
 
   const pick = useCallback(async () => {
     const picked = await window.api.workspace.pickFolder()
@@ -318,30 +152,14 @@ export default function WorkspaceTabs(): JSX.Element {
       </div>
 
       <div className="ws-list">
-        {ordered.flatMap((ws, k) => {
-          const i = openWorkspaces.indexOf(ws)
-          const sp = spaceKeyOf(ws)
-          const head =
-            sp && (k === 0 || spaceKeyOf(ordered[k - 1]) !== sp) ? (
-              <SpaceHead
-                key={`space:${sp}`}
-                name={spacesMap[sp] || t('spaces.untitled')}
-                onRename={(name) => renameSpace(sp, name)}
-              />
-            ) : null
-          const primary = pathOf(ws)
-          const session = sessions[ws]
-          const roots = rootsOf(primary, session?.extraRoots)
-          const active = activeRootOf(primary, session?.extraRoots, session?.activeRoot)
-          return [head,
-            <div key={ws} className="ws-container">
+        {groups.map((g) => {
+          const cards = g.members.map((ws) => {
+            const i = openWorkspaces.indexOf(ws)
+            return (
               <WorkspaceCard
+                key={ws}
                 ws={ws}
                 index={i}
-                nested={false}
-                childCount={0}
-                childrenCollapsed={false}
-                onToggleChildren={() => {}}
                 dragging={dragIndex === i}
                 dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
                 onDragStart={() => setDragIndex(i)}
@@ -349,38 +167,20 @@ export default function WorkspaceTabs(): JSX.Element {
                 onDrop={() => drop(i)}
                 onDragEnd={endDrag}
               />
-              {/* The workspace is a group of folders. Each root shows its folder and its git
-                  checkout; panels work inside a root. Checkouts are not listed here. */}
-              <div className="ws-roots">
-                {roots.map((root) => {
-                  const main = mainOf[root] ?? null
-                  const tree = main ? trees[main] : undefined
-                  const branch = tree?.find((t) => t.path === root)?.branch ?? null
-                  return (
-                    <RootBlock
-                      key={root}
-                      path={root}
-                      gitPath={main && main !== root ? main : null}
-                      branch={branch}
-                      isPrimary={root === primary}
-                      active={root === active}
-                      onPick={() => setActiveRoot(ws, root === active && root !== primary ? null : root)}
-                      onRemove={() => removeRoot(ws, root)}
-                    />
-                  )
-                })}
-                <button
-                  className="ws-root-add"
-                  onClick={async () => {
-                    const picked = await window.api.workspace.pickFolder()
-                    if (picked) addRoot(ws, picked)
-                  }}
-                >
-                  <Plus size={11} /> {t('ws.addFolder')}
-                </button>
-              </div>
-            </div>,
-          ]
+            )
+          })
+          if (g.key.startsWith('solo:')) return <div key={g.key} className="ws-group">{cards}</div>
+          // The repo's group: its checkouts that are not open show below its workspaces.
+          const closed = (trees[g.key] ?? []).filter((w) => !openPaths.has(w.path))
+          return (
+            <div key={g.key} className="ws-group repo">
+              <GroupHead path={g.key} fallback={g.label} />
+              {cards}
+              {closed.map((w) => (
+                <ClosedWorktreeRow key={w.path} path={w.path} branch={w.branch} onOpen={() => openWorkspace(w.path)} />
+              ))}
+            </div>
+          )
         })}
         {openWorkspaces.length === 0 && <div className="ws-empty">{t('ws.empty')}</div>}
       </div>
@@ -508,12 +308,6 @@ export function cardSurface(state: { active: boolean; dragging: boolean; dropTar
 interface CardProps {
   ws: string
   index: number
-  // A linked worktree: no repository tile of its own (its glyph sits in the gutter).
-  nested?: boolean
-  // Linked worktrees listed under this card: a count pill on the name row folds them.
-  childCount: number
-  childrenCollapsed: boolean
-  onToggleChildren: () => void
   dragging: boolean
   dropTarget: boolean
   onDragStart: () => void
@@ -525,10 +319,6 @@ interface CardProps {
 function WorkspaceCard({
   ws,
   index,
-  nested,
-  childCount,
-  childrenCollapsed,
-  onToggleChildren,
   dragging,
   dropTarget,
   onDragStart,
@@ -541,10 +331,6 @@ function WorkspaceCard({
   const setActiveWorkspace = useSession((s) => s.setActiveWorkspace)
   const closeWorkspace = useSession((s) => s.closeWorkspace)
   const renameWorkspace = useSession((s) => s.renameWorkspace)
-  const spacesMap = useSession((s) => s.spaces)
-  const spaceOf = useSession((s) => s.spaceOf)
-  const createSpaceFor = useSession((s) => s.createSpaceFor)
-  const moveToSpace = useSession((s) => s.moveToSpace)
   const setWorkspaceColor = useSession((s) => s.setWorkspaceColor)
   const wsColor = useSession((s) => s.colors[ws])
   const claudeProfiles = useSettings((s) => s.settings.claudeProfiles)
@@ -713,11 +499,6 @@ function WorkspaceCard({
             reading as one list. A workspace with no repository to show gets its
             initials on its own colour, and the activity the dot used to carry
             lives in the corner pip either way. */}
-        {/* A linked worktree has no repository image of its own: the git worktree
-            mark takes the same 16px column, so its name lines up with the parent's. */}
-        {nested ? (
-          <WorktreeMark />
-        ) : (
         <span
           className="relative block h-4 w-4 flex-none overflow-hidden rounded-[var(--radius-sm)] bg-[var(--bg-2)] [box-shadow:inset_0_0_0_1px_var(--hairline)]"
           title={t(ACTIVITY_LABEL_KEY[activity])}
@@ -748,7 +529,6 @@ function WorkspaceCard({
             </span>
           )}
         </span>
-        )}
         {editing ? (
           <input
             className="min-w-0 flex-[1_1_auto] rounded-[var(--radius-xs)] border border-[var(--accent-border)] bg-[var(--bg-3)] px-1 text-[length:var(--text-md)] font-[550] text-[var(--fg)] outline-none"
@@ -777,19 +557,6 @@ function WorkspaceCard({
           </span>
         )}
         <StatusIcon kind={cardStatus} />
-        {childCount > 0 && (
-          <button
-            className="ws-children-pill"
-            title={t('ws.worktreeCount', { n: childCount })}
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggleChildren()
-            }}
-          >
-            {childrenCollapsed ? <ChevronRight size={9} /> : <ChevronDown size={9} />}
-            {childCount}
-          </button>
-        )}
         {index < 9 && metaHeld && (
           <span className="flex-none animate-[pop-in_var(--dur-fast)_ease] text-[10px] tabular-nums text-[var(--fg-dim)]">
             ⌘{index + 1}
@@ -899,39 +666,6 @@ function WorkspaceCard({
                 </button>
               ))}
               <div className="ctx-sep" />
-              <div className="context-label">{t('spaces.title')}</div>
-              {Object.entries(spacesMap).map(([id, name]) => (
-                <button
-                  key={id}
-                  className={`ctx-item${spaceOf[ws] === id ? ' on' : ''}`}
-                  onClick={() => {
-                    moveToSpace(ws, id)
-                    setMenu(null)
-                  }}
-                >
-                  {name || t('spaces.untitled')}
-                </button>
-              ))}
-              <button
-                className="ctx-item"
-                onClick={() => {
-                  createSpaceFor(ws)
-                  setMenu(null)
-                }}
-              >
-                {t('spaces.new')}
-              </button>
-              {spaceOf[ws] && (
-                <button
-                  className="ctx-item"
-                  onClick={() => {
-                    moveToSpace(ws, null)
-                    setMenu(null)
-                  }}
-                >
-                  {t('spaces.out')}
-                </button>
-              )}
               <div className="ctx-sep" />
               <div className="context-label">{t('tab.color')}</div>
               <div className="tab-swatches">

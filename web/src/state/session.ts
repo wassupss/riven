@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import { evictWorkspace } from './agentEdits'
 import type { PanelBg } from './panelBackground'
-import { activeRootOf, rootsOf, SESSION_SCHEMA, upgradeSession, withRoot, withoutRoot } from '../lib/roots'
 
 // The editor model store registers here (avoids a session ↔ modelStore import
 // cycle) so closeWorkspace can dispose models that were open only in the closed
@@ -51,11 +50,6 @@ export interface Session {
   activePath: string | null
   previewUrl: string
   dockLayout: unknown | null // dockview SerializedDockview
-  // Folders besides the workspace's own (its primary root): worktrees added to it.
-  // Empty for every workspace until one is added (schema 2, lib/roots.ts).
-  extraRoots?: string[]
-  // Where new terminals, chats and explorers start; null: the primary root.
-  activeRoot?: string | null
   panes?: Record<string, PaneState> // chatKey → pane state (the tree)
   // Agent-group rosters for this workspace. Kept HERE, beside the panes they
   // name, rather than in localStorage: the two used to be separate stores, so a
@@ -183,16 +177,12 @@ export function widForPane(chatKey: string): string | null {
 }
 
 interface PersistShape {
-  /** lib/roots SESSION_SCHEMA this file was written in; missing means 1. */
-  schema?: number
   openWorkspaces: string[]
   activeWorkspace: string | null
   sessions: Record<string, Session>
   recents?: string[]
   names?: Record<string, string>
   colors?: Record<string, string>
-  spaces?: Record<string, string>
-  spaceOf?: Record<string, string>
 }
 
 interface SessionState {
@@ -206,9 +196,6 @@ interface SessionState {
   // Per-workspace dot colour (an avatar colour index, or AVATAR_NONE). Drives the
   // rail dot AND its busy pulse. Absent ⇒ the default accent.
   colors: Record<string, string>
-  // Spaces: a plain grouping above the workspaces. spaces = id -> name; spaceOf = wid -> id.
-  spaces: Record<string, string>
-  spaceOf: Record<string, string>
   hydrate: (data: PersistShape) => void
   // Open (or, with forceNew, always add another instance of) a folder path.
   openWorkspace: (path: string, forceNew?: boolean) => void
@@ -218,15 +205,6 @@ interface SessionState {
   reorderWorkspace: (from: number, to: number) => void
   renameWorkspace: (wid: string, name: string) => void
   setWorkspaceColor: (wid: string, spec: string | null) => void
-  // Spaces: a new one takes the workspace; a workspace moves between spaces or out.
-  createSpaceFor: (wid: string) => void
-  moveToSpace: (wid: string, spaceId: string | null) => void
-  renameSpace: (spaceId: string, name: string) => void
-  removeSpace: (spaceId: string) => void
-  // A workspace's folders: add a worktree as a root, remove one, pick the active one.
-  addRoot: (wid: string, path: string) => void
-  removeRoot: (wid: string, path: string) => void
-  setActiveRoot: (wid: string, path: string | null) => void
   patch: (wid: string, p: Partial<Session>) => void
   openFile: (path: string) => void
   openFileIn: (ws: string | null, path: string) => void
@@ -240,19 +218,6 @@ interface SessionState {
 // further instances append `<ordinal>` — an invisible control char that
 // can't appear in a real path. FS operations resolve the real folder via pathOf.
 const WID_SEP = String.fromCharCode(1)
-/** The folder this workspace's new terminals, chats and explorers start in: its
- * active root (the primary one unless another root was picked). */
-/** The active root right now, for a panel that starts a process in it and keeps it:
- * a live CLI or shell must not change folder because the workspace's root moved. */
-export function activeRootNow(wid: string): string {
-  const st = useSession.getState()
-  return activeRootOf(pathOf(wid), st.sessions[wid]?.extraRoots, st.sessions[wid]?.activeRoot)
-}
-
-export function useActiveRoot(wid: string): string {
-  return useSession((s) => activeRootOf(pathOf(wid), s.sessions[wid]?.extraRoots, s.sessions[wid]?.activeRoot))
-}
-
 export function pathOf(wid: string): string {
   const i = wid.indexOf(WID_SEP)
   return i < 0 ? wid : wid.slice(0, i)
@@ -328,8 +293,6 @@ export const useSession = create<SessionState>((set) => ({
   recents: [],
   names: {},
   colors: {},
-  spaces: {},
-  spaceOf: {},
 
   hydrate: (data) =>
     set(() => {
@@ -340,9 +303,6 @@ export const useSession = create<SessionState>((set) => ({
           activePath: s.activePath ?? null,
           previewUrl: s.previewUrl ?? '',
           dockLayout: s.dockLayout ?? null,
-          // Roots are read as stored; a file older than the schema is upgraded on load.
-          extraRoots: s.extraRoots ?? [],
-          activeRoot: s.activeRoot ?? null,
           // Preserve per-pane state (model / mode / session id / transcript / title /
           // avatar). Dropping it here wiped the tree on every launch: the first
           // layout-change save afterwards then persisted panes-less sessions to disk.
@@ -363,9 +323,7 @@ export const useSession = create<SessionState>((set) => ({
         sessions,
         recents: data.recents ?? [],
         names: data.names ?? {},
-        colors: data.colors ?? {},
-        spaces: data.spaces ?? {},
-        spaceOf: data.spaceOf ?? {}
+        colors: data.colors ?? {}
       }
     }),
 
@@ -449,53 +407,6 @@ export const useSession = create<SessionState>((set) => ({
       return { names }
     }),
 
-  addRoot: (wid, path) =>
-    set((st) => {
-      const cur = st.sessions[wid] ?? emptySession()
-      const extraRoots = withRoot(pathOf(wid), cur.extraRoots, path)
-      return { sessions: { ...st.sessions, [wid]: { ...cur, extraRoots } } }
-    }),
-  removeRoot: (wid, path) =>
-    set((st) => {
-      const cur = st.sessions[wid] ?? emptySession()
-      return {
-        sessions: {
-          ...st.sessions,
-          [wid]: {
-            ...cur,
-            extraRoots: withoutRoot(cur.extraRoots, path),
-            activeRoot: cur.activeRoot === path ? null : cur.activeRoot ?? null
-          }
-        }
-      }
-    }),
-  setActiveRoot: (wid, path) =>
-    set((st) => {
-      const cur = st.sessions[wid] ?? emptySession()
-      return { sessions: { ...st.sessions, [wid]: { ...cur, activeRoot: path } } }
-    }),
-  createSpaceFor: (wid) =>
-    set((st) => {
-      const id = `sp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-      // Unnamed until renamed: the sidebar shows the translated default for an empty name.
-      return { spaces: { ...st.spaces, [id]: '' }, spaceOf: { ...st.spaceOf, [wid]: id } }
-    }),
-  moveToSpace: (wid, spaceId) =>
-    set((st) => {
-      const spaceOf = { ...st.spaceOf }
-      if (spaceId) spaceOf[wid] = spaceId
-      else delete spaceOf[wid]
-      return { spaceOf }
-    }),
-  renameSpace: (spaceId, name) =>
-    set((st) => ({ spaces: { ...st.spaces, [spaceId]: name.trim() || st.spaces[spaceId] } })),
-  removeSpace: (spaceId) =>
-    set((st) => {
-      const spaces = { ...st.spaces }
-      delete spaces[spaceId]
-      const spaceOf = Object.fromEntries(Object.entries(st.spaceOf).filter(([, v]) => v !== spaceId))
-      return { spaces, spaceOf }
-    }),
   setWorkspaceColor: (wid, spec) =>
     set((st) => {
       const colors = { ...st.colors }
@@ -546,27 +457,21 @@ export const useSession = create<SessionState>((set) => ({
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 const snapshot = (): {
-  schema: number
   openWorkspaces: string[]
   activeWorkspace: string | null
   sessions: unknown
   recents: unknown
   names: unknown
   colors: unknown
-  spaces: unknown
-  spaceOf: unknown
 } => {
   const st = useSession.getState()
   return {
-    schema: SESSION_SCHEMA,
     openWorkspaces: st.openWorkspaces,
     activeWorkspace: st.activeWorkspace,
     sessions: st.sessions,
     recents: st.recents,
     names: st.names,
-    colors: st.colors,
-    spaces: st.spaces,
-    spaceOf: st.spaceOf
+    colors: st.colors
   }
 }
 useSession.subscribe((st) => {
@@ -615,9 +520,7 @@ let lastRoots = ''
 useSession.subscribe((st) => {
   // Resolve wids to real folder paths (deduped) — the main-process confinement
   // list must contain paths, and several instances can share one folder.
-  const roots = [
-    ...new Set(st.openWorkspaces.flatMap((ws) => rootsOf(pathOf(ws), st.sessions[ws]?.extraRoots)))
-  ]
+  const roots = [...new Set(st.openWorkspaces.map((ws) => pathOf(ws)))]
   const key = roots.join('\n')
   if (key === lastRoots) return
   lastRoots = key
@@ -654,11 +557,6 @@ export async function loadPersistedSessions(): Promise<boolean> {
   const data = (await window.api.sessions.load()) as PersistShape | null
   if (data && typeof data === 'object') {
     clearSavedCliChoices(data)
-    // Older files have no roots: each workspace keeps exactly its own folder. The
-    // defaults are explicit now, and the file is written at schema 2 on the next save.
-    for (const [wid, s] of Object.entries(data.sessions ?? {})) {
-      data.sessions[wid] = upgradeSession(s, data.schema)
-    }
   }
   useSession.getState().hydrate(data ?? { openWorkspaces: [], activeWorkspace: null, sessions: {} })
   return data !== null && typeof data === 'object'

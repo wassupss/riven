@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback, type MouseEvent as ReactMouseEvent } from 'react'
 import type { DirEntry } from '../../../../web/src/api'
-import { useSession, pathOf, useActiveRoot } from '../../state/session'
+import { useSession, pathOf } from '../../state/session'
 import { useTree } from '../../state/tree'
 import { useAgentEdits } from '../../state/agentEdits'
 import { useGitStatus, GIT_BADGE } from '../../state/gitStatus'
@@ -318,7 +318,7 @@ export default function ExplorerPanel({ workspace }: { workspace: string }): JSX
   // workspace id, which is the path plus a suffix when a folder is open twice —
   // then nothing that happened on disk ever reached the top level.
   // The workspace's active root: the primary folder, or a worktree picked as one.
-  const root = useActiveRoot(workspace)
+  const root = pathOf(workspace)
   const rootVersion = useTree((s) => s.versions[root] ?? 0)
   const refreshToken = useTree((s) => s.refreshToken)
   const refreshAll = useTree((s) => s.refreshAll)

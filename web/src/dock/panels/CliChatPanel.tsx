@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import type { DockviewPanelApi } from 'dockview-core'
 import TerminalPane from '../../components/TerminalPane'
 import { useT } from '../../i18n'
-import { pathOf, loadPaneState, setPaneState, activeRootNow } from '../../state/session'
+import { pathOf, loadPaneState, setPaneState } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
 import { buildTurns, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type Turn } from '../../lib/cliChat'
 import { TurnView } from './clichat/TurnView'
@@ -110,7 +110,7 @@ export default function CliChatPanel({
   const composerRef = useRef<ComposerHandle>(null)
   const atBottom = useRef(true)
   // Read once: a chat's CLI keeps the folder it started in, whatever root is active later.
-  const [cwd] = useState(() => activeRootNow(workspace))
+  const cwd = pathOf(workspace)
   const configDir = claudeConfigDirFor(workspace)
   const { state } = model
   // What the view shows: the pane's own pick, else what the CLI will use.
