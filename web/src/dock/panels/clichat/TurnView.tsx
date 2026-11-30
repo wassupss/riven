@@ -150,9 +150,9 @@ const ToolRowView = memo(function ToolRowView({
       </CollapsibleTrigger>
       <CollapsibleContent>
         {agent && <AgentLine a={agent} />}
-        {agent && agent.steps.length > 0 && (
+        {agent && (agent.steps ?? []).length > 0 && (
           <ol className="cli-chat-agent-steps">
-            {agent.steps.map((s, i) => (
+            {(agent.steps ?? []).map((s, i) => (
               <li key={i}>{s}</li>
             ))}
           </ol>
