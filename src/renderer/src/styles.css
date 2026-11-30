@@ -1390,17 +1390,6 @@ select {
 .ws-group [data-rail-row] {
   margin-bottom: 0;
 }
-/* The worktree glyph sits in the gutter left of a linked worktree's card, on the
-   card's name row. The gutter is the same width as a repository tile. */
-.ws-nested-glyph {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  margin: 9px 4px 0 2px;
-  display: grid;
-  place-items: center;
-  color: var(--fg-dim);
-}
 .ws-children-chip:hover {
   color: var(--fg);
 }

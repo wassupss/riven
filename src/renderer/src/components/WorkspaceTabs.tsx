@@ -29,8 +29,23 @@ import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Plus, GitBranch, ChevronRight, ChevronDown, Users, FolderGit2 } from 'lucide-react'
+import { Plus, GitBranch, ChevronRight, ChevronDown, Users } from 'lucide-react'
 import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
+
+// The git worktree mark: an elbow (ㄴ) from a parent node to a child node, the way
+// `git worktree` draws a checkout hanging off the main repository. Same 16px box as
+// a repository tile, so a worktree's name sits in the parent's name column.
+function WorktreeMark(): JSX.Element {
+  return (
+    <span className="flex h-4 w-4 flex-none items-center justify-center text-[var(--fg-dim)]" aria-hidden>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="3.5" cy="2.5" r="1.6" />
+        <path d="M3.5 4.1V9.5a3 3 0 0 0 3 3h6" />
+        <circle cx="13.5" cy="12.5" r="1.6" />
+      </svg>
+    </span>
+  )
+}
 
 // Vertical workspace rail — cmux-style cards. Workspaces are the primary
 // navigation unit (each is an agent/project context), so each card surfaces its
@@ -125,15 +140,7 @@ export default function WorkspaceTabs(): JSX.Element {
               const ws = row.ws
               const i = openWorkspaces.indexOf(ws)
               return (
-                <div key={ws} className={row.depth > 0 ? 'ws-nested flex items-start' : undefined}>
-                  {/* A worktree's gutter: the glyph that says "this is a worktree",
-                      in the space a repository tile would take. */}
-                  {row.depth > 0 && (
-                    <span className="ws-nested-glyph" aria-hidden>
-                      <FolderGit2 size={12} />
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
+                <div key={ws}>
                   <WorkspaceCard
                     ws={ws}
                     index={i}
@@ -148,7 +155,6 @@ export default function WorkspaceTabs(): JSX.Element {
                     onDrop={() => drop(i)}
                     onDragEnd={endDrag}
                   />
-                  </div>
                 </div>
               )
             })}
@@ -499,9 +505,11 @@ function WorkspaceCard({
             reading as one list. A workspace with no repository to show gets its
             initials on its own colour, and the activity the dot used to carry
             lives in the corner pip either way. */}
-        {/* A linked worktree has no repository of its own to show: its place in
-            the tree is the glyph in the gutter, so no tile here. */}
-        {!nested && (
+        {/* A linked worktree has no repository image of its own: the git worktree
+            mark takes the same 16px column, so its name lines up with the parent's. */}
+        {nested ? (
+          <WorktreeMark />
+        ) : (
         <span
           className="relative block h-4 w-4 flex-none overflow-hidden rounded-[var(--radius-sm)] bg-[var(--bg-2)] [box-shadow:inset_0_0_0_1px_var(--hairline)]"
           title={t(ACTIVITY_LABEL_KEY[activity])}
