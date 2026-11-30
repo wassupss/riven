@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, useCallback, type MouseEvent as ReactMouseEvent } from 'react'
 import type { DirEntry } from '../../../../web/src/api'
-import { useSession, pathOf } from '../../state/session'
+import { useSession, pathOf, rootsOfWid, workspaceName } from '../../state/session'
+import { lastTwo } from '../../lib/rootLabel'
 import { useTree } from '../../state/tree'
 import { useAgentEdits } from '../../state/agentEdits'
 import { useGitStatus, GIT_BADGE } from '../../state/gitStatus'
@@ -323,8 +324,15 @@ export default function ExplorerPanel({
   // Keyed by the folder's PATH, as every event is: `workspace` is the
   // workspace id, which is the path plus a suffix when a folder is open twice —
   // then nothing that happened on disk ever reached the top level.
-  // The workspace's active root: the primary folder, or a worktree picked as one.
+  // The folder this panel works in: the root it was opened in, or the workspace's own.
   const root = params?.root ?? pathOf(workspace)
+  // Several roots: each is its own top-level folder in this tree, so one explorer
+  // browses the whole group, and every root's contents sit under its name.
+  const sessions = useSession((s) => s.sessions)
+  const wsRoots = params?.root ? [params.root] : rootsOfWid(workspace, sessions)
+  const multi = !params?.root && wsRoots.length > 1
+  const wsName = useSession((s) => workspaceName(workspace, s.names))
+  const rootsKey = wsRoots.join('\n')
   const rootVersion = useTree((s) => s.versions[root] ?? 0)
   const refreshToken = useTree((s) => s.refreshToken)
   const refreshAll = useTree((s) => s.refreshAll)
@@ -357,8 +365,18 @@ export default function ExplorerPanel({
   useEffect(() => window.api.git.onChanged(() => scheduleGit()), [scheduleGit])
 
   useEffect(() => {
-    window.api.workspace.readDir(root).then(setRoots)
-  }, [root, rootVersion, refreshToken])
+    let live = true
+    if (multi) {
+      // Each root is a top-level folder; its children load when it is opened.
+      const tops: DirEntry[] = rootsKey.split('\n').map((p) => ({ name: lastTwo(p), path: p, isDirectory: true }))
+      setRoots(tops)
+    } else {
+      window.api.workspace.readDir(root).then((list) => live && setRoots(list))
+    }
+    return () => {
+      live = false
+    }
+  }, [root, rootsKey, multi, rootVersion, refreshToken])
 
   useEffect(() => {
     return window.api.bridge.onFsChanged(({ type, path }) => {
@@ -532,7 +550,7 @@ export default function ExplorerPanel({
   return (
     <div className="explorer-panel" onContextMenu={(e) => openMenu(e, null)}>
       <div className="ex-header">
-        <span className="ex-title">{root.split('/').pop()}</span>
+        <span className="ex-title">{multi ? wsName : root.split('/').pop()}</span>
         <span className="ex-header-actions">
           <button title={t('explorer.newFile')} onClick={() => onNew('new-file', root)}>
             <ActionIcon type="new-file" />
