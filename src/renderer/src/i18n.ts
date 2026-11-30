@@ -943,6 +943,8 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'tab.colorNone': { ko: '색상 없음', en: 'No color' },
   'tab.background': { ko: '배경 설정...', en: 'Background...' },
   'launcher.title': { ko: '어떤 패널을 열까요?', en: 'What do you want to open?' },
+  'launcher.hint': { ko: '이 자리에 무엇을 열까요?', en: 'What should this pane hold?' },
+  'launcher.newChat': { ko: '새 대화', en: 'New conversation' },
   'launcher.agents': { ko: '커스텀 에이전트', en: 'Custom agents' },
   'chat.placeholder': { ko: '메시지를 입력하세요… (Enter 전송, Shift+Enter 줄바꿈)', en: 'Message… (Enter to send, Shift+Enter for newline)' },
   'chat.send': { ko: '보내기', en: 'Send' },

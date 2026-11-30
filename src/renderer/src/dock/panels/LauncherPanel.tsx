@@ -63,19 +63,23 @@ export default function LauncherPanel({
   return (
     <div className="launcher">
       <div className="launcher-inner">
-        <div className="launcher-title">{t('launcher.title')}</div>
+        <div className="launcher-head">
+          <div className="launcher-title">{t('launcher.title')}</div>
+          <div className="launcher-hint">{t('launcher.hint')}</div>
+        </div>
 
         {/* Detected AI agents (Claude Code, Codex, …) — the mapped CLIs. */}
         <div className="launcher-sub">{t('qp.section.agent')}</div>
-        <div className="launcher-grid">
+        <div className="launcher-cards">
           {clis.map((c) => (
-            <button
-              key={c.cmd}
-              className="launcher-tile"
-              onClick={() => pickCliInLauncher(api.id, c.cmd)}
-            >
-              <Bot size={20} />
-              <span>{c.name}</span>
+            <button key={c.cmd} className="launcher-card" onClick={() => pickCliInLauncher(api.id, c.cmd)}>
+              <span className="launcher-card-icon">
+                <Bot size={16} />
+              </span>
+              <span className="launcher-card-body">
+                <span className="launcher-card-name">{c.name}</span>
+                <span className="launcher-card-desc">{t('launcher.newChat')}</span>
+              </span>
             </button>
           ))}
         </div>
@@ -102,10 +106,10 @@ export default function LauncherPanel({
 
         {/* Panels: secondary to the agents above, so they sit as quiet chips. */}
         <div className="launcher-sub">{t('qp.section.panel')}</div>
-        <div className="launcher-agents">
+        <div className="launcher-panels">
           {panels.map(({ kind, label, Icon }) => (
-            <button key={kind} className="launcher-agent launcher-panel" onClick={() => pickInLauncher(api.id, kind)}>
-              <Icon size={13} />
+            <button key={kind} className="launcher-panel" onClick={() => pickInLauncher(api.id, kind)}>
+              <Icon size={14} />
               <span>{label}</span>
             </button>
           ))}
