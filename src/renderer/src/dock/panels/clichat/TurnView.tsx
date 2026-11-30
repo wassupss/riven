@@ -1,5 +1,5 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
-import { CheckCircle2, ChevronDown, Clock, FileText, Forward, Wrench, XCircle } from 'lucide-react'
+import { Ban, CheckCircle2, ChevronDown, Clock, FileText, Forward, Wrench, XCircle } from 'lucide-react'
 import Markdown from '../../../components/Markdown'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Badge } from '@/components/ui/badge'
@@ -7,6 +7,7 @@ import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ui/r
 import { viewImage } from '../../../components/ImageLightbox'
 import { useT } from '../../../i18n'
 import { wakeTitles } from '../../../lib/wake'
+import { toolOutcome, type ToolOutcome } from '../../../lib/toolOutcome'
 import { wakeNotices } from '../../../state/cliChats'
 import { ChatCode, CopyBtn } from '../chatkit/Code'
 import {
@@ -21,6 +22,15 @@ import {
 } from '../../../lib/cliChat'
 import { CliNote } from './Note'
 import { AgentLine } from './AgentLine'
+
+// The badge's label for each way a tool call can end.
+const TOOL_LABEL: Record<ToolOutcome, string> = {
+  running: 'clichat.tool.running',
+  done: 'clichat.tool.done',
+  error: 'clichat.tool.error',
+  cancelled: 'clichat.tool.cancelled',
+  denied: 'clichat.tool.denied'
+}
 
 // One turn of a CLI chat: the person's message (text, file chips, image
 // thumbnails) and everything the agent did for it.
@@ -116,7 +126,7 @@ const ToolRowView = memo(function ToolRowView({
   // A background agent's call returns at once; it is running until its
   // own files say it finished.
   const running = !tool.result || (agent != null && !agent.done)
-  const state = running ? 'running' : tool.result?.isError ? 'error' : 'done'
+  const state = toolOutcome(running, tool.result)
   const code = toolCode(tool.name, tool.input)
   const isAgent = tool.name === 'Agent' || tool.name === 'Task'
   const t = useT()
@@ -129,8 +139,8 @@ const ToolRowView = memo(function ToolRowView({
         <span className="cli-chat-tool-name">{tool.name}</span>
         {summary && <span className="cli-chat-tool-arg">{summary}</span>}
         <Badge variant="default" className={`cli-chat-tool-badge ${state}`}>
-          {state === 'running' ? <Clock size={11} /> : state === 'error' ? <XCircle size={11} /> : <CheckCircle2 size={11} />}
-          {t(state === 'running' ? 'clichat.tool.running' : state === 'error' ? 'clichat.tool.error' : 'clichat.tool.done')}
+          {state === 'running' ? <Clock size={11} /> : state === 'error' ? <XCircle size={11} /> : state === 'cancelled' || state === 'denied' ? <Ban size={11} /> : <CheckCircle2 size={11} />}
+          {t(TOOL_LABEL[state])}
         </Badge>
         {lines > 0 && <span className="cli-chat-tool-lines">{t('clichat.toolLines', { n: lines })}</span>}
         <ChevronDown size={13} className="cli-chat-chev" aria-hidden />

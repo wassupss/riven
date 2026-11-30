@@ -299,7 +299,7 @@ const api = {
     stop: (key: string): void => ipcRenderer.send('clichat:stop', key),
     // The terminal view took the pty over (on) or gave it back (off).
     terminal: (key: string, on: boolean): void => ipcRenderer.send('clichat:terminal', key, on),
-    answer: (key: string, id: string, decision: 'allow' | 'deny' | 'terminal'): void =>
+    answer: (key: string, id: string, decision: 'allow' | 'deny' | 'cancel' | 'terminal'): void =>
       ipcRenderer.send('clichat:answer', key, id, decision),
     // AskUserQuestion: question text -> label(s) or typed text; null = answer in the terminal.
     question: (key: string, id: string, answers: Record<string, string | string[]> | null): void =>

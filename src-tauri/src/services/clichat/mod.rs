@@ -1358,6 +1358,7 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
       let name = match &d {
         Decision::Allow | Decision::AllowWith(_) => "allow",
         Decision::Deny => "deny",
+        Decision::Cancel => "cancel",
         Decision::Terminal => "terminal",
       };
       if was_open || name != "terminal" {

@@ -877,6 +877,8 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.tool.running': { ko: '실행 중', en: 'Running' },
   'clichat.tool.done': { ko: '완료', en: 'Done' },
   'clichat.tool.error': { ko: '오류', en: 'Error' },
+  'clichat.tool.cancelled': { ko: '취소됨', en: 'Cancelled' },
+  'clichat.tool.denied': { ko: '거부됨', en: 'Denied' },
   'clichat.thinking': { ko: '생각', en: 'Thinking' },
   'clichat.thinkingHidden': { ko: '(내용 비공개)', en: '(content withheld)' },
   'clichat.compact': { ko: '대화 압축됨 ({trigger}, {tokens} 토큰)', en: 'Conversation compacted ({trigger}, {tokens} tokens)' },

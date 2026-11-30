@@ -161,6 +161,11 @@ export function QuestionCard({
               {t('ask.send')}
             </Button>
           )}
+          {/* Dismissing is not refusing and not an error: the agent is told the
+              person cancelled, and the call shows as cancelled. */}
+          <Button size="sm" variant="ghost" onClick={() => window.api.cliChat.answer(chatKey, q.id, 'cancel')}>
+            {t('ask.cancel')}
+          </Button>
           <Button
             size="sm"
             variant="ghost"

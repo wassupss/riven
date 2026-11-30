@@ -87,6 +87,10 @@
 .cli-chat-tool-badge.running {
   color: var(--fg);
 }
+.cli-chat-tool-badge.cancelled,
+.cli-chat-tool-badge.denied {
+  color: var(--fg-dim);
+}
 .cli-chat-tool-badge.error {
   color: var(--danger);
 }
