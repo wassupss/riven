@@ -1374,24 +1374,22 @@ select {
   color: var(--fg);
   border-color: var(--edge-strong);
 }
-/* A workspace and its linked worktrees are separate cards that sit on one shared
-   layer: a tray a step lighter than the rail, so they read as one level. Each card
-   keeps its own shape; the tray only holds them together. */
+/* Three things make cards read as one group: the cards sit closer to each other
+   than to other groups (proximity), they share a visible tray (common region), and
+   the tray is one surface, not a stack of boxes. Between groups the gap is wider. */
 .ws-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 8px;
+  gap: 2px;
+  margin-bottom: 12px;
   padding: 4px;
   border-radius: var(--radius-lg);
-  /* Lighter than the sidebar chrome (bg-2), so the tray is visible as a layer. */
-  background: color-mix(in srgb, var(--bg-3) 55%, var(--bg-2));
+  background: var(--bg-3);
 }
 .ws-group [data-rail-row] {
   margin-bottom: 0;
-}
-.ws-children-chip:hover {
-  color: var(--fg);
+  border-color: transparent;
+  border-radius: var(--radius-md);
 }
 
 /* A finished agent in a workspace you're not looking at wears the SAME travelling
