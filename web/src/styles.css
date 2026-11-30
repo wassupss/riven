@@ -472,26 +472,6 @@ select {
 .dv-sash:hover {
   background: var(--accent) !important;
 }
-/* The focused group's body gets a quiet edge on its sides and bottom, so the panel you
-   are typing in reads as a panel, not only by its tab. The top is left open: the tab row
-   owns it, and a line there would cut through the tabs. An agent's own ring replaces it. */
-.workbench .dv-groupview.dv-active-group > .dv-content-container {
-  position: relative;
-}
-.workbench .dv-groupview.dv-active-group > .dv-content-container::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-panel);
-  pointer-events: none;
-  box-shadow:
-    inset 1px 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent),
-    inset -1px 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent),
-    inset 0 -1px 0 0 color-mix(in srgb, var(--accent) 30%, transparent);
-}
-.workbench .dv-groupview:has(.chat-ring) > .dv-content-container::after {
-  content: none;
-}
 /* Window dragging now lives in the full-width TopHeader, so the dock tab strip
    is fully interactive (no drag region here). */
 .dv-tab,
