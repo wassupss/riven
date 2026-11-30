@@ -488,6 +488,28 @@ select {
 .dv-sash:hover {
   background: var(--accent) !important;
 }
+/* The focused group reads as one shape: a continuous accent frame round the tab
+   row and the panel body together, with the active tab's sides joined to it. It
+   is an overlay, so the panel's own fill (terminal, editor) cannot hide it. */
+.workbench .dv-groupview {
+  position: relative;
+}
+.workbench .dv-groupview.dv-active-group::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-panel);
+  pointer-events: none;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.workbench .dv-groupview.dv-active-group .dv-tab.dv-active-tab {
+  box-shadow:
+    inset 0 -2px 0 0 var(--accent),
+    inset 1px 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent),
+    inset -1px 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent),
+    inset 0 1px 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+}
 /* One ring per panel. A pane that is drawing its OWN border — a turn running, a
    completion waiting, a terminal asking for input — already says "this is the
    pane"; the focus frame on top of it landed half a pixel off and read as a
