@@ -9703,26 +9703,29 @@ body.win-hidden *::after {
   background: var(--accent-muted);
 }
 
-/* Scheduled work in the schedule dialog: the add-workspace dialog's rows, made into
-   buttons, with the next run on the right. */
-.addws-row-button {
-  width: 100%;
-  cursor: pointer;
+/* The schedule dialog: each workspace's jobs under its name, one row per job. The row's
+   name opens the job in the panel; its switch turns the job on or off in place. */
+.sched-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sched-job {
+  gap: 10px;
+}
+.sched-job-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
   text-align: left;
+  cursor: pointer;
 }
-.addws-row-button:hover {
-  border-color: var(--edge-strong);
-  background: var(--hover);
-}
-.addws-row-meta {
-  flex: none;
-  color: var(--fg-dim);
-  font-size: var(--text-2xs);
-  font-variant-numeric: tabular-nums;
-}
-.addws-empty {
-  padding: 16px 0;
-  color: var(--fg-dim);
-  font-size: var(--text-xs);
-  text-align: center;
+.sched-job-main:hover .addws-row-name {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

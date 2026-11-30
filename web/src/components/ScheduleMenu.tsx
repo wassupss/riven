@@ -1,45 +1,59 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Clock, Plus, ListChecks, ChevronLeft } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { useT } from '../i18n'
 import { togglePanel } from '../dock/registry'
-import { useSession } from '../state/session'
+import { useSession, pathOf, workspaceName } from '../state/session'
 import { useJobs, nextRunOf, type Job } from '../state/jobs'
 import { triggerLabel, untilLabel } from '../lib/schedule'
 import ScheduleForm from './ScheduleForm'
 
-// Scheduled work, from the rail. The row shows what is pending and when; a click opens
-// the same kind of dialog as adding a workspace: the list of scheduled work, and a step
-// that adds one. The scheduler panel is where existing work is managed.
-
-function nextUp(jobs: Job[], now: number): Array<{ job: Job; at: number | null }> {
-  return jobs
-    .map((job) => ({ job, at: nextRunOf(job, now) }))
-    .sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity))
-}
+// Scheduled work, from the rail. The row shows what is pending and when. The dialog
+// is where it is used: it lists every workspace's scheduled work (switch it on or
+// off right there), and adds one in a chosen workspace. The scheduler panel stays
+// for editing a job in full.
 
 export default function ScheduleMenu(): JSX.Element {
   const t = useT()
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState<'list' | 'new'>('list')
+  const [newWs, setNewWs] = useState<string | null>(null)
   const byWorkspace = useJobs((s) => s.byWorkspace)
+  const update = useJobs((s) => s.update)
+  const openWorkspaces = useSession((s) => s.openWorkspaces)
+  const names = useSession((s) => s.names)
   const activeWorkspace = useSession((s) => s.activeWorkspace)
+  const now = Date.now()
+
   const all = Object.values(byWorkspace).flat()
   const armed = all.filter((j) => j.enabled)
-  const now = Date.now()
-  const next = nextUp(armed, now)[0] ?? null
+  const next = useMemo(
+    () =>
+      armed
+        .map((job) => ({ job, at: nextRunOf(job, now) }))
+        .sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity))[0] ?? null,
+    // Recomputed when the set of jobs changes; the clock is read on each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [byWorkspace]
+  )
+
+  // Workspaces that have work, in the order they are open; each gets a group.
+  const groups = openWorkspaces
+    .map((ws) => ({ ws, jobs: (byWorkspace[ws] ?? []) as Job[] }))
+    .filter((g) => g.jobs.length > 0)
+  const target = newWs && openWorkspaces.includes(newWs) ? newWs : (activeWorkspace ?? openWorkspaces[0] ?? null)
+
   const close = (): void => {
     setOpen(false)
     setStep('list')
+    setNewWs(null)
   }
 
   return (
     <>
-      <button
-        className={`ws-sched-row${armed.length ? ' armed' : ''}`}
-        onClick={() => setOpen(true)}
-      >
+      <button className={`ws-sched-row${armed.length ? ' armed' : ''}`} onClick={() => setOpen(true)}>
         <Clock size={14} />
         {/* A destination, named like one. What is pending goes on the right, the way a
             nav row carries a count — the label itself staying put is what makes a list
@@ -50,35 +64,49 @@ export default function ScheduleMenu(): JSX.Element {
       </button>
 
       <Dialog open={open} onOpenChange={(o) => !o && close()}>
-        <DialogContent className="addws w-[min(520px,92vw)] p-5" dismissible>
+        <DialogContent className="addws w-[min(560px,92vw)] p-5" dismissible>
           {step === 'list' ? (
             <>
               <DialogHeader>
                 <DialogTitle>{t('ws.scheduler')}</DialogTitle>
                 <DialogDescription>{t('sched.dialogHint')}</DialogDescription>
               </DialogHeader>
+
               <div className="addws-body">
-                <div className="addws-label">{t('sched.countLabel', { n: armed.length })}</div>
-                {armed.length === 0 && <div className="addws-empty">{t('sched.menuEmpty')}</div>}
-                {nextUp(armed, now)
-                  .slice(0, 8)
-                  .map(({ job, at }) => (
-                    <button
-                      key={job.id}
-                      className="addws-row addws-row-button"
-                      onClick={() => {
-                        close()
-                        togglePanel('scheduler', job.workspace)
-                      }}
-                    >
-                      <span className="addws-row-main">
-                        <span className="addws-row-name">{job.name}</span>
-                        <span className="addws-row-path">{triggerLabel(job.trigger)}</span>
-                      </span>
-                      <span className="addws-row-meta">{untilLabel(at, now)}</span>
-                    </button>
-                  ))}
+                {groups.length === 0 && <div className="addws-empty">{t('sched.menuEmpty')}</div>}
+                {groups.map(({ ws, jobs }) => (
+                  <div key={ws} className="sched-group">
+                    <div className="addws-label">{workspaceName(ws, names)}</div>
+                    {jobs.map((job) => {
+                      const at = job.enabled ? nextRunOf(job, now) : null
+                      return (
+                        <div key={job.id} className="addws-row sched-job">
+                          <button
+                            className="sched-job-main"
+                            title={t('sched.editHint')}
+                            onClick={() => {
+                              close()
+                              togglePanel('scheduler', ws)
+                            }}
+                          >
+                            <span className="addws-row-name">{job.name}</span>
+                            <span className="addws-row-path">{triggerLabel(job.trigger)}</span>
+                          </button>
+                          <span className="addws-row-meta">
+                            {job.enabled ? untilLabel(at, now) : t('sched.off')}
+                          </span>
+                          <Switch
+                            checked={job.enabled}
+                            label={t('sched.enable')}
+                            onChange={(v) => update(ws, job.id, { enabled: v })}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
+                ))}
               </div>
+
               <DialogFooter>
                 {all.length > 0 && (
                   <Button
@@ -93,7 +121,7 @@ export default function ScheduleMenu(): JSX.Element {
                     {t('sched.manage')}
                   </Button>
                 )}
-                <Button size="sm" variant="primary" disabled={!activeWorkspace} onClick={() => setStep('new')}>
+                <Button size="sm" variant="primary" disabled={openWorkspaces.length === 0} onClick={() => setStep('new')}>
                   <Plus size={13} />
                   {t('sched.createHere')}
                 </Button>
@@ -103,13 +131,29 @@ export default function ScheduleMenu(): JSX.Element {
             <>
               <DialogHeader>
                 <DialogTitle>{t('sched.createHere')}</DialogTitle>
-                <DialogDescription>
-                  {t('sched.newIn', { ws: activeWorkspace?.split('/').pop() ?? '' })}
-                </DialogDescription>
+                <DialogDescription>{t('sched.pickWorkspace')}</DialogDescription>
               </DialogHeader>
-              {activeWorkspace && (
-                <ScheduleForm workspace={activeWorkspace} onDone={close} onCancel={() => setStep('list')} />
-              )}
+
+              <div className="addws-body">
+                <label className="addws-field">
+                  <span className="addws-label">{t('sched.workspace')}</span>
+                  <select
+                    className="addws-input"
+                    value={target ?? ''}
+                    onChange={(e) => setNewWs(e.target.value)}
+                  >
+                    {openWorkspaces.map((ws) => (
+                      <option key={ws} value={ws}>
+                        {workspaceName(ws, names)} · {pathOf(ws)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {target && (
+                  <ScheduleForm workspace={target} onDone={close} onCancel={() => setStep('list')} />
+                )}
+              </div>
+
               <DialogFooter>
                 <Button size="sm" variant="ghost" onClick={() => setStep('list')}>
                   <ChevronLeft size={13} />
