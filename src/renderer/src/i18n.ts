@@ -710,6 +710,10 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'settings.configFile': { ko: '설정 파일', en: 'Config file' },
   'settings.configFileDesc': { ko: 'settings.json 을 파인더에서 열기', en: 'Reveal settings.json in Finder' },
   'settings.resetAllDesc': { ko: '모든 설정을 기본값으로 되돌립니다', en: 'Restore every setting to its default' },
+  'settings.cliDefaultsNote': {
+    ko: '기본 모델과 권한 모드는 Claude Code 설정(~/.claude/settings.json, 프로젝트의 .claude/settings.json)을 그대로 따릅니다. 여기서 바꾸지 않습니다.',
+    en: "The default model and permission mode follow Claude Code's own settings (~/.claude/settings.json and the project's .claude/settings.json). They are not set here."
+  },
   'settings.defaultModelDesc': { ko: '새 대화가 시작할 기본 모델', en: 'Model new chats start with' },
   'settings.defaultPermModeDesc': { ko: '새 대화의 기본 권한 모드', en: 'Default permission mode for new chats' },
   'settings.promptSection': { ko: '전역 프롬프트', en: 'Global prompt' },

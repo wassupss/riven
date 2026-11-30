@@ -198,6 +198,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
     pty::pty_remote_text,
     pty::pty_remote_input,
     clichat::clichat_start,
+    clichat::clichat_defaults,
     clichat::clichat_send,
     clichat::clichat_steer,
     clichat::clichat_keys,

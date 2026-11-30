@@ -91,8 +91,6 @@ export interface Settings {
   claudeProfileId: string | null // the global default profile
   claudeProfileByWorkspace: Record<string, string> // per-workspace override
   // Default model + permission mode new agent chats start on.
-  defaultChatModel: string
-  defaultPermissionMode: string
   /**
    * When a chat compacts its context: 'auto' (the CLI's own choice — near the
    * model's full window, up to 1M) or a token count. See agentChat's spawn.
@@ -180,8 +178,6 @@ export const DEFAULT_SETTINGS: Settings = {
   claudeProfiles: [],
   claudeProfileId: null,
   claudeProfileByWorkspace: {},
-  defaultChatModel: 'default',
-  defaultPermissionMode: 'acceptEdits',
   notifications: true,
   crashReporting: true,
   uiScale: 1,

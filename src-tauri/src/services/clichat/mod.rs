@@ -30,6 +30,7 @@
 
 pub mod agents;
 pub mod attach;
+pub mod cli_defaults;
 pub mod codex;
 pub mod hooks;
 pub mod life;

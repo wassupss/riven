@@ -90,14 +90,31 @@ export default function CliChatPanel({
   const pane0 = useMemo(() => loadPaneState(workspace, key), [workspace, key])
   // Which CLI runs here (pane state, set when the pane was made).
   const cli: 'claude' | 'codex' = pane0.cli === 'codex' ? 'codex' : 'claude'
-  const [pickedModel, setPickedModel] = useState(pane0.model || getSettings().defaultChatModel || 'default')
-  const [pickedMode, setPickedMode] = useState(pane0.mode || getSettings().defaultPermissionMode || 'acceptEdits')
+  // The model and mode the terminal `claude` uses here, from its own settings
+  // files. A chat starts with none of its own, so the CLI picks the same values
+  // itself; the view shows them until the person picks one for this pane.
+  const [cliDef, setCliDef] = useState<{ model: string | null; permissionMode: string | null } | null>(null)
+  const [pickedModel, setPickedModel] = useState<string | undefined>(pane0.model || undefined)
+  const [pickedMode, setPickedMode] = useState<string | undefined>(pane0.mode || undefined)
+  useEffect(() => {
+    let live = true
+    window.api.cliChat
+      .defaults(pathOf(workspace))
+      .then((d) => live && setCliDef(d))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [workspace, epoch])
   const scrollRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<ComposerHandle>(null)
   const atBottom = useRef(true)
   const cwd = pathOf(workspace)
   const configDir = claudeConfigDirFor(workspace)
   const { state } = model
+  // What the view shows: the pane's own pick, else what the CLI will use.
+  const shownModel = pickedModel ?? (cli === 'claude' ? cliDef?.model : null) ?? 'default'
+  const shownMode = pickedMode ?? (cli === 'claude' ? cliDef?.permissionMode : null) ?? 'acceptEdits'
 
   const remember = useCallback(
     (sessionId: string) => {
@@ -118,7 +135,8 @@ export default function CliChatPanel({
     return {
       cwd,
       configDir,
-      model: pickedModel !== 'default' ? pickedModel : undefined,
+      // Only a pick made in this pane is named; otherwise the CLI reads its own settings.
+      model: pickedModel && pickedModel !== 'default' ? pickedModel : undefined,
       permissionMode: pickedMode,
       mcpDisabled: st.mcpDisabledTools,
       toolsDenied: st.deniedTools,
@@ -423,8 +441,8 @@ export default function CliChatPanel({
   remoteRef.current = {
     info: () => ({
       cli,
-      model: pickedModel,
-      mode: cli === 'codex' ? pickedMode : modeValue(state.mode ?? pickedMode),
+      model: shownModel,
+      mode: cli === 'codex' ? shownMode : modeValue(state.mode ?? shownMode),
       models: models.map((v) => ({ value: v, label: labelOf(v) })),
       modes: (cli === 'codex' ? CODEX_MODES : MODES).map((m) => ({ value: m, label: t(MODE_KEY[m]) }))
     }),
@@ -521,8 +539,8 @@ export default function CliChatPanel({
         state={state}
         title={model.title}
         usedModel={usedModel}
-        model={pickedModel}
-        mode={pickedMode}
+        model={shownModel}
+        mode={shownMode}
         configDir={configDir}
         sessionsOpen={sessionsOpen}
         onSessions={() => setSessionsOpen((o) => !o)}
@@ -599,7 +617,7 @@ export default function CliChatPanel({
                   key={c.id}
                   models={models}
                   label={labelOf}
-                  current={pickedModel}
+                  current={shownModel}
                   onPick={(m) => {
                     pickModel(m)
                     dismissCard(c.id)

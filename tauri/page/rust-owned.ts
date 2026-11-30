@@ -72,6 +72,8 @@ export const RUST_INVOKE: Record<string, readonly string[]> = {
   'pty:remoteInput': ['id', 'text', 'key'],
   // CLI chat, experimental (services/clichat). Events: 'clichat:event'.
   'clichat:start': ['key', 'opts'],
+  // The model and permission mode the terminal `claude` starts with (its settings).
+  'clichat:defaults': ['cwd'],
   'clichat:send': ['key', 'text', 'images'],
   'clichat:steer': ['key', 'text', 'images'],
   'clichat:keys': ['key', 'data'],

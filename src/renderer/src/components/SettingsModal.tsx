@@ -665,16 +665,7 @@ export default function SettingsModal(): JSX.Element | null {
                 <OsPermissions />
 
                 <div className="section-label">{t('settings.perm.modeSection')}</div>
-                <SettingsRow title={t('settings.ai.defaultMode')} desc={t('settings.defaultPermModeDesc')}>
-                  <Select
-                    value={settings.defaultPermissionMode}
-                    onChange={(e) => upd('defaultPermissionMode', e.target.value)}
-                  >
-                    <option value="plan">{t('chat.mode.plan')}</option>
-                    <option value="acceptEdits">{t('chat.mode.acceptEdits')}</option>
-                    <option value="default">{t('chat.mode.ask')}</option>
-                  </Select>
-                </SettingsRow>
+                <SettingsNote>{t('settings.cliDefaultsNote')}</SettingsNote>
 
                 {/* Pre-approval, not prohibition: a tool switched off here is
                     simply not in --allowedTools, so the CLI asks before using
@@ -727,18 +718,6 @@ export default function SettingsModal(): JSX.Element | null {
                 <DetectedClis />
 
                 <div className="section-label">{t('settings.agentDefaults')}</div>
-                <SettingsRow title={t('settings.ai.defaultModel')} desc={t('settings.defaultModelDesc')}>
-                  <Select
-                    value={settings.defaultChatModel}
-                    onChange={(e) => upd('defaultChatModel', e.target.value)}
-                  >
-                    <ModelOptions
-                      cli="claude"
-                      configDir={claudeConfigDirFor(null)}
-                      current={settings.defaultChatModel}
-                    />
-                  </Select>
-                </SettingsRow>
                 <ToggleRow
                   title={t('settings.autoTitle')}
                   desc={t('settings.autoTitleDesc')}

@@ -55,6 +55,7 @@ permissions = [
   "allow-browser-bar-menu",
   "allow-browser-pick-element",
   "allow-chat-title",
+  "allow-clichat-defaults",
   "allow-clichat-start",
   "allow-clichat-restart",
   "allow-clichat-send",
@@ -524,6 +525,11 @@ commands.allow = ["browser_pick_element"]
 identifier = "allow-chat-title"
 description = "Allows chat_title."
 commands.allow = ["chat_title"]
+
+[[permission]]
+identifier = "allow-clichat-defaults"
+description = "Allows clichat_defaults."
+commands.allow = ["clichat_defaults"]
 
 [[permission]]
 identifier = "allow-clichat-start"

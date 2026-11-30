@@ -434,8 +434,8 @@ function chatInfo(chatKey: string): ChatInfo | null {
   return {
     chatKey,
     cli,
-    model: pane.model || st.defaultChatModel || 'default',
-    mode: pane.mode || st.defaultPermissionMode || 'acceptEdits',
+    model: pane.model || 'default',
+    mode: pane.mode || 'default',
     models: modelsFor(cli).map((v) => ({ value: v, label: cli === 'codex' ? v : modelLabel(v, catalog) })),
     modes: MODES.map((value) => ({ value, label: modeLabel(value) })),
     busy: !!useRoster.getState().live[chatKey]?.busy

@@ -282,6 +282,9 @@ const api = {
       opts: CliChatStartOpts
     ): Promise<{ sessionId: string | null; existed: boolean; parked?: boolean }> =>
       ipcRenderer.invoke('clichat:start', key, opts),
+    // What the terminal `claude` would start with in this project (its settings files).
+    defaults: (cwd: string | null): Promise<{ model: string | null; permissionMode: string | null }> =>
+      ipcRenderer.invoke('clichat:defaults', cwd),
     // A new process for the pane: another conversation (resume / fork / new)
     // or the same one again.
     restart: (key: string, opts: CliChatStartOpts): Promise<{ sessionId: string; existed: boolean }> =>
