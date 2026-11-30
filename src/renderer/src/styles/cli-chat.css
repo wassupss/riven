@@ -421,11 +421,6 @@
   display: flex;
   flex-direction: column;
 }
-.cli-chat-sessions .chat-card-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 .cli-chat-current {
   color: var(--fg);
   font-weight: 600;
