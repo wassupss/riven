@@ -37,7 +37,7 @@ import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
 // a repository tile, so a worktree's name sits in the parent's name column.
 function WorktreeMark(): JSX.Element {
   return (
-    <span className="flex h-4 w-4 flex-none items-center justify-center text-[var(--fg-dim)]" aria-hidden>
+    <span className="ws-mark flex h-4 w-4 flex-none items-center justify-center text-[var(--fg-dim)]" aria-hidden>
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="3.5" cy="2.5" r="1.6" />
         <path d="M3.5 4.1V9.5a3 3 0 0 0 3 3h6" />

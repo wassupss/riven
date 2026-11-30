@@ -1348,11 +1348,14 @@ select {
   margin-bottom: 0;
   border-radius: var(--radius-md);
 }
-.ws-child {
-  /* No indent: the git worktree mark takes the parent's avatar column (WorkspaceCard),
-     so the children's marks and names line up under the checkout's, and the ㄴ says
-     which checkout they hang from. An indent here pushed the whole row off the column. */
-  margin-left: 0;
+.ws-child > [data-rail-row] {
+  /* A hanging tree: the git mark sits in the checkout's avatar column (the elbow
+     starts under the parent's tile), and the worktree's name steps in one column
+     from the checkout's name. The row itself is not shifted. */
+  padding-left: 24px;
+}
+.ws-child .ws-mark {
+  margin: 0 16px 0 -16px;
 }
 
 /* A finished agent in a workspace you're not looking at wears the SAME travelling
