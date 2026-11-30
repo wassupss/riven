@@ -48,7 +48,7 @@ import { attachTerms, dropTermDevice, handleTermMsg, pushTerms } from './remoteT
 // file is the desktop end of it.
 //
 // This window is the hub because it already holds everything a phone needs:
-// the roster, titles, the ask_user queue and the send path that puts a message
+// the roster, titles, the confirm prompt queue and the send path that puts a message
 // in a chat pane the same way typing it would.
 //
 // Free-tier Realtime counts every message, so nothing streams: with no paired

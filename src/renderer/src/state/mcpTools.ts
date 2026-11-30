@@ -35,7 +35,6 @@ const waitingOn: AskEdges = new Map()
 // Implemented riven MCP tools with labels, for the settings toggle list. Keep in
 // sync with MCP_TOOLS (implemented: true) in src/main/mcpServer.ts.
 export const MCP_TOOL_LABELS: Array<{ name: string; ko: string; en: string }> = [
-  { name: 'ask_user', ko: '답변 선택 팝업', en: 'Ask-user popup' },
   { name: 'riven_open_file', ko: '에디터에 파일 열기', en: 'Open file in editor' },
   { name: 'riven_panels', ko: '패널 목록', en: 'List panels' },
   { name: 'riven_open_panel', ko: '패널 열기', en: 'Open panel' },
@@ -136,7 +135,7 @@ function resolveCtx(caller: Caller): Ctx {
   // Only a chat pane can host a blocking prompt or receive a delegation. A pane
   // key that is a TERMINAL must not be treated as one: `panes` holds any pane the
   // user has customised (colouring a terminal tab puts term-N in it), so a
-  // "is it in panes" test alone let ask_user queue against a terminal, where
+  // "is it in panes" test alone let the confirm prompt queue against a terminal, where
   // nothing renders it and the call simply blocked until it timed out.
   // (A CLI chat is a chat pane: chat-<id>, or clichat-<id> for the ones
   // opened from the experimental command.)
@@ -202,7 +201,7 @@ async function askUser(args: Args, c: Ctx): Promise<string> {
   // asks in plain text instead.
   const pane = c.chatPane
   if (!pane)
-    return 'riven: ask_user is only available to riven chat panes. Ask your question in plain text, listing the options, and let the user reply normally.'
+    return 'riven: confirm is only available to riven chat panes.'
   return new Promise<string>((resolve) => {
     const id = Math.random().toString(36).slice(2)
     useAskUser.getState().enqueue({ id, chatKey: pane, question, options, resolve })
@@ -1083,7 +1082,8 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
   // so an await inside a tool cannot pick up a different agent's attribution.
   const c = { ...resolveCtx(caller), onCancel: caller.onCancel }
   switch (tool) {
-    case 'ask_user':
+    // Internal: the in-app confirmation (DB writes). Not an agent tool.
+    case 'confirm':
       return askUser(args, c)
     case 'riven_open_file':
       return openFile(args, c)

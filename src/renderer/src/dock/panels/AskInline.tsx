@@ -14,7 +14,7 @@ const QUESTION = 'mb-2 text-[length:var(--text-sm)] leading-[1.5] whitespace-pre
 const INPUT =
   'box-border h-[var(--ctl-h)] min-w-0 flex-auto rounded-[var(--radius-sm)] border border-[var(--edge)] bg-[var(--bg)] px-2.5 font-[inherit] text-[length:var(--text-sm)] text-[var(--fg)] placeholder:text-[var(--fg-dim)] placeholder:opacity-70 focus:border-[var(--accent-border)] focus:outline-none'
 
-// The `ask_user` prompt, rendered INSIDE the conversation that asked it. Besides
+// The confirm prompt, rendered INSIDE the conversation that asked it. Besides
 // the agent's options you can type your own answer or dismiss the question, so a
 // choice list never traps you into an answer that doesn't fit.
 export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element | null {

@@ -619,7 +619,7 @@ export default function CliChatPanel({
             {model.permissions.map((p) => (
               <PermissionCard key={p.id} chatKey={key} p={p} onTerminal={toTerminal} />
             ))}
-            {/* riven's own ask_user tool, asked by this pane's agent. */}
+            {/* The in-app confirm prompt, raised by this pane's own DB or group action. */}
             <AskInline chatKey={key} />
             {notes.map((n) => (
               <CliNote key={n.id} level="info">

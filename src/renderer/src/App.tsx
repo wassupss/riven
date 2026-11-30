@@ -168,7 +168,7 @@ export default function App(): JSX.Element {
       void useAuth.getState().initAuth()
     })()
     window.addEventListener('keydown', keymap.handle, { capture: true })
-    // riven's own MCP tools (agent → main → here): open files/panels, ask_user, …
+    // riven's own MCP tools (agent → main → here): open files/panels, the confirm prompt, …
     const offMcp = registerMcpToolHandler()
     // Fire scheduled work when it comes due (예약 작업).
     startJobRunner()
@@ -307,7 +307,7 @@ export default function App(): JSX.Element {
     }
   }, [])
 
-  // A renderer overlay (settings/palette/quick panel/agent picker/ask_user) paints
+  // A renderer overlay (settings/palette/quick panel/agent picker/the confirm prompt) paints
   // BEHIND the main-process browser views, so hide those views while one is up.
   const overlayOpen = useUI(
     (s) => s.settingsOpen || s.keybindingsOpen || !!s.palette || s.quickPanel || !!s.agentPicker

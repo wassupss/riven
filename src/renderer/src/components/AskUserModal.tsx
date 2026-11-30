@@ -13,7 +13,7 @@ export function moveSelection(key: string, sel: number, count: number): number |
   return null
 }
 
-// The `ask_user` MCP tool's UI: an arrow-selectable option list (native chat's
+// The in-app confirm prompt's UI: an arrow-selectable option list (native chat's
 // choice card). Enter/click picks, Esc dismisses. Only the current request shows.
 export default function AskUserModal(): JSX.Element | null {
   // Only questions with no owning chat pane use this modal; a pane-bound question

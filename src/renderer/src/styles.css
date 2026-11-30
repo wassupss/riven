@@ -318,7 +318,7 @@ select {
   height: 0;
 }
 
-/* ask_user MCP tool: arrow-selectable choice card over a dimmed backdrop. */
+/* confirm prompt: arrow-selectable choice card over a dimmed backdrop. */
 /* --------------------------------------------------------------------------
    dockview — remap themeAbyss onto riven tokens so the dock is native chrome
    -------------------------------------------------------------------------- */
@@ -8556,7 +8556,7 @@ select {
   color: var(--fg);
 }
 
-/* ask_user prompt rendered inside the conversation that asked it. */
+/* The confirm prompt, rendered inside the conversation that asked it. */
 
 /* The asking agent hung up: the card stays as a record of what was asked, but
    loses the accent that says "you can act on this". */

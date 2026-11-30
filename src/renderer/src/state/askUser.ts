@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-// Backs the `ask_user` MCP tool: an agent asks the user something and the tool
+// Backs the in-app confirm prompt: an agent or a DB action asks the user something and the call
 // call blocks (in the main process) until the user answers here.
 //
 // A request is bound to the chat pane that asked (chatKey), so it renders INLINE

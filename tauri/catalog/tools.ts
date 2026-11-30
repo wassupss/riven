@@ -29,18 +29,6 @@ const bool = { type: 'boolean' }
 // works) while no longer listing it to new ones — for a tool another one covers.
 export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: boolean }> = [
   {
-    name: 'ask_user',
-    ko: '답변 선택 팝업',
-    en: 'Ask-user popup',
-    description:
-      'Ask the user to choose one option via a native UI. Use instead of writing a numbered list.',
-    inputSchema: obj({ question: str, options: { type: 'array', items: str } }, [
-      'question',
-      'options'
-    ]),
-    implemented: true
-  },
-  {
     name: 'riven_open_file',
     ko: '에디터에 파일 열기',
     en: 'Open file in editor',
@@ -491,7 +479,6 @@ export const MCP_TOOL_PREFIX = 'mcp__riven'
 // user who switched the browser tools off still paid for — and the agent still
 // read about — tools it could not call.
 export const PROMPT_LINES: Array<[string[], string]> = [
-  [['ask_user'], "- 사용자에게 선택지를 물을 땐 번호 목록을 쓰지 말고 ask_user(question, options)를 호출하세요(방향키로 고른 값을 돌려줍니다)."],
   [['riven_open_file'], "- 코드/파일을 사용자와 함께 볼 땐 riven_open_file(path, line?)로 riven 에디터에 엽니다."],
   [['riven_panels', 'riven_open_panel', 'riven_close_panel', 'riven_workspaces', 'riven_open_workspace'], "- riven의 패널/워크스페이스를 파악·조작할 수 있습니다: riven_panels(현재 패널 목록), riven_open_panel(kind, command?, dir?), riven_close_panel(id), riven_workspaces, riven_open_workspace(path). 에이전트(Claude Code·Codex)를 새로 띄울 땐 터미널이 아니라 채팅 패널로 엽니다: riven_open_panel(kind='chat', agent='codex', message='첫 지시', dir='right') — 돌려받은 패널 id로 riven_ask_agent를 쓸 수 있습니다. 터미널(kind='terminal', command=...)은 사용자가 터미널/CLI를 원할 때나 에이전트가 아닌 명령에만 씁니다."],
   [['riven_api_request'], "- HTTP/API 테스트는 riven_api_request(method, url, headers?, body?)로 실행하고 상태/본문을 돌려받습니다."],

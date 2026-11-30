@@ -1,7 +1,7 @@
 // The loopback HTTP/1.1 server: /mcp (Streamable-HTTP MCP, JSON responses
 // only) and /hook (agent hooks), behind one per-run token. A thread per
 // connection: there are a handful of agents, and a tools/call may sit for
-// minutes on a person (ask_user), which a blocking thread waits out simply.
+// minutes on a person (the confirm prompt), which a blocking thread waits out simply.
 //
 // Same answers as the Node server: 401 before anything else, 404 for an
 // unknown path, 413 over 1MB, 405 for anything but POST/DELETE on /mcp,
