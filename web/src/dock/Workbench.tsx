@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DockviewReact, type DockviewReadyEvent, type IDockviewPanelProps } from 'dockview-react'
 import { themeAbyss, type DockviewApi } from 'dockview-core'
 import 'dockview-core/dist/styles/dockview.css'
-import { startGroupFrameLight } from './groupFrameLight'
 import EditorPanel from './panels/EditorPanel'
 import PreviewPanel from './panels/PreviewPanel'
 import AgentGroupPanel from './panels/AgentGroupPanel'
@@ -141,7 +140,6 @@ function isTeamMember(wid: string, chatKey: string): boolean {
 }
 
 export default function Workbench({ workspace }: { workspace: string }): JSX.Element {
-  useEffect(() => startGroupFrameLight(), [])
   const t = useT()
   const apiRef = useRef<DockviewApi | null>(null)
   const activeWorkspace = useSession((s) => s.activeWorkspace)

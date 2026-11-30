@@ -534,33 +534,6 @@ select {
     inset -1px 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent),
     inset 0 1px 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
 }
-/* The done ring (.chat-ring) on a panel is replaced, at group level, by a light that
-   runs along the active frame: groupFrameLight.ts draws the path from the live tab
-   and body rectangles, and this is its run. The panel's own body ring is hidden. */
-.workbench .dv-groupview:has(.chat-ring) .chat-ring {
-  display: none;
-}
-.workbench .dv-groupview > svg.group-light {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: calc(var(--z-panel) + 2);
-  pointer-events: none;
-  overflow: visible;
-}
-.workbench .dv-groupview > svg.group-light path {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2px;
-  stroke-linecap: round;
-  stroke-dasharray: 18 82;
-  animation: group-light-run 2.2s linear infinite;
-}
-@keyframes group-light-run {
-  to {
-    stroke-dashoffset: -100;
-  }
-}
 /* One ring per panel. A pane that is drawing its OWN border — a turn running, a
    completion waiting, a terminal asking for input — already says "this is the
    pane"; the focus frame on top of it landed half a pixel off and read as a
