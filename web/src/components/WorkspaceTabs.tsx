@@ -25,7 +25,7 @@ import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Plus, GitBranch, Users, SquareTerminal, MessageSquare, Folder } from 'lucide-react'
+import { Plus, GitBranch, Users, SquareTerminal, MessageSquare, Folder, ChevronDown, ChevronRight } from 'lucide-react'
 import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
 
 // Vertical workspace rail — cmux-style cards. Workspaces are the primary
@@ -77,14 +77,46 @@ function RootRow({ ws, path, isPrimary }: { ws: string; path: string; isPrimary:
   )
 }
 
-// A workspace's root folders, listed under its card, and the button that adds one.
+// Which workspaces have their root folders folded away (persisted, like the rail's roster).
+const ROOTS_COLLAPSED_KEY = 'wsRootsCollapsed'
+function rootsCollapsed(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(ROOTS_COLLAPSED_KEY) ?? '[]') as string[])
+  } catch {
+    return new Set()
+  }
+}
+function saveRootsCollapsed(set: Set<string>): void {
+  try {
+    localStorage.setItem(ROOTS_COLLAPSED_KEY, JSON.stringify([...set]))
+  } catch {
+    /* ignore */
+  }
+}
+
+// A workspace's root folders, shown inside its card above its agents. A header
+// folds them; the list keeps the card's name column.
 function WorkspaceRoots({ ws, roots }: { ws: string; roots: string[] }): JSX.Element {
+  const t = useT()
+  const [collapsed, setCollapsed] = useState<boolean>(() => rootsCollapsed().has(ws))
+  const toggle = (e: React.MouseEvent): void => {
+    e.stopPropagation()
+    const next = !collapsed
+    setCollapsed(next)
+    const set = rootsCollapsed()
+    if (next) set.add(ws)
+    else set.delete(ws)
+    saveRootsCollapsed(set)
+  }
   const primary = pathOf(ws)
   return (
     <div className="ws-roots">
-      {roots.map((r) => (
-        <RootRow key={r} ws={ws} path={r} isPrimary={r === primary} />
-      ))}
+      <button className="ws-roots-toggle" aria-expanded={!collapsed} onClick={toggle}>
+        {collapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
+        <span>{t('ws.rootsCount', { n: roots.length })}</span>
+      </button>
+      {!collapsed &&
+        roots.map((r) => <RootRow key={r} ws={ws} path={r} isPrimary={r === primary} />)}
     </div>
   )
 }
@@ -148,6 +180,7 @@ export default function WorkspaceTabs(): JSX.Element {
             <WorkspaceCard
               ws={ws}
               index={i}
+              roots={rootsOfWid(ws, sessions)}
               dragging={dragIndex === i}
               dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
               onDragStart={() => setDragIndex(i)}
@@ -155,7 +188,6 @@ export default function WorkspaceTabs(): JSX.Element {
               onDrop={() => drop(i)}
               onDragEnd={endDrag}
             />
-            <WorkspaceRoots ws={ws} roots={rootsOfWid(ws, sessions)} />
           </div>
         ))}
         {openWorkspaces.length === 0 && <div className="ws-empty">{t('ws.empty')}</div>}
@@ -287,6 +319,8 @@ export function cardSurface(state: { active: boolean; dragging: boolean; dropTar
 interface CardProps {
   ws: string
   index: number
+  /** The workspace's root folders, shown in the card above its agents. */
+  roots: string[]
   dragging: boolean
   dropTarget: boolean
   onDragStart: () => void
@@ -298,6 +332,7 @@ interface CardProps {
 function WorkspaceCard({
   ws,
   index,
+  roots,
   dragging,
   dropTarget,
   onDragStart,
@@ -502,6 +537,7 @@ function WorkspaceCard({
           </span>
         )}
       </div>
+      {roots.length > 0 && <WorkspaceRoots ws={ws} roots={roots} />}
       {agents.length > 0 && (
         <div className="mt-1 flex flex-col gap-0.5">
           {/* A team reads as a team. Flat, five members of one group sat among
