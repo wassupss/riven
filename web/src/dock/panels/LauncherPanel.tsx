@@ -73,7 +73,6 @@ export default function LauncherPanel({
       <div className="launcher-inner">
         <div className="launcher-head">
           <div className="launcher-title">{t('launcher.title')}</div>
-          <div className="launcher-hint">{t('launcher.hint')}</div>
         </div>
 
         {askRoot && (

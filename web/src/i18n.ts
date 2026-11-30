@@ -950,6 +950,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'launcher.title': { ko: '어떤 패널을 열까요?', en: 'What do you want to open?' },
   'launcher.hint': { ko: '이 자리에 무엇을 열까요?', en: 'What should this pane hold?' },
   'launcher.rootAsk': { ko: '어느 루트 폴더에서 열까요?', en: 'Which root folder should it open in?' },
+  'qp.changeRoot': { ko: '루트 바꾸기', en: 'change root' },
   'launcher.newChat': { ko: '새 대화', en: 'New conversation' },
   'launcher.agents': { ko: '커스텀 에이전트', en: 'Custom agents' },
   'chat.placeholder': { ko: '메시지를 입력하세요… (Enter 전송, Shift+Enter 줄바꿈)', en: 'Message… (Enter to send, Shift+Enter for newline)' },

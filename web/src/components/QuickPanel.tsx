@@ -14,13 +14,18 @@ import {
   Send,
   Database,
   Columns3,
-  Egg
+  Egg,
+  Folder
 } from 'lucide-react'
 import { useUI } from '../state/ui'
 import { useSettings } from '../state/settings'
-import { useSession, pathOf } from '../state/session'
+import { useSession, pathOf, rootsOfWid } from '../state/session'
+import { lastTwo } from '../lib/rootLabel'
 import {
   addTerminal,
+  addRootPanel,
+  launchAgentInRoot,
+  openAgentChatInRoot,
   togglePanel,
   popoutActive,
   launchAgent,
@@ -41,6 +46,8 @@ interface Item {
   run: () => void
   // Panel kind this item opens — set for anything that can be placed in a split.
   panelId?: NamedPanel
+  // Opens this item in one root folder of the workspace. Set for the items that have one.
+  runIn?: (root: string, wid: string) => void
 }
 
 // Keyboard-driven quick actions dialog (new terminal / chat / agent / panels /
@@ -57,6 +64,12 @@ export default function QuickPanel(): JSX.Element | null {
   const [agents, setAgents] = useState<Array<{ name: string; description: string }>>([])
   const [idx, setIdx] = useState(0)
   const [query, setQuery] = useState('')
+  // A workspace with several root folders asks, first, which one a new panel is for.
+  const wid = useSession((s) => s.activeWorkspace)
+  const sessions = useSession((s) => s.sessions)
+  const roots = wid ? rootsOfWid(wid, sessions) : []
+  const askRoot = roots.length > 1
+  const [rootPick, setRootPick] = useState<string | null>(null)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -72,7 +85,8 @@ export default function QuickPanel(): JSX.Element | null {
         section: sPanel,
         icon: <TerminalSquare size={15} />,
         panelId: 'terminal',
-        run: () => addTerminal()
+        run: () => addTerminal(),
+        runIn: (r, w) => addRootPanel('terminal', r, w)
       },
       {
         id: 'editor',
@@ -107,7 +121,8 @@ export default function QuickPanel(): JSX.Element | null {
         section: sPanel,
         icon: <GitBranch size={15} />,
         panelId: 'git',
-        run: () => togglePanel('git')
+        run: () => togglePanel('git'),
+        runIn: (r, w) => addRootPanel('git', r, w)
       },
       {
         id: 'notes',
@@ -163,7 +178,8 @@ export default function QuickPanel(): JSX.Element | null {
         label: c.name,
         section: sAgent,
         icon: <Bot size={15} />,
-        run: () => launchAgent(c.cmd)
+        run: () => launchAgent(c.cmd),
+        runIn: (r, w) => launchAgentInRoot(c.cmd, r, w)
       })
     }
     for (const p of profiles) {
@@ -174,7 +190,8 @@ export default function QuickPanel(): JSX.Element | null {
         label: p.name,
         section: sAgent,
         icon: <TerminalSquare size={15} />,
-        run: () => launchAgent(p.command)
+        run: () => launchAgent(p.command),
+        runIn: (r, w) => launchAgentInRoot(p.command, r, w)
       })
     }
     // Custom agents defined in .claude/agents/*.md (project + ~) — each opens a new
@@ -186,7 +203,8 @@ export default function QuickPanel(): JSX.Element | null {
         hint: a.description || undefined,
         section: sAgent,
         icon: <Sparkles size={15} />,
-        run: () => openAgentChat(a.name)
+        run: () => openAgentChat(a.name),
+        runIn: (r, w) => openAgentChatInRoot(a.name, r, w)
       })
     }
     arr.push(
@@ -231,17 +249,31 @@ export default function QuickPanel(): JSX.Element | null {
   }, [profiles, clis, agents, t, toggleSidebar, petShow])
 
   const items = useMemo(() => {
+    let base = all
+    if (askRoot && rootPick == null) {
+      // The root step: each root is an item; picking one moves on to the panels.
+      base = roots.map<Item>((r) => ({
+        id: `root:${r}`,
+        label: lastTwo(r),
+        section: t('launcher.rootAsk'),
+        icon: <Folder size={15} />,
+        run: () => setRootPick(r)
+      }))
+    } else if (askRoot) {
+      base = all.filter((it) => it.runIn)
+    }
     // In split mode only panels can be placed beside the active one.
-    const base = splitDir ? all.filter((it) => it.panelId) : all
+    if (splitDir && !(askRoot && rootPick == null)) base = base.filter((it) => it.panelId)
     const q = query.trim().toLowerCase()
     return q ? base.filter((it) => it.label.toLowerCase().includes(q)) : base
-  }, [all, query, splitDir])
+  }, [all, query, splitDir, askRoot, rootPick, roots, t])
 
   useEffect(() => {
     keymap.setModalOpen(open)
     if (open) {
       setIdx(0)
       setQuery('')
+      setRootPick(null)
       // Refresh the installed-CLI list each time the picker opens.
       window.api.chat.detectClis().then((r) => setClis(r.map((c) => ({ name: c.name, cmd: c.cmd }))))
       // And this workspace's custom agents (.claude/agents). Guard the method in
@@ -259,7 +291,10 @@ export default function QuickPanel(): JSX.Element | null {
   const run = (i: number): void => {
     const it = items[i]
     if (!it) return
+    // The root step keeps the dialog open: the panels come next.
+    if (askRoot && rootPick == null) return it.run()
     setOpen(false)
+    if (askRoot && rootPick && it.runIn && wid) return it.runIn(rootPick, wid)
     // In split mode, place the chosen panel beside the active one.
     if (splitDir && it.panelId) openNamedPanel(it.panelId, splitDir)
     else it.run()
@@ -305,6 +340,11 @@ export default function QuickPanel(): JSX.Element | null {
             }
           }}
         />
+        {askRoot && rootPick && (
+          <button className="qp-root" onClick={() => setRootPick(null)} title={rootPick}>
+            {lastTwo(rootPick)} · {t('qp.changeRoot')}
+          </button>
+        )}
         <div className="qp-list">
           {items.length === 0 && <div className="qp-empty">{t('common.noResults')}</div>}
           {sections.map((sec) => (

@@ -422,6 +422,18 @@ export function openAgentChat(agent: string): string {
   return addChat(undefined, undefined, undefined, undefined, agent, false, agent)
 }
 
+/** launchAgent, in one root folder of a workspace. */
+export function launchAgentInRoot(command: string, root: string, wid: string): void {
+  const cli = nativeChatCli(command)
+  if (cli) addChat(undefined, undefined, undefined, undefined, undefined, false, undefined, undefined, wid, cli, root)
+  else addTerminal(command, undefined, undefined, wid, root)
+}
+
+/** openAgentChat, in one root folder of a workspace. */
+export function openAgentChatInRoot(agent: string, root: string, wid: string): void {
+  addChat(undefined, undefined, undefined, undefined, agent, false, agent, undefined, wid, undefined, root)
+}
+
 // A single entry for launching an AI agent so every path (agent picker, quick
 // panel profiles) behaves the SAME: native chat when enabled + the CLI has a
 // native driver (Claude), otherwise a terminal running the command. This removes
