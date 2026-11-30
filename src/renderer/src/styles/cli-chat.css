@@ -266,6 +266,9 @@
 .cli-chat-bar {
   min-height: 38px;
   padding: 6px 10px;
+  /* A narrow pane wraps the bar's controls to a second row instead of clipping them. */
+  flex-wrap: wrap;
+  row-gap: 6px;
 }
 .cli-chat-bar > button {
   height: 26px;
