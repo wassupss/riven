@@ -140,18 +140,23 @@ function RootRow({
 function ClosedWorktreeRow({
   path,
   branch,
+  addAsRoot,
   onOpen
 }: {
   path: string
   branch: string | null
+  /** An open workspace of this repo exists: the click adds the checkout as its root. */
+  addAsRoot: boolean
   onOpen: () => void
 }): JSX.Element {
+  const t = useT()
   return (
-    <button className="ws-closed" title={path} onClick={onOpen}>
+    <button className="ws-closed" title={`${path}${addAsRoot ? `  ·  ${t('ws.addRootHint')}` : ''}`} onClick={onOpen}>
       <span className="ws-closed-mark" aria-hidden>
         <GitBranch size={12} />
       </span>
       <span className="truncate">{branch ?? 'detached'}</span>
+      <span className="ws-closed-hint">{addAsRoot ? t('ws.addRoot') : t('ws.openIt')}</span>
     </button>
   )
 }
@@ -288,6 +293,7 @@ export default function WorkspaceTabs(): JSX.Element {
                       path={row.path}
                       branch={row.branch}
                       // Under an open main workspace, a worktree becomes its root; otherwise it opens.
+                      addAsRoot={!!mainWid}
                       onOpen={() => (mainWid ? addRoot(mainWid, row.path) : openWorkspace(row.path))}
                     />
                   )

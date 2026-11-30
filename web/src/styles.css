@@ -1433,6 +1433,13 @@ select {
   background: var(--hover);
   color: var(--fg);
 }
+.ws-closed-hint {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+  opacity: 0.8;
+}
 .ws-closed-mark {
   display: inline-flex;
   align-items: center;
