@@ -57,24 +57,25 @@ export default function ScheduleMenu(): JSX.Element {
                 <DialogTitle>{t('ws.scheduler')}</DialogTitle>
                 <DialogDescription>{t('sched.dialogHint')}</DialogDescription>
               </DialogHeader>
-              <div className="sched-list">
-                {armed.length === 0 && <div className="sched-list-empty">{t('sched.menuEmpty')}</div>}
+              <div className="addws-body">
+                <div className="addws-label">{t('sched.countLabel', { n: armed.length })}</div>
+                {armed.length === 0 && <div className="addws-empty">{t('sched.menuEmpty')}</div>}
                 {nextUp(armed, now)
                   .slice(0, 8)
                   .map(({ job, at }) => (
                     <button
                       key={job.id}
-                      className="sched-list-item"
+                      className="addws-row addws-row-button"
                       onClick={() => {
                         close()
                         togglePanel('scheduler', job.workspace)
                       }}
                     >
-                      <span className="sched-list-main">
-                        <span className="sched-list-name">{job.name}</span>
-                        <span className="sched-list-when">{triggerLabel(job.trigger)}</span>
+                      <span className="addws-row-main">
+                        <span className="addws-row-name">{job.name}</span>
+                        <span className="addws-row-path">{triggerLabel(job.trigger)}</span>
                       </span>
-                      <span className="sched-list-next">{untilLabel(at, now)}</span>
+                      <span className="addws-row-meta">{untilLabel(at, now)}</span>
                     </button>
                   ))}
               </div>

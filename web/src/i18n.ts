@@ -938,6 +938,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'addws.cloning': { ko: '복제하는 중…', en: 'Cloning…' },
   'addws.cloneFailed': { ko: '복제하지 못했습니다', en: 'Could not clone' },
   'sched.dialogHint': { ko: '예약한 작업의 다음 실행 시각을 보고, 새 예약을 추가합니다.', en: 'See when scheduled work runs next, or add one.' },
+  'sched.countLabel': { ko: '예약 {n}개', en: '{n} scheduled' },
   'addws.title': { ko: '워크스페이스 추가', en: 'Add a workspace' },
   'addws.chooseHint': { ko: '폴더 하나를 열거나, 여러 폴더를 한 워크스페이스로 묶을 수 있습니다.', en: 'Open one folder, or group several folders into one workspace.' },
   'addws.manyHint': { ko: '함께 쓸 폴더를 두 개 이상 추가하세요. 첫 폴더가 워크스페이스를 엽니다.', en: 'Add two or more folders to use together. The first one opens the workspace.' },

@@ -9703,58 +9703,26 @@ body.win-hidden *::after {
   background: var(--accent-muted);
 }
 
-/* The schedule dialog's list of scheduled work: one quiet row each, name and trigger
-   on the left, the next run on the right. */
-.sched-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 50vh;
-  overflow-y: auto;
-}
-.sched-list-empty {
-  padding: 16px 0;
-  color: var(--fg-dim);
-  font-size: var(--text-xs);
-  text-align: center;
-}
-.sched-list-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: var(--ctl-h);
-  padding: 6px 10px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-md);
-  background: var(--bg-2);
-  color: var(--fg);
-  text-align: left;
+/* Scheduled work in the schedule dialog: the add-workspace dialog's rows, made into
+   buttons, with the next run on the right. */
+.addws-row-button {
+  width: 100%;
   cursor: pointer;
+  text-align: left;
 }
-.sched-list-item:hover {
+.addws-row-button:hover {
   border-color: var(--edge-strong);
   background: var(--hover);
 }
-.sched-list-main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.sched-list-name {
-  font-size: var(--text-xs);
-  font-weight: 550;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sched-list-when {
-  color: var(--fg-dim);
-  font-size: var(--text-2xs);
-}
-.sched-list-next {
+.addws-row-meta {
   flex: none;
   color: var(--fg-dim);
   font-size: var(--text-2xs);
   font-variant-numeric: tabular-nums;
+}
+.addws-empty {
+  padding: 16px 0;
+  color: var(--fg-dim);
+  font-size: var(--text-xs);
+  text-align: center;
 }
