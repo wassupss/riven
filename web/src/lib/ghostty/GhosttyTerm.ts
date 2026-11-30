@@ -1925,7 +1925,10 @@ export class GhosttyTerm {
     })
     on(input, 'input', (e) => {
       const ie = e as InputEvent
-      if (this.composing || ie.isComposing) return
+      // An input inside a composition is the IME's own; a plain one means the flag
+      // outlived its composition (see endStaleComposition).
+      if (ie.isComposing) return
+      this.endStaleComposition()
       if (ie.inputType === 'insertText' && ie.data) this.userInput(ie.data)
       input.value = ''
     })
@@ -1941,6 +1944,7 @@ export class GhosttyTerm {
       if (text) this.paste(text)
     })
     on(input, 'focus', () => {
+      this.endStaleComposition()
       this.focused = true
       this.focusReport(true)
       this.blinkOn = true
@@ -1948,6 +1952,8 @@ export class GhosttyTerm {
       this.forceCursorRow()
     })
     on(input, 'blur', () => {
+      // A composition cannot survive losing focus: its compositionend may never come.
+      this.endStaleComposition()
       this.focused = false
       this.focusReport(false)
       this.syncBlink()
@@ -1955,8 +1961,21 @@ export class GhosttyTerm {
     })
   }
 
+  // The IME composition flag is only true between compositionstart and compositionend.
+  // When compositionend is lost (a focus change or a commit the IME never reports), the
+  // flag stays set, and every key and input after it is dropped: no text, no Ctrl
+  // combos, until a click happens to reset it. A key or input outside a composition
+  // ends it here.
+  private endStaleComposition(): void {
+    if (!this.composing) return
+    this.composing = false
+    this.showComposition(null)
+    if (this.input) this.input.value = ''
+  }
+
   private onKey(e: KeyboardEvent, action: number): void {
     if (this.customKey && !this.customKey(e)) return
+    if (!e.isComposing && e.keyCode !== 229) this.endStaleComposition()
     if (e.isComposing || e.keyCode === 229 || this.composing) return
     if (e.key === 'Dead') return
     // ⌘ combos belong to the app menu (copy, paste, close, ...).
