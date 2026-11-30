@@ -925,7 +925,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
     ko: '실험 기능: 실제 대화형 claude를 숨은 터미널에서 실행하고 대화 기록(JSONL)으로 화면을 그립니다. 슬래시 명령도 그대로 됩니다.',
     en: 'Experimental: runs the real interactive claude in a hidden terminal and draws this view from its transcript. Slash commands work as typed.'
   },
-  'title.launcher': { ko: '새 패널', en: 'New panel' },
+  'title.launcher': { ko: '빈 패널', en: 'Empty panel' },
   'tab.closePanel': { ko: '패널 닫기', en: 'Close panel' },
   'tab.closeAllTabs': { ko: '탭 전부 닫기', en: 'Close all tabs' },
   'tab.color': { ko: '색상', en: 'Color' },
@@ -2626,6 +2626,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'gitgraph.empty': { ko: '커밋이 없습니다', en: 'No commits' },
   'common.loading': { ko: '불러오는 중…', en: 'Loading…' },
   'notes.title': { ko: '메모', en: 'Notes' },
+  'notes.listHead': { ko: '목록', en: 'List' },
   'notes.new': { ko: '새 메모', en: 'New note' },
   'notes.import': { ko: '워크스페이스 문서 가져오기', en: 'Import workspace document' },
   'notes.importPlaceholder': {

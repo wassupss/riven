@@ -419,6 +419,11 @@ select {
 .dv-tabs-and-actions-container {
   background: var(--bg-2);
 }
+/* The focused group's strip is one step lighter, so the group you are typing in
+   reads at a glance (the active tab's underline alone was too faint to find). */
+.workbench .dv-groupview.dv-active-group > .dv-tabs-and-actions-container {
+  background: var(--bg-3);
+}
 /* tab: soft ghost at rest, fuses with the canvas + a slim ember seam when active */
 .dv-tab {
   padding: 0 12px;
@@ -6085,6 +6090,19 @@ select {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+/* The commit button is full width; when nothing can be committed it reads as a
+   quiet field, not a faded blue-grey bar (the primary fill at 40% opacity). */
+.git-commit > button {
+  width: 100%;
+  justify-content: center;
+}
+.git-commit > button:disabled {
+  opacity: 1;
+  background: var(--bg-3);
+  border-color: var(--edge);
+  color: var(--fg-dim);
+  box-shadow: none;
 }
 .git-msg {
   padding: 6px 8px;

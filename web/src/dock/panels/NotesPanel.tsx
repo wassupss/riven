@@ -684,7 +684,7 @@ export default function NotesPanel({ workspace }: { workspace: string }): JSX.El
       {/* left: search + tags + list */}
       <div className={`no-side${showList ? '' : ' hidden'}`}>
         <div className="no-side-head">
-          <span>{t('notes.title')}</span>
+          <span>{t('notes.listHead')}</span>
           <span className="no-side-acts">
             <button className="no-btn" title={t('notes.import')} onClick={() => setPicking(true)}>
               <FileInput size={14} />
