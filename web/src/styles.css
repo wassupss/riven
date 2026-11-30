@@ -1342,21 +1342,14 @@ select {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  margin-bottom: 8px;
-}
-.ws-group + .ws-group {
-  margin-top: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--edge-strong);
+  margin-bottom: 14px;
 }
 .ws-group [data-rail-row] {
   margin-bottom: 0;
   border-radius: var(--radius-md);
 }
 .ws-child {
-  margin-left: 9px;
-  padding-left: 8px;
-  border-left: 1px solid var(--edge-strong);
+  margin-left: 14px;
 }
 
 /* A finished agent in a workspace you're not looking at wears the SAME travelling
