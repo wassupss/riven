@@ -887,15 +887,27 @@ fn pump(st: &mut Sess) {
       screen.as_deref().and_then(extract).filter(|t| st.landed.as_deref() != Some(t.as_str()))
     };
     let from_hook = st.shown.as_ref().map(|(_, t)| t.clone()).filter(|t| !t.trim().is_empty());
-    // The screen is ahead of the hook (it has the line being written); the
-    // hook is right when the screen heuristic finds nothing.
-    let next = match (from_screen, from_hook) {
-      (Some(a), Some(b)) => Some(if a.len() >= b.len() { a } else { b }),
-      (a, b) => a.or(b),
-    };
+    let next = pick_preview(st.preview.as_deref(), from_screen, from_hook);
     if next.is_some() {
       set_preview(st, next);
     }
+  }
+}
+
+/// The text the preview shows this tick. The screen is ahead of the hook (it has
+/// the line being written), so the longer of the two wins. But a candidate that
+/// does not extend what is already on screen is not a continuation of this reply:
+/// the screen can still show the last reply or a menu for a moment. Switching to it
+/// made the streamed text vanish and come back, so the shown text only grows until
+/// the transcript lands and settles it.
+fn pick_preview(current: Option<&str>, from_screen: Option<String>, from_hook: Option<String>) -> Option<String> {
+  let cand = match (from_screen, from_hook) {
+    (Some(a), Some(b)) => Some(if a.len() >= b.len() { a } else { b }),
+    (a, b) => a.or(b),
+  }?;
+  match current {
+    Some(cur) if !cand.starts_with(cur) => None,
+    _ => Some(cand),
   }
 }
 
@@ -1477,5 +1489,20 @@ mod tests {
     let (w, _) = message_writes(&Outgoing { text: "  ".into(), images: vec!["/t/x.png".into()], ..Default::default() });
     assert_eq!(w, vec!["\x1b[200~/t/x.png\x1b[201~".to_string()]);
     assert!(message_writes(&Outgoing::default()).0.is_empty());
+  }
+}
+
+#[cfg(test)]
+mod preview_pick_tests {
+  use super::pick_preview;
+
+  #[test]
+  fn a_shown_preview_only_grows() {
+    assert_eq!(pick_preview(None, Some("Hel".into()), None).as_deref(), Some("Hel"));
+    assert_eq!(pick_preview(Some("Hel"), Some("Hello".into()), None).as_deref(), Some("Hello"));
+    // A different text (the last reply still on screen, a menu) does not replace it.
+    assert_eq!(pick_preview(Some("Hello"), Some("Earlier answer".into()), None), None);
+    // The hook's text is taken when it extends the shown one.
+    assert_eq!(pick_preview(Some("Hel"), None, Some("Hello world".into())).as_deref(), Some("Hello world"));
   }
 }
