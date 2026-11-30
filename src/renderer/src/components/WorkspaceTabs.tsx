@@ -281,8 +281,11 @@ interface GitState {
 const CARD_BASE =
   'relative mb-0.5 flex cursor-pointer flex-col gap-0.5 rounded-[var(--radius-md)] border px-2 pt-[5px] pb-1.5 transition-[background,border-color] duration-[var(--dur-fast)] ease-[ease]'
 export function cardSurface(state: { active: boolean; dragging: boolean; dropTarget: boolean }): string {
+  // The open workspace is the one "current state" in the rail, so it takes the
+  // accent wash and edge (the design's rule for selection), not a grey that the
+  // tray behind it can match.
   const surface = state.active
-    ? 'border-[var(--edge)] bg-[var(--bg-3)] [box-shadow:var(--lift)]'
+    ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] [box-shadow:var(--lift)]'
     : `border-transparent hover:bg-[var(--hover)]${
         state.dropTarget ? ' border-t-[var(--accent)] [box-shadow:inset_0_2px_0_-1px_var(--accent)]' : ''
       }`

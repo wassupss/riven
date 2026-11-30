@@ -1388,7 +1388,6 @@ select {
 }
 .ws-group [data-rail-row] {
   margin-bottom: 0;
-  border-color: transparent;
   border-radius: var(--radius-md);
 }
 
