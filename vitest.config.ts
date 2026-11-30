@@ -9,11 +9,11 @@ export default defineConfig({
     // The same '@' the renderer uses (vite.config.ts), so shadcn/ui files that
     // import '@/lib/utils' load under test too.
     alias: {
-      '@': resolve('src/renderer/src')
+      '@': resolve('web/src')
     }
   },
   test: {
     // scripts/lib holds the pure halves of dev scripts (token-audit), tested here.
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx', 'scripts/lib/**/*.test.mjs']
+    include: ['web/src/**/*.test.ts', 'web/src/**/*.test.tsx', 'scripts/lib/**/*.test.mjs']
   }
 })

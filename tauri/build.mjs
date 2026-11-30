@@ -1,8 +1,8 @@
-// Builds riven's page into out-tauri/renderer, which is Tauri's frontendDist
+// Builds riven's page into dist/renderer, which is Tauri's frontendDist
 // (src-tauri/tauri.conf.json; embedded in a packaged binary, read from disk by
 // a dev build):
 //   renderer/                  the renderer (vite.config.ts), copied as built
-//   renderer/__riven/preload.js  src/preload as a page script (the Tauri bridge)
+//   renderer/__riven/preload.js  web/src/api as a page script (the Tauri bridge)
 // and writes src-tauri/src/services/mcp/catalog.json. Everything that used to be
 // the Node main process runs in Rust (src-tauri).
 //
@@ -15,7 +15,7 @@ import * as path from 'path'
 import { fileURLToPath } from 'url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const out = path.join(root, 'out-tauri')
+const out = path.join(root, 'dist')
 const renderer = path.join(out, 'renderer')
 
 // riven's MCP tool catalog and tool prompt, for the Rust MCP server
@@ -55,7 +55,7 @@ async function writeMcpCatalog() {
 if (!process.argv.includes('--no-renderer')) {
   execFileSync(path.join(root, 'node_modules/.bin/vite'), ['build', '--config', 'vite.config.ts'], { cwd: root, stdio: 'inherit' })
 } else if (!fs.existsSync(path.join(renderer, 'index.html'))) {
-  throw new Error('out-tauri/renderer is missing: build once without --no-renderer')
+  throw new Error('dist/renderer is missing: build once without --no-renderer')
 }
 fs.rmSync(path.join(renderer, '__riven'), { recursive: true, force: true })
 
@@ -68,9 +68,9 @@ await Promise.all([
     target: 'safari17',
     sourcemap: 'inline',
     logLevel: 'warning',
-    entryPoints: { preload: 'src/preload/index.ts' },
+    entryPoints: { preload: 'web/src/api/index.ts' },
     outdir: path.join(renderer, '__riven'),
     absWorkingDir: root
   })
 ])
-console.log('out-tauri ready')
+console.log('dist ready')

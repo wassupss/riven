@@ -982,7 +982,7 @@ async fn probe_loop(s: Arc<Session>) {
   }
 }
 
-// ---- remote (a paired phone, see src/renderer/src/state/remoteTerms.ts) ---------
+// ---- remote (a paired phone, see web/src/state/remoteTerms.ts) ---------
 //
 // The page decides WHO may look and type (the device's capabilities, the
 // pane's opt-in) and redacts what it sends. These two are the last gate and do

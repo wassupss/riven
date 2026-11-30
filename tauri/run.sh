@@ -15,7 +15,7 @@
 # notifications (UNUserNotificationCenter) need a bundle with an identifier and
 # an icon, or they wear Script Editor's and a click can't come back. The
 # wrapper holds only Info.plist, the binary and the icon. A dev build reads the
-# page from out-tauri/renderer on disk (tauri.conf.json devUrl, see
+# page from dist/renderer on disk (tauri.conf.json devUrl, see
 # src-tauri/src/page.rs), so a renderer rebuild needs no Rust rebuild.
 # RIVEN_TAURI_NO_APP=1 runs the bare binary. Its bundle id is riven-tauri, not
 # tauri.conf.json's (see dev_app below).

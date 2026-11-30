@@ -1,7 +1,7 @@
 // The app's pages, served by this process on its own scheme: riven://localhost.
 //
 // The renderer build is Tauri's frontendDist (embedded in a
-// packaged binary; read from out-tauri/renderer on disk in a dev build, see
+// packaged binary; read from dist/renderer on disk in a dev build, see
 // tauri.conf.json devUrl) and this handler answers every request:
 //
 //   /<file>                 the renderer build. HTML gets the preload script

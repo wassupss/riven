@@ -4,7 +4,7 @@ riven의 화면을 같은 규칙으로 그리기 위한 기준입니다. 새 화
 
 ## 1. 토큰
 
-토큰은 `src/renderer/src/styles.css`의 `:root`에 있습니다. 테마(`state/themes.ts`)가 `--bg`, `--fg`, `--accent` 등을 실행 중에 바꾸므로, 토큰 이름은 그대로 두고 값만 쓰는 것이 원칙입니다.
+토큰은 `web/src/styles.css`의 `:root`에 있습니다. 테마(`state/themes.ts`)가 `--bg`, `--fg`, `--accent` 등을 실행 중에 바꾸므로, 토큰 이름은 그대로 두고 값만 쓰는 것이 원칙입니다.
 
 | 용도 | 토큰 | 메모 |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ riven의 화면을 같은 규칙으로 그리기 위한 기준입니다. 새 화
 
 ## 2. 공통 컴포넌트
 
-공통 컴포넌트는 `src/renderer/src/components/ui/`에 있습니다. shadcn/ui 구조를 따르고, 스타일은 riven 토큰으로 만듭니다. 새 화면은 이것을 먼저 씁니다.
+공통 컴포넌트는 `web/src/components/ui/`에 있습니다. shadcn/ui 구조를 따르고, 스타일은 riven 토큰으로 만듭니다. 새 화면은 이것을 먼저 씁니다.
 
 | 컴포넌트 | 파일 | 쓰는 곳 |
 | --- | --- | --- |

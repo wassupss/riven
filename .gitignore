@@ -25,6 +25,6 @@ landing/*.dmg
 supabase/.temp/
 
 # tauri port
-out-tauri
+dist
 src-tauri/target
 src-tauri/gen

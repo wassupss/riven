@@ -1,4 +1,4 @@
-// The preload's `window.api` bridge as src/preload sees it in the Tauri build. The preload bundle is
+// The preload's `window.api` bridge as web/src/api sees it in the Tauri build. The preload bundle is
 // loaded by a <script> Rust puts at the top of every app page (src-tauri/src/
 // page.rs), so it runs before the page's own scripts, in the page's world (there
 // is no isolated world to bridge from).

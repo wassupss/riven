@@ -1,4 +1,4 @@
-// The IPC channels of src/preload, all answered by Rust (src-tauri/src/
+// The IPC channels of web/src/api, all answered by Rust (src-tauri/src/
 // commands): the preload sends invoke/send to Tauri, and main -> page events
 // come from Rust as the Tauri event 'riven:ipc'.
 //

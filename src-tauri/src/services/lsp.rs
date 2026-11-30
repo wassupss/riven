@@ -1,5 +1,5 @@
 // Language servers. One server per serverKey, started
-// lazily by the editor (src/renderer/src/lsp/client.ts), spoken to over stdio
+// lazily by the editor (web/src/lsp/client.ts), spoken to over stdio
 // with LSP's Content-Length framing.
 //
 // Installed servers only (docs/tauri-rust-main.md section 4): nothing is
