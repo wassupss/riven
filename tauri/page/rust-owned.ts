@@ -116,6 +116,7 @@ export const RUST_INVOKE: Record<string, readonly string[]> = {
   'git:info': ['folder'],
   'git:repos': ['folder'],
   'git:mainWorktree': ['folder'],
+  'git:worktrees': ['folder'],
   'git:log': ['folder', 'limit'],
   'git:showFile': ['folder', 'relPath'],
   'git:blame': ['folder', 'filePath'],
