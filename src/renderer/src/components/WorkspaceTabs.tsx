@@ -589,20 +589,6 @@ function WorkspaceCard({
             {childCount}
           </button>
         )}
-        {agents.length > 0 && (
-          <Button
-            variant="ghost"
-            className="h-auto gap-0.5 px-1 py-0"
-            title={t('ws.agentCount', { n: agents.length })}
-            onClick={(e) => {
-              e.stopPropagation()
-              toggleCollapsed()
-            }}
-          >
-            {collapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
-            <Badge className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">{agents.length}</Badge>
-          </Button>
-        )}
         {index < 9 && metaHeld && (
           <span className="flex-none animate-[pop-in_var(--dur-fast)_ease] text-[10px] tabular-nums text-[var(--fg-dim)]">
             ⌘{index + 1}
@@ -620,6 +606,22 @@ function WorkspaceCard({
             </Badge>
           )}
         </div>
+      )}
+      {/* The agent roster folds from its own row under the branch, not the name
+          row: the name row is for the workspace (its state and worktrees), and a
+          second chevron there read as a second fold of the same kind. */}
+      {agents.length > 0 && (
+        <button
+          className="ws-agents-toggle"
+          aria-expanded={!collapsed}
+          onClick={(e) => {
+            e.stopPropagation()
+            toggleCollapsed()
+          }}
+        >
+          {collapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
+          <span>{t('ws.agentCount', { n: agents.length })}</span>
+        </button>
       )}
       {agents.length > 0 && !collapsed && (
         <div className="mt-1 flex flex-col gap-0.5">
