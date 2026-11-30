@@ -1324,7 +1324,9 @@ select {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 0 0 4px;
+  /* Indented a little under the workspace icon: less than the chats below, which
+     sit deeper, so the roots read as the card's detail. */
+  padding: 0 0 4px 8px;
 }
 /* Folds the root list in the card. It reads as a quiet label, not a control. */
 /* The picture sits in the same 16px column as the workspace's own icon, so the two
