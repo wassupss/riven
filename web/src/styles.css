@@ -1397,14 +1397,13 @@ select {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: var(--text-2xs);
 }
-/* A single-folder workspace's branch, on its name line. */
-.ws-branch-inline {
-  display: inline-flex;
-  flex: 0 1 auto;
+/* A single-folder workspace's branch, under its name, in the name's column. */
+.ws-branch-line {
+  display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 6px;
   min-width: 0;
-  max-width: 50%;
+  padding-left: 23px;
   color: var(--fg-dim);
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: var(--text-2xs);

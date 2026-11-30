@@ -561,19 +561,6 @@ function WorkspaceCard({
             {name}
           </span>
         )}
-        {single && git && (
-          // The branch on the name's own line: one line per workspace, as its name
-          // reads, with the changes beside it.
-          <span className="ws-branch-inline" title={git.branch ?? 'detached'}>
-            <GitBranch size={10} className="flex-none" />
-            <span className="truncate">{git.branch ?? 'detached'}</span>
-            {git.dirty > 0 && (
-              <Badge variant="warning" className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">
-                ±{git.dirty}
-              </Badge>
-            )}
-          </span>
-        )}
         {roots.length > 1 && (
           <button
             className="ws-roots-badge"
@@ -595,6 +582,18 @@ function WorkspaceCard({
           </span>
         )}
       </div>
+      {single && git && (
+        // A single folder's branch, under its name, indented to the name's column.
+        <div className="ws-branch-line" title={git.branch ?? 'detached'}>
+          <GitBranch size={10} className="flex-none" />
+          <span className="truncate">{git.branch ?? 'detached'}</span>
+          {git.dirty > 0 && (
+            <Badge variant="warning" className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">
+              ±{git.dirty}
+            </Badge>
+          )}
+        </div>
+      )}
       <WorkspaceRoots ws={ws} roots={roots} open={rootsOpen} />
       {agents.length > 0 && (
         // Chats sit deeper than the roots (8px): their rows start 14px in.
