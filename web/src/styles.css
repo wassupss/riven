@@ -1318,8 +1318,8 @@ select {
 .ws-container {
   margin-bottom: 8px;
 }
-/* A workspace's root folders, under its card: one row per folder, then the add button.
-   The rows sit inside the card's column, so they read as the workspace's contents. */
+/* A workspace's root folders, under its card: one row per folder. Adding and removing
+   a folder is in the card's menu. */
 .ws-roots {
   display: flex;
   flex-direction: column;

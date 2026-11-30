@@ -18,7 +18,6 @@ import {
   AVATAR_COLOR_COUNT,
   WS_GLYPH_COUNT
 } from '../lib/avatar'
-import { avatarUrl, parseRemote, repoLabel, type RepoRef } from '../lib/repo'
 import { groupPanes, stripGroup } from '../lib/paneGroups'
 import { envFilesIn } from '../lib/envFiles'
 import { useAgentGroups, type AgentGroup } from '../state/agentGroups'
@@ -32,27 +31,12 @@ import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
 // Vertical workspace rail — cmux-style cards. Workspaces are the primary
 // navigation unit (each is an agent/project context), so each card surfaces its
 // live activity, path, and git state at a glance.
-// One root folder of a workspace: its repository's picture and name, its path and
-// branch, and buttons that open a panel in this folder. The workspace's own folder
-// is the one it was opened on, so it cannot be taken off.
+// One root folder of a workspace: its name and path, and buttons that open a
+// panel in this folder. The workspace's own folder is the one it was opened on, so
+// it cannot be taken off.
 function RootRow({ ws, path, isPrimary }: { ws: string; path: string; isPrimary: boolean }): JSX.Element {
   const t = useT()
   const removeRoot = useSession((s) => s.removeRoot)
-  const [git, setGit] = useState<{ branch: string | null; repo: RepoRef | null } | null>(null)
-  const [avatarFailed, setAvatarFailed] = useState(false)
-  useEffect(() => {
-    let alive = true
-    window.api.git
-      .status(path)
-      .then((st) => {
-        if (alive) setGit(st.isRepo ? { branch: st.branch, repo: parseRemote(st.remote) } : null)
-      })
-      .catch(() => alive && setGit(null))
-    return () => {
-      alive = false
-    }
-  }, [path])
-  const avatar = avatarUrl(git?.repo ?? null, 48)
   const name = path.replace(/\/+$/, '').split('/').pop() || path
   const acts = [
     { kind: 'terminal' as const, icon: <SquareTerminal size={12} />, label: t('ws.rootTerminal') },
@@ -62,19 +46,9 @@ function RootRow({ ws, path, isPrimary }: { ws: string; path: string; isPrimary:
   ]
   return (
     <div className="ws-root">
-      <span className="ws-root-tile" aria-hidden>
-        {avatar && !avatarFailed ? (
-          <img className="block h-full w-full object-cover" src={avatar} alt="" onError={() => setAvatarFailed(true)} />
-        ) : (
-          <GitBranch size={10} />
-        )}
-      </span>
       <span className="ws-root-text" title={path}>
-        <span className="ws-root-name">{git?.repo ? repoLabel(git.repo) : name}</span>
-        <span className="ws-root-path">
-          {shortenPath(path)}
-          {git?.branch ? ` · ${git.branch}` : ''}
-        </span>
+        <span className="ws-root-name">{name}</span>
+        <span className="ws-root-path">{shortenPath(path)}</span>
       </span>
       <span className="ws-root-acts">
         {acts.map((a) => (
@@ -105,23 +79,12 @@ function RootRow({ ws, path, isPrimary }: { ws: string; path: string; isPrimary:
 
 // A workspace's root folders, listed under its card, and the button that adds one.
 function WorkspaceRoots({ ws, roots }: { ws: string; roots: string[] }): JSX.Element {
-  const t = useT()
-  const addRoot = useSession((s) => s.addRoot)
   const primary = pathOf(ws)
   return (
     <div className="ws-roots">
       {roots.map((r) => (
         <RootRow key={r} ws={ws} path={r} isPrimary={r === primary} />
       ))}
-      <button
-        className="ws-root-add"
-        onClick={async () => {
-          const picked = await window.api.workspace.pickFolder()
-          if (picked) addRoot(ws, picked)
-        }}
-      >
-        <Plus size={11} /> {t('ws.addFolder')}
-      </button>
     </div>
   )
 }
@@ -304,13 +267,6 @@ function colorFor(ws: string, override?: string): string {
 
 const NO_GROUPS: AgentGroup[] = []
 
-interface GitState {
-  branch: string | null
-  dirty: number
-  /** Where this checkout came from, for the owner's picture and its name. */
-  repo: RepoRef | null
-}
-
 // The card's surface, from its state. The active card wins over a drop mark (it
 // sets every border colour and its own shadow), as it did when both were rules of
 // equal weight with the active one last.
@@ -393,11 +349,6 @@ function WorkspaceCard({
           : 'idle'
   // The one status a card shows, in the shared StatusIcon vocabulary.
   const cardStatus: StatusKind = cardActivity === 'waiting' ? 'attn' : cardActivity
-  const [git, setGit] = useState<GitState | null>(null)
-  // An avatar that will not load (private org, offline, a host without one)
-  // falls back to the colour dot rather than leaving a hole in the row.
-  const [avatarFailed, setAvatarFailed] = useState(false)
-  const avatar = avatarUrl(git?.repo ?? null, 48)
   // Colour and glyph both come from the same encoded override, so the pair the
   // user picks is what the card wears; without one they are hashed from the path.
   const spec = avatarSpec(ws, wsColor)
@@ -440,25 +391,6 @@ function WorkspaceCard({
   useEffect(() => {
     if (active) cardRef.current?.scrollIntoView({ block: 'nearest' })
   }, [active])
-
-  useEffect(() => {
-    let alive = true
-    window.api.git
-      .status(pathOf(ws))
-      .then((st) => {
-        if (!alive) return
-        setGit(
-          st.isRepo
-            ? { branch: st.branch, dirty: st.files.length, repo: parseRemote(st.remote) }
-            : null
-        )
-      })
-      .catch(() => alive && setGit(null))
-    return () => {
-      alive = false
-    }
-    // Refetch when this workspace becomes active (cheap, catches commits/switches).
-  }, [ws, active])
 
   // One agent row, wherever it is listed — inside a group or on its own.
   const renderAgent = (a: (typeof agents)[number], inGroup?: string): JSX.Element => {
@@ -513,44 +445,28 @@ function WorkspaceCard({
       {/* Same ring the finished chat panel wears — a completion you haven't
           acknowledged is visible from the rail, not just from inside the pane. */}
       <div className="flex items-center gap-[7px]">
-        {/* Six checkouts of the same project differ by their repository, not by
-            their folder name — riven, riven-next, riven-tamagotchi all read
-            the same at a glance. The owner's avatar is the one thing that says
-            which project a card belongs to without reading anything. */}
-        {/* Always a tile, never sometimes a tile and sometimes a dot: half the
-            cards showing a picture and half showing a 8px dot stopped the column
-            reading as one list. A workspace with no repository to show gets its
-            initials on its own colour, and the activity the dot used to carry
-            lives in the corner pip either way. */}
+        {/* The workspace's own icon: its glyph and colour. The folders it groups say
+            what the workspace is about; the icon does not come from them. */}
         <span
           className="relative block h-4 w-4 flex-none overflow-hidden rounded-[var(--radius-sm)] bg-[var(--bg-2)] [box-shadow:inset_0_0_0_1px_var(--hairline)]"
           title={t(ACTIVITY_LABEL_KEY[activity])}
         >
-          {avatar && !avatarFailed ? (
-            <img
-              className="block h-full w-full object-cover"
-              src={avatar}
-              alt=""
-              onError={() => setAvatarFailed(true)}
-            />
-          ) : (
-            <span
-              className="grid h-full w-full place-items-center [&_svg]:[stroke-width:2.25]"
-              style={{
-                // The tile and its glyph are the same hue: a saturated square
-                // with black ink on it shouted louder than the repository
-                // photos beside it. Muted surface, bright glyph — the same
-                // pairing tintStyle uses everywhere else in the app.
-                background: `color-mix(in srgb, ${hueColor(spec.color)} 24%, transparent)`,
-                color: hueText(spec.color)
-              }}
-            >
-              {/* 12 in a 16px tile: a repository photograph fills its tile edge
-                  to edge, so an 11px glyph floating in the same square read as
-                  the smaller of the two even though the boxes match. */}
-              <WsGlyph size={12} />
-            </span>
-          )}
+          <span
+            className="grid h-full w-full place-items-center [&_svg]:[stroke-width:2.25]"
+            style={{
+              // The tile and its glyph are the same hue: a saturated square
+              // with black ink on it shouted louder than the repository
+              // photos beside it. Muted surface, bright glyph — the same
+              // pairing tintStyle uses everywhere else in the app.
+              background: `color-mix(in srgb, ${hueColor(spec.color)} 24%, transparent)`,
+              color: hueText(spec.color)
+            }}
+          >
+            {/* 12 in a 16px tile: a repository photograph fills its tile edge
+                to edge, so an 11px glyph floating in the same square read as
+                the smaller of the two even though the boxes match. */}
+            <WsGlyph size={12} />
+          </span>
         </span>
         {editing ? (
           <input
@@ -586,18 +502,6 @@ function WorkspaceCard({
           </span>
         )}
       </div>
-      {git && (
-        // Indented to the name's column (the tile is 16px, the gap 7px), so the
-        // branch reads as the name's detail, not as a second, unrelated line.
-        <div className="flex items-center gap-1.5 pl-[23px] font-[family-name:var(--font-mono)] text-[length:var(--text-2xs)] text-[var(--fg-dim)]">
-          <span className="flex min-w-0 items-center gap-1 truncate"><GitBranch size={11} className="flex-none" /> <span className="truncate">{git.branch ?? 'detached'}</span></span>
-          {git.dirty > 0 && (
-            <Badge variant="warning" className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">
-              ±{git.dirty}
-            </Badge>
-          )}
-        </div>
-      )}
       {agents.length > 0 && (
         <div className="mt-1 flex flex-col gap-0.5">
           {/* A team reads as a team. Flat, five members of one group sat among
@@ -672,6 +576,16 @@ function WorkspaceCard({
                 }}
               >
                 {t('ws.newInstance')}
+              </button>
+              <button
+                className="ctx-item"
+                onClick={async () => {
+                  setMenu(null)
+                  const picked = await window.api.workspace.pickFolder()
+                  if (picked) useSession.getState().addRoot(ws, picked)
+                }}
+              >
+                {t('ws.addFolder')}
               </button>
               <div className="ctx-sep" />
               <div className="context-label">{t('ws.envFiles')}</div>
