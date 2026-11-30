@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSession, pathOf } from '../../state/session'
+import { useSession, pathOf, useActiveRoot } from '../../state/session'
 import { useAgentEdits, cacheSet, cacheGet } from '../../state/agentEdits'
 import { ensureEditor } from '../registry'
 import { useT } from '../../i18n'
@@ -40,7 +40,8 @@ interface Status {
 
 export default function GitPanel({ workspace: wid }: { workspace: string }): JSX.Element {
   // Git operates on the real folder; several workspaces can share one path.
-  const root = pathOf(wid)
+  // The workspace's active root: the primary folder, or a worktree picked as a root.
+  const root = useActiveRoot(wid)
   // A workspace often CONTAINS many repos (e.g. ~/hs-playground). List them and let
   // the user pick which one this panel is showing, instead of only ever looking at
   // the top folder (which usually isn't a repo at all).

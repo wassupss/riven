@@ -925,6 +925,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
     en: 'Experimental: runs the real interactive claude in a hidden terminal and draws this view from its transcript. Slash commands work as typed.'
   },
   'title.launcher': { ko: '빈 패널', en: 'Empty panel' },
+  'ws.rootAgent': { ko: '이 루트에서 에이전트 열기', en: 'Open an agent in this root' },
   'tab.closePanel': { ko: '패널 닫기', en: 'Close panel' },
   'tab.closeAllTabs': { ko: '탭 전부 닫기', en: 'Close all tabs' },
   'tab.color': { ko: '색상', en: 'Color' },

@@ -6,7 +6,7 @@ import { useAgents } from '../state/agents'
 import { useRoster, rosterFor } from '../state/roster'
 import { useUI } from '../state/ui'
 import { useSettings } from '../state/settings'
-import { getActiveApi, togglePanel } from '../dock/registry'
+import { addCliChat, getActiveApi, togglePanel } from '../dock/registry'
 import {
   tintStyle,
   decodeAvatar,
@@ -29,7 +29,7 @@ import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Plus, GitBranch, ChevronRight, ChevronDown, Users } from 'lucide-react'
+import { Bot, Plus, GitBranch, ChevronRight, ChevronDown, Users } from 'lucide-react'
 import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
 
 // The git worktree mark: an elbow (ㄴ) from a parent node to a child node, the way
@@ -106,14 +106,17 @@ function RootRow({
   branch,
   active,
   onPick,
-  onRemove
+  onRemove,
+  onAgent
 }: {
   path: string
   branch: string | null
   active: boolean
   onPick: () => void
   onRemove: () => void
+  onAgent: () => void
 }): JSX.Element {
+  const t = useT()
   return (
     <div className={`ws-closed ws-root${active ? ' on' : ''}`} title={path}>
       <button className="ws-root-pick" onClick={onPick}>
@@ -121,6 +124,9 @@ function RootRow({
           <GitBranch size={12} />
         </span>
         <span className="truncate">{branch ?? 'detached'}</span>
+      </button>
+      <button className="ws-root-agent" onClick={onAgent} title={t('ws.rootAgent')}>
+        <Bot size={11} />
       </button>
       <button className="ws-root-remove" onClick={onRemove} aria-label="remove root">
         ×
@@ -191,6 +197,28 @@ export default function WorkspaceTabs(): JSX.Element {
   const groups = groupWorkspaces(openWorkspaces, mainOf, pathOf)
   // Parent = the open main checkout of the same repo, derived from git each render.
   const parents = derivedParents(openWorkspaces, mainOf, pathOf)
+  // Worktrees follow the main workspace on their own: a checkout that appears after
+  // the first look (an agent made it) becomes a root of that workspace; a root whose
+  // checkout is gone is taken off. The first look only records what is there.
+  const seenTrees = useRef<Record<string, Set<string>>>({})
+  useEffect(() => {
+    for (const g of groups) {
+      if (g.key.startsWith('solo:')) continue
+      const tree = trees[g.key]
+      if (!tree) continue
+      const paths = tree.map((t) => t.path)
+      const seen = seenTrees.current[g.key]
+      seenTrees.current[g.key] = new Set(paths)
+      if (!seen) continue
+      const mainWid = g.members.find((m) => pathOf(m) === g.key)
+      if (!mainWid) continue
+      for (const p of paths) if (!seen.has(p) && p !== g.key) addRoot(mainWid, p)
+      const extra = useSession.getState().sessions[mainWid]?.extraRoots ?? []
+      for (const r of extra) if (!paths.includes(r)) removeRoot(mainWid, r)
+    }
+    // groups is rebuilt each render; the inputs that change it are listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trees, mainOf, openWorkspaces])
 
   const pick = useCallback(async () => {
     const picked = await window.api.workspace.pickFolder()
@@ -273,6 +301,12 @@ export default function WorkspaceTabs(): JSX.Element {
                       active={row.active}
                       onPick={() => mainWid && setActiveRoot(mainWid, row.active ? null : row.path)}
                       onRemove={() => mainWid && removeRoot(mainWid, row.path)}
+                      onAgent={() => {
+                        if (!mainWid) return
+                        // The new agent starts in this root: make it the active one, then open the chat.
+                        setActiveRoot(mainWid, row.path)
+                        addCliChat(mainWid)
+                      }}
                     />
                   )
                 }

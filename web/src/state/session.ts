@@ -232,6 +232,13 @@ interface SessionState {
 const WID_SEP = String.fromCharCode(1)
 /** The folder this workspace's new terminals, chats and explorers start in: its
  * active root (the primary one unless another root was picked). */
+/** The active root right now, for a panel that starts a process in it and keeps it:
+ * a live CLI or shell must not change folder because the workspace's root moved. */
+export function activeRootNow(wid: string): string {
+  const st = useSession.getState()
+  return activeRootOf(pathOf(wid), st.sessions[wid]?.extraRoots, st.sessions[wid]?.activeRoot)
+}
+
 export function useActiveRoot(wid: string): string {
   return useSession((s) => activeRootOf(pathOf(wid), s.sessions[wid]?.extraRoots, s.sessions[wid]?.activeRoot))
 }

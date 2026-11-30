@@ -1400,6 +1400,23 @@ select {
 .ws-root-pick:hover {
   background: var(--hover);
 }
+.ws-root-agent {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.ws-root-agent:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
 .ws-root-remove {
   flex: none;
   width: 18px;
