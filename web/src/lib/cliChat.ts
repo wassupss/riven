@@ -48,7 +48,7 @@ export interface CliState {
   /** The model the process was started with (null: the account default). */
   model?: string | null
   /** Background agents/shells from the last Stop hook. */
-  background?: { id: string; type?: string; status?: string; description?: string }[]
+  background?: { id: string; type?: string; task_type?: string; status?: string; description?: string }[]
   /** A numbered TUI menu on screen, drawn as a card. */
   menu?: CliMenu | null
   /** The plan an ExitPlanMode menu is asking about. */

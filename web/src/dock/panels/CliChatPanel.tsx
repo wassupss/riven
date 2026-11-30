@@ -492,8 +492,10 @@ export default function CliChatPanel({
   // subagents still running.
   const delegations = useDelegations((s) => delegationsOf(s, key))
   const bgSince = useRef(new Map<string, number>())
+  // A background subagent is already a row in the agents strip above (its own
+  // transcript says what it is doing); listing it here as well showed it twice.
   const bg = (state.background ?? [])
-    .filter((b) => b.status !== 'completed')
+    .filter((b) => b.status !== 'completed' && (b.type ?? b.task_type) !== 'local_agent')
     .map((b) => {
       if (!bgSince.current.has(b.id)) bgSince.current.set(b.id, Date.now())
       return { id: b.id, label: b.description || b.type || b.id }

@@ -20,7 +20,7 @@ export interface CliLive {
   mode: string | null
   /** Last time the session said anything (delegation waits on silence). */
   lastActivityAt: number
-  background: { id: string; type?: string; status?: string; description?: string }[]
+  background: { id: string; type?: string; task_type?: string; status?: string; description?: string }[]
   agents: AgentProgress[]
   /** The menu on screen, if any (plan approval, a dialog). */
   menu: CliMenu | null
