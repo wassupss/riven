@@ -1335,21 +1335,27 @@ select {
   color: var(--fg);
   border-color: var(--edge-strong);
 }
-/* Three things make cards read as one group: the cards sit closer to each other
-   than to other groups (proximity), they share a visible tray (common region), and
-   the tray is one surface, not a stack of boxes. Between groups the gap is wider. */
+/* A repository and its worktrees: no tray and no box. The checkout is a row like
+   any other; its worktrees hang under it on one hairline guide, indented, so the
+   tree reads from the line alone. Groups are divided by a hairline, not a surface. */
 .ws-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-bottom: 12px;
-  padding: 4px;
-  border-radius: var(--radius-lg);
-  background: var(--bg-3);
+  gap: 1px;
+  margin-bottom: 8px;
+}
+.ws-group + .ws-group {
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
 }
 .ws-group [data-rail-row] {
   margin-bottom: 0;
   border-radius: var(--radius-md);
+}
+.ws-child {
+  margin-left: 9px;
+  padding-left: 8px;
+  border-left: 1px solid var(--hairline);
 }
 
 /* A finished agent in a workspace you're not looking at wears the SAME travelling
