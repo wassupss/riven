@@ -1440,6 +1440,102 @@ select {
   color: var(--fg-dim);
   opacity: 0.8;
 }
+/* A workspace card holds its folders: the card, then one block per root. A root
+   folds its checkouts; the block of the active root is marked. */
+.ws-container {
+  margin-bottom: 8px;
+}
+.ws-roots {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 0 8px;
+}
+.ws-root-block {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+}
+.ws-root-block.on {
+  background: var(--accent-muted);
+}
+.ws-root-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding-right: 4px;
+  border-radius: var(--radius-md);
+  color: var(--fg-dim);
+  font-size: var(--text-xs);
+}
+.ws-root-head:hover {
+  background: var(--hover);
+}
+.ws-root-block.on .ws-root-head {
+  color: var(--fg);
+}
+.ws-root-fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.ws-root-fold:disabled {
+  cursor: default;
+}
+.ws-root-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fg-dim);
+  opacity: 0.6;
+}
+.ws-root-pick {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ws-root-name {
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-root-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-root-count {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-full);
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+}
 .ws-closed-mark {
   display: inline-flex;
   align-items: center;

@@ -24,6 +24,7 @@ import { groupWorkspaces } from '../lib/worktreeGroups'
 import { envFilesIn } from '../lib/envFiles'
 import { derivedParents, flattenTree } from '../lib/workspaceTree'
 import { useWorktreeGroups, type WorktreeItem } from '../state/worktreeGroups'
+import { activeRootOf, rootsOf } from '../lib/roots'
 import { useAgentGroups, type AgentGroup } from '../state/agentGroups'
 import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
@@ -67,70 +68,62 @@ function saveChildCollapsed(set: Set<string>): void {
   }
 }
 
-type TreeRowView =
-  | { kind: 'open'; ws: string }
-  | { kind: 'closed'; path: string; branch: string | null }
-  | { kind: 'root'; path: string; branch: string | null; active: boolean }
-
-// One repo's rows, in git's order: each checkout is an open workspace (a card) or a
-// closed one (a plain row that opens it). Open workspaces git does not list come last.
-function treeRows(
-  tree: WorktreeItem[] | undefined,
-  members: string[],
-  pathOf: (ws: string) => string,
-  main: { extra: readonly string[]; active: string | null } | null
-): TreeRowView[] {
-  if (!tree) return members.map((ws) => ({ kind: 'open', ws }))
-  const rows: TreeRowView[] = []
-  const used = new Set<string>()
-  for (const item of tree) {
-    const ws = members.find((m) => pathOf(m) === item.path)
-    if (ws) {
-      rows.push({ kind: 'open', ws })
-      used.add(ws)
-    } else if (main && main.extra.includes(item.path)) {
-      // A worktree that is a root of the open main workspace.
-      rows.push({ kind: 'root', path: item.path, branch: item.branch, active: main.active === item.path })
-    } else {
-      rows.push({ kind: 'closed', path: item.path, branch: item.branch })
-    }
-  }
-  for (const m of members) if (!used.has(m)) rows.push({ kind: 'open', ws: m })
-  return rows
-}
-
-// A worktree that is a root of the open workspace: marked, the active one picked
-// and shown, and it can be taken off the workspace again.
-function RootRow({
+// One folder of a workspace: its repo and branch, and the checkouts of that repo
+// folded under it. A root other than the workspace's own folder can be picked as the
+// active one, given an agent, or taken off the workspace.
+function RootBlock({
   path,
   branch,
+  isPrimary,
   active,
+  checkouts,
+  expanded,
+  onToggle,
   onPick,
   onRemove,
-  onAgent
+  onAgent,
+  onAddCheckout
 }: {
   path: string
   branch: string | null
+  isPrimary: boolean
   active: boolean
+  checkouts: WorktreeItem[]
+  expanded: boolean
+  onToggle: () => void
   onPick: () => void
   onRemove: () => void
   onAgent: () => void
+  onAddCheckout: (path: string) => void
 }): JSX.Element {
   const t = useT()
+  const name = path.replace(/\/+$/, '').split('/').pop() || path
   return (
-    <div className={`ws-closed ws-root${active ? ' on' : ''}`} title={path}>
-      <button className="ws-root-pick" onClick={onPick}>
-        <span className="ws-closed-mark" aria-hidden>
-          <GitBranch size={12} />
-        </span>
-        <span className="truncate">{branch ?? 'detached'}</span>
-      </button>
-      <button className="ws-root-agent" onClick={onAgent} title={t('ws.rootAgent')}>
-        <Bot size={11} />
-      </button>
-      <button className="ws-root-remove" onClick={onRemove} aria-label="remove root">
-        ×
-      </button>
+    <div className={`ws-root-block${active ? ' on' : ''}`}>
+      <div className="ws-root-head" title={path}>
+        <button className="ws-root-fold" onClick={onToggle} aria-expanded={expanded} disabled={checkouts.length === 0}>
+          {checkouts.length > 0 ? (expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />) : <span className="ws-root-dot" />}
+        </button>
+        <button className="ws-root-pick" onClick={onPick}>
+          <span className="ws-root-name">{name}</span>
+          <span className="ws-root-branch">
+            <GitBranch size={10} /> {branch ?? (isPrimary ? '' : 'detached')}
+          </span>
+        </button>
+        {checkouts.length > 0 && <span className="ws-root-count">{checkouts.length}</span>}
+        <button className="ws-root-agent" onClick={onAgent} title={t('ws.rootAgent')}>
+          <Bot size={11} />
+        </button>
+        {!isPrimary && (
+          <button className="ws-root-remove" onClick={onRemove} aria-label="remove root">
+            ×
+          </button>
+        )}
+      </div>
+      {expanded &&
+        checkouts.map((c) => (
+          <ClosedWorktreeRow key={c.path} path={c.path} branch={c.branch} addAsRoot onOpen={() => onAddCheckout(c.path)} />
+        ))}
     </div>
   )
 }
@@ -176,6 +169,18 @@ export default function WorkspaceTabs(): JSX.Element {
   const openWorkspace = useSession((s) => s.openWorkspace)
   const reorderWorkspace = useSession((s) => s.reorderWorkspace)
   const sessions = useSession((s) => s.sessions)
+  // Which roots' checkout lists are open, keyed by workspace + root.
+  const [expandedRoots, setExpandedRoots] = useState<Set<string>>(() => new Set())
+  const toggleRoot = useCallback(
+    (key: string) =>
+      setExpandedRoots((prev) => {
+        const next = new Set(prev)
+        if (next.has(key)) next.delete(key)
+        else next.add(key)
+        return next
+      }),
+    []
+  )
   const addRoot = useSession((s) => s.addRoot)
   const removeRoot = useSession((s) => s.removeRoot)
   const setActiveRoot = useSession((s) => s.setActiveRoot)
@@ -187,8 +192,11 @@ export default function WorkspaceTabs(): JSX.Element {
   const loadMain = useWorktreeGroups((st) => st.load)
   const refreshTree = useWorktreeGroups((st) => st.refreshTree)
   useEffect(() => {
-    for (const ws of openWorkspaces) loadMain(pathOf(ws))
-  }, [openWorkspaces, loadMain])
+    for (const ws of openWorkspaces) {
+      loadMain(pathOf(ws))
+      for (const r of rootsOf(pathOf(ws), sessions[ws]?.extraRoots)) loadMain(r)
+    }
+  }, [openWorkspaces, sessions, loadMain])
   // Every repo's checkouts, polled: a worktree an agent just made shows up here
   // whether or not anyone opened it.
   const mains = [...new Set(Object.values(mainOf).filter((m): m is string => !!m))].join('\n')
@@ -270,72 +278,57 @@ export default function WorkspaceTabs(): JSX.Element {
       </div>
 
       <div className="ws-list">
-        {groups.map((g) => {
-          const tree = g.key.startsWith('solo:') ? undefined : trees[g.key]
-          // The open workspace of this repo's main checkout: its worktrees can be added
-          // to it as roots, and its extra roots are shown under the repo.
-          const mainWid = g.members.find((m) => pathOf(m) === g.key) ?? null
-          const mainSession = mainWid ? sessions[mainWid] : undefined
-          const rows = treeRows(
-            tree,
-            g.members,
-            pathOf,
-            mainWid ? { extra: mainSession?.extraRoots ?? [], active: mainSession?.activeRoot ?? null } : null
-          )
+        {openWorkspaces.map((ws, i) => {
+          const primary = pathOf(ws)
+          const session = sessions[ws]
+          const roots = rootsOf(primary, session?.extraRoots)
+          const active = activeRootOf(primary, session?.extraRoots, session?.activeRoot)
           return (
-            <div key={g.key} className="ws-group">
-              {tree && tree.length > 1 && <div className="ws-group-head">{g.label}</div>}
-              {rows.map((row) => {
-                if (row.kind === 'closed') {
+            <div key={ws} className="ws-container">
+              <WorkspaceCard
+                ws={ws}
+                index={i}
+                nested={false}
+                childCount={0}
+                childrenCollapsed={false}
+                onToggleChildren={() => {}}
+                dragging={dragIndex === i}
+                dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
+                onDragStart={() => setDragIndex(i)}
+                onDragEnter={() => setOverIndex(i)}
+                onDrop={() => drop(i)}
+                onDragEnd={endDrag}
+              />
+              {/* The workspace's folders: its own repo, then any roots added to it. Each
+                  root folds its checkouts; a checkout not yet a root can be added from there. */}
+              <div className="ws-roots">
+                {roots.map((root) => {
+                  const isPrimary = root === primary
+                  const main = mainOf[root] ?? null
+                  const tree = main ? trees[main] : undefined
+                  const branch = tree?.find((t) => t.path === root)?.branch ?? null
+                  const checkouts = (tree ?? []).filter((t) => !roots.includes(t.path))
                   return (
-                    <ClosedWorktreeRow
-                      key={row.path}
-                      path={row.path}
-                      branch={row.branch}
-                      // Under an open main workspace, a worktree becomes its root; otherwise it opens.
-                      addAsRoot={!!mainWid}
-                      onOpen={() => (mainWid ? addRoot(mainWid, row.path) : openWorkspace(row.path))}
-                    />
-                  )
-                }
-                if (row.kind === 'root') {
-                  return (
-                    <RootRow
-                      key={`root:${row.path}`}
-                      path={row.path}
-                      branch={row.branch}
-                      active={row.active}
-                      onPick={() => mainWid && setActiveRoot(mainWid, row.active ? null : row.path)}
-                      onRemove={() => mainWid && removeRoot(mainWid, row.path)}
+                    <RootBlock
+                      key={root}
+                      path={root}
+                      branch={branch}
+                      isPrimary={isPrimary}
+                      active={root === active}
+                      checkouts={checkouts}
+                      expanded={expandedRoots.has(`${ws}\n${root}`)}
+                      onToggle={() => toggleRoot(`${ws}\n${root}`)}
+                      onPick={() => setActiveRoot(ws, root === active && !isPrimary ? null : root)}
+                      onRemove={() => removeRoot(ws, root)}
                       onAgent={() => {
-                        if (!mainWid) return
-                        // The new agent starts in this root: make it the active one, then open the chat.
-                        setActiveRoot(mainWid, row.path)
-                        addCliChat(mainWid)
+                        setActiveRoot(ws, root)
+                        addCliChat(ws)
                       }}
+                      onAddCheckout={(p) => addRoot(ws, p)}
                     />
                   )
-                }
-                const ws = row.ws
-                const i = openWorkspaces.indexOf(ws)
-                return (
-                  <WorkspaceCard
-                    key={ws}
-                    ws={ws}
-                    index={i}
-                    nested={false}
-                    childCount={0}
-                    childrenCollapsed={false}
-                    onToggleChildren={() => {}}
-                    dragging={dragIndex === i}
-                    dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
-                    onDragStart={() => setDragIndex(i)}
-                    onDragEnter={() => setOverIndex(i)}
-                    onDrop={() => drop(i)}
-                    onDragEnd={endDrag}
-                  />
-                )
-              })}
+                })}
+              </div>
             </div>
           )
         })}
