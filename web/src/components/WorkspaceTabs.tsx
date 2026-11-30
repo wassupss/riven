@@ -108,21 +108,27 @@ function WorkspaceRoots({ ws, roots }: { ws: string; roots: string[] }): JSX.Ele
   }
   const primary = pathOf(ws)
   const rows = roots.map((r) => <RootRow key={r} ws={ws} path={r} isPrimary={r === primary} />)
-  // One folder shows alone. Several fold behind a small chevron, no label.
+  // One folder: its line, nothing to fold. Several: the first folder's line folds the
+  // rest into one quiet line; opened, the list shows every folder and a fold line.
   if (roots.length <= 1) return <div className="ws-roots">{rows}</div>
+  if (collapsed) {
+    return (
+      <div className="ws-roots">
+        <button className="ws-roots-meta" aria-expanded={false} onClick={toggle}>
+          <span className="ws-root-text">{lastTwo(roots[0])}</span>
+          <span className="ws-roots-more">{t('ws.rootsMore', { n: roots.length - 1 })}</span>
+          <ChevronRight size={10} aria-hidden />
+        </button>
+      </div>
+    )
+  }
   return (
     <div className="ws-roots">
-      <button
-        className="ws-roots-toggle"
-        aria-expanded={!collapsed}
-        aria-label={t('ws.rootsCount', { n: roots.length })}
-        title={t('ws.rootsCount', { n: roots.length })}
-        onClick={toggle}
-      >
-        {collapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
-        <span className="ws-roots-count">{roots.length}</span>
+      {rows}
+      <button className="ws-roots-meta" aria-expanded onClick={toggle}>
+        <span className="ws-root-text">{t('ws.rootsFold')}</span>
+        <ChevronDown size={10} aria-hidden />
       </button>
-      {!collapsed && rows}
     </div>
   )
 }
