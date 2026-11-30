@@ -65,19 +65,20 @@ CLI 채팅 전용 조합은 `dock/panels/clichat/`에 있습니다. `CliNote`(�
   - CLI 채팅: 버튼, 노트(`CliNote`), 권한 확인(`Confirmation`), 추론(`Reasoning`), 서브에이전트 행(`AgentLine`), 입력창, 질문과 메뉴 카드
   - 설정: `SettingsRow`(`components/ui/settings-row.tsx`). 설정 모달 셸은 `Dialog`
   - 모달: `Dialog`(radix, `components/ui/dialog.tsx`). 질문 모달, 펫 제작기(셸만), 패널 배경, 연결, DB 대화상자 등
-  - 사이드바: 워크스페이스 카드(`cardSurface` 토큰 클래스), 그룹 헤더, 중첩은 git 기준 자동 부모(`lib/workspaceTree.ts`)
+  - 사이드바(왼쪽 고정 영역): shadcn 사이드바 구조. 위는 메뉴(예약 작업, `rail-menu`), 가운데는 라벨 있는 워크스페이스 목록, 아래는 전체 너비 `폴더 열기`(`rail-footer`). 워크스페이스 카드는 `cardSurface` 토큰, 활성은 강조색 wash. 같은 저장소의 워크트리는 git 기준 자동 부모(`lib/workspaceTree.ts`)에 묶인 한 바탕(tray) 안의 카드이고, 워크트리 표시는 ㄴ 자 마크가 저장소 아바타 자리를 대신함
   - 독 패널: 에이전트 그룹, MCP와 모델 카드, 일정, 세션 선택
   - primary 버튼: 중립 토큰 `--primary`
 - 옛 CSS 규칙 정리: `ui-btn`, `btn-small`, `ask-inline`, `chat-card`(부분), `ws-card`, `set-*`, `modal-overlay`의 미사용 규칙 70여 개 삭제. 스크립트로 소스에서 쓰이지 않는 규칙만 골랐습니다.
 - 아직 남은 옛 이름
-  - `askuser-*`(질문 모달): 코드에서 아직 씀. 토큰 클래스로 옮기고 `styles.css`의 규칙을 지울 것
+  - 질문 모달(`AskUserModal`): 토큰 클래스로 옮김, `askuser-*` 규칙 삭제 완료
+  - 상태 표시: `components/ui/status-icon.tsx`의 `StatusIcon` 하나로 통일(사이드바, 터미널·챗 탭, CLI 챗 헤더, 펫 챗). 옛 `tab-dot`, `cli-chat-dot` 규칙 삭제. 신호 생성(Rust 상태 기계, 훅)은 그대로 둠
   - `chat-card` 규칙 일부: `.chat-card .mcp-item.active` 등 독 패널 CSS가 아직 참조
 - 하드코딩 색 140곳은 대부분 펫 팔레트와 브랜드 로고 데이터입니다. 토큰 대상이 아닙니다.
 - `styles.css`는 약 9,500줄입니다. 나머지 미사용 규칙 가운데 `dv-*`(dockview), `xterm`, `monaco`처럼 라이브러리가 만드는 클래스는 지우지 않았습니다.
 
 ## 5. 남은 작업
 
-1. `askuser-*`를 토큰 클래스로 옮기고, `styles.css`의 `.askuser-*` 규칙 삭제
+1. (완료) `askuser-*` 토큰 클래스로 이전
 2. 독 패널의 `.chat-card` 의존 규칙을 `Card`로 옮기고 남은 규칙 삭제
 3. 펫 제작기 모달: 현재 설정 안의 Radix 모달로 중첩돼 있음. 포커스 가둠과 포인터 잠금이 실제 앱에서 문제 없는지 확인
 4. 질문 모달: 만료 상태에서 Esc가 닫히도록 바뀜(의도). 실제 동작 확인
