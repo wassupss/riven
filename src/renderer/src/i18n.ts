@@ -64,6 +64,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   // ---- WorkspaceTabs ----
   'ws.title': { ko: '워크스페이스', en: 'Workspaces' },
   'ws.openFolder': { ko: '폴더 열기', en: 'Open folder' },
+  'ws.add': { ko: '워크스페이스 추가', en: 'Add workspace' },
   'ws.empty': { ko: '+ 로 폴더를 열어 시작해요', en: 'Open a folder with + to start' },
   'ws.recent': { ko: '최근 프로젝트', en: 'Recent' },
   'ws.close': { ko: '워크스페이스 닫기', en: 'Close workspace' },

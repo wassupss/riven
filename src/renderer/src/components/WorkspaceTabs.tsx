@@ -127,6 +127,10 @@ export default function WorkspaceTabs(): JSX.Element {
           a workspace, which is what it acts on anyway. */}
       <nav className="rail-menu" aria-label={t('ws.title')}>
         <ScheduleMenu />
+        <button className="rail-add" onClick={pick}>
+          <Plus size={14} />
+          <span>{t('ws.add')}</span>
+        </button>
       </nav>
       <div className="rail-label">
         <span>{t('ws.title')}</span>
@@ -161,12 +165,6 @@ export default function WorkspaceTabs(): JSX.Element {
           </div>
         ))}
         {openWorkspaces.length === 0 && <div className="ws-empty">{t('ws.empty')}</div>}
-      </div>
-      <div className="rail-footer">
-        <button className="rail-add" onClick={pick}>
-          <Plus size={14} />
-          <span>{t('ws.openFolder')}</span>
-        </button>
       </div>
       {railMenu &&
         createPortal(
