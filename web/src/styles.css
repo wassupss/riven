@@ -1344,20 +1344,48 @@ select {
   gap: 1px;
   margin-bottom: 14px;
 }
+/* One repo's checkouts: a quiet header with the repo's name, then flat rows. */
+.ws-group-head {
+  padding: 6px 10px 2px;
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+  text-transform: uppercase;
+  letter-spacing: var(--track-caps);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A checkout nobody has opened: the branch in the card's name column, dimmed. */
+.ws-closed {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-md);
+  color: var(--fg-dim);
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+.ws-closed:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.ws-closed-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
 .ws-group [data-rail-row] {
   margin-bottom: 0;
   border-radius: var(--radius-md);
 }
-.ws-child > [data-rail-row] {
-  /* A hanging tree: the git mark sits in the checkout's avatar column (the elbow
-     starts under the parent's tile), and the worktree's name steps in one column
-     from the checkout's name. The row itself is not shifted. */
-  padding-left: 24px;
-}
-.ws-child .ws-mark {
-  margin: 0 16px 0 -16px;
-}
-
 /* A finished agent in a workspace you're not looking at wears the SAME travelling
    ember ring the finished panel does, so the rail reads at a glance and the two
    surfaces mean the same thing. It stays until the completion is acknowledged. */

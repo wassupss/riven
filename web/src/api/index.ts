@@ -1123,6 +1123,9 @@ const api = {
     // The main checkout of the repo a folder belongs to; linked worktrees share it.
     mainWorktree: (folder: string): Promise<{ path: string | null }> =>
       ipcRenderer.invoke('git:mainWorktree', folder),
+    // Every checkout of the repo, main first (branch null when detached).
+    worktrees: (folder: string): Promise<{ items: Array<{ path: string; branch: string | null }> }> =>
+      ipcRenderer.invoke('git:worktrees', folder),
     log: (
       folder: string,
       limit?: number

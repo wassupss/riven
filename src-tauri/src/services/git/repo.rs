@@ -478,6 +478,40 @@ mod tests {
   }
 }
 
+/// Every checkout of the repo `folder` belongs to, main first, from
+/// `git worktree list --porcelain`. `branch` is null when detached.
+pub async fn worktrees(folder: &str) -> Value {
+  let r = git(args(folder, &["worktree", "list", "--porcelain"]), DEFAULT_MAX_BUFFER).await;
+  if !r.ok {
+    return json!({ "items": [] });
+  }
+  json!({ "items": parse_worktrees(&r.stdout) })
+}
+
+/// The porcelain blocks: `worktree <path>`, then `branch refs/heads/<name>` or
+/// `detached`, blank-line separated. Bare checkouts have no working tree: skipped.
+pub fn parse_worktrees(out: &str) -> Vec<Value> {
+  let mut items = Vec::new();
+  for block in out.split("\n\n") {
+    let mut path = None;
+    let mut branch = None;
+    let mut bare = false;
+    for line in block.lines() {
+      if let Some(p) = line.strip_prefix("worktree ") {
+        path = Some(p.to_string());
+      } else if let Some(b) = line.strip_prefix("branch ") {
+        branch = Some(b.strip_prefix("refs/heads/").unwrap_or(b).to_string());
+      } else if line == "bare" {
+        bare = true;
+      }
+    }
+    if let (Some(path), false) = (path, bare) {
+      items.push(json!({ "path": path, "branch": branch }));
+    }
+  }
+  items
+}
+
 /// The main checkout of the repo `folder` belongs to (the first entry of
 /// `git worktree list`). Linked worktrees of one repo share it, so the sidebar
 /// groups them by it. `path` is null outside a git repo.
@@ -492,4 +526,23 @@ pub async fn main_worktree(folder: &str) -> Value {
     })
     .flatten();
   json!({ "path": main })
+}
+
+#[cfg(test)]
+mod worktree_list_tests {
+  use super::parse_worktrees;
+
+  #[test]
+  fn lists_main_then_linked_and_skips_bare() {
+    let out = "worktree /repo\nHEAD 1\nbranch refs/heads/main\n\n\
+worktree /repo/.claude/worktrees/a\nHEAD 2\nbranch refs/heads/feat/a\n\n\
+worktree /repo/.claude/worktrees/b\nHEAD 3\ndetached\n\n\
+worktree /bare.git\nbare\n";
+    let items = parse_worktrees(out);
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[0]["path"], "/repo");
+    assert_eq!(items[0]["branch"], "main");
+    assert_eq!(items[1]["branch"], "feat/a");
+    assert!(items[2]["branch"].is_null());
+  }
 }

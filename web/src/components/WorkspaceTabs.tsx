@@ -23,7 +23,7 @@ import { groupPanes, stripGroup } from '../lib/paneGroups'
 import { groupWorkspaces } from '../lib/worktreeGroups'
 import { envFilesIn } from '../lib/envFiles'
 import { derivedParents, flattenTree } from '../lib/workspaceTree'
-import { useWorktreeGroups } from '../state/worktreeGroups'
+import { useWorktreeGroups, type WorktreeItem } from '../state/worktreeGroups'
 import { useAgentGroups, type AgentGroup } from '../state/agentGroups'
 import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
@@ -67,6 +67,51 @@ function saveChildCollapsed(set: Set<string>): void {
   }
 }
 
+type TreeRowView = { kind: 'open'; ws: string } | { kind: 'closed'; path: string; branch: string | null }
+
+// One repo's rows, in git's order: each checkout is an open workspace (a card) or a
+// closed one (a plain row that opens it). Open workspaces git does not list come last.
+function treeRows(
+  tree: WorktreeItem[] | undefined,
+  members: string[],
+  pathOf: (ws: string) => string
+): TreeRowView[] {
+  if (!tree) return members.map((ws) => ({ kind: 'open', ws }))
+  const rows: TreeRowView[] = []
+  const used = new Set<string>()
+  for (const item of tree) {
+    const ws = members.find((m) => pathOf(m) === item.path)
+    if (ws) {
+      rows.push({ kind: 'open', ws })
+      used.add(ws)
+    } else {
+      rows.push({ kind: 'closed', path: item.path, branch: item.branch })
+    }
+  }
+  for (const m of members) if (!used.has(m)) rows.push({ kind: 'open', ws: m })
+  return rows
+}
+
+// A checkout nobody has opened: its branch, dimmed, and a click opens it.
+function ClosedWorktreeRow({
+  path,
+  branch,
+  onOpen
+}: {
+  path: string
+  branch: string | null
+  onOpen: () => void
+}): JSX.Element {
+  return (
+    <button className="ws-closed" title={path} onClick={onOpen}>
+      <span className="ws-closed-mark" aria-hidden>
+        <GitBranch size={12} />
+      </span>
+      <span className="truncate">{branch ?? 'detached'}</span>
+    </button>
+  )
+}
+
 export default function WorkspaceTabs(): JSX.Element {
   const t = useT()
   const openWorkspaces = useSession((s) => s.openWorkspaces)
@@ -85,10 +130,22 @@ export default function WorkspaceTabs(): JSX.Element {
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
   const mainOf = useWorktreeGroups((st) => st.mainOf)
+  const trees = useWorktreeGroups((st) => st.trees)
   const loadMain = useWorktreeGroups((st) => st.load)
+  const refreshTree = useWorktreeGroups((st) => st.refreshTree)
   useEffect(() => {
     for (const ws of openWorkspaces) loadMain(pathOf(ws))
   }, [openWorkspaces, loadMain])
+  // Every repo's checkouts, polled: a worktree an agent just made shows up here
+  // whether or not anyone opened it.
+  const mains = [...new Set(Object.values(mainOf).filter((m): m is string => !!m))].join('\n')
+  useEffect(() => {
+    const list = mains ? mains.split('\n') : []
+    const tick = (): void => list.forEach(refreshTree)
+    tick()
+    const timer = window.setInterval(tick, 5000)
+    return () => window.clearInterval(timer)
+  }, [mains, refreshTree])
   const groups = groupWorkspaces(openWorkspaces, mainOf, pathOf)
   // Parent = the open main checkout of the same repo, derived from git each render.
   const parents = derivedParents(openWorkspaces, mainOf, pathOf)
@@ -138,20 +195,34 @@ export default function WorkspaceTabs(): JSX.Element {
       </div>
 
       <div className="ws-list">
-        {groups.map((g) => (
-          <div key={g.key} className={g.members.length > 1 ? 'ws-group' : undefined}>
-            {flattenTree(g.members, parents, collapsedParents).map((row) => {
-              const ws = row.ws
-              const i = openWorkspaces.indexOf(ws)
-              return (
-                <div key={ws} className={row.depth > 0 ? 'ws-child' : undefined}>
+        {groups.map((g) => {
+          const tree = g.key.startsWith('solo:') ? undefined : trees[g.key]
+          const rows = treeRows(tree, g.members, pathOf)
+          return (
+            <div key={g.key} className="ws-group">
+              {tree && tree.length > 1 && <div className="ws-group-head">{g.label}</div>}
+              {rows.map((row) => {
+                if (row.kind === 'closed') {
+                  return (
+                    <ClosedWorktreeRow
+                      key={row.path}
+                      path={row.path}
+                      branch={row.branch}
+                      onOpen={() => openWorkspace(row.path)}
+                    />
+                  )
+                }
+                const ws = row.ws
+                const i = openWorkspaces.indexOf(ws)
+                return (
                   <WorkspaceCard
+                    key={ws}
                     ws={ws}
                     index={i}
-                    nested={row.depth > 0}
-                    childCount={row.childCount}
-                    childrenCollapsed={collapsedParents.has(ws)}
-                    onToggleChildren={() => toggleChildren(ws)}
+                    nested={false}
+                    childCount={0}
+                    childrenCollapsed={false}
+                    onToggleChildren={() => {}}
                     dragging={dragIndex === i}
                     dropTarget={overIndex === i && dragIndex != null && dragIndex !== i}
                     onDragStart={() => setDragIndex(i)}
@@ -159,11 +230,11 @@ export default function WorkspaceTabs(): JSX.Element {
                     onDrop={() => drop(i)}
                     onDragEnd={endDrag}
                   />
-                </div>
-              )
-            })}
-          </div>
-        ))}
+                )
+              })}
+            </div>
+          )
+        })}
         {openWorkspaces.length === 0 && <div className="ws-empty">{t('ws.empty')}</div>}
       </div>
       {railMenu &&
