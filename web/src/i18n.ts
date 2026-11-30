@@ -925,7 +925,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'title.launcher': { ko: '빈 패널', en: 'Empty panel' },
   'ws.addFolder': { ko: '루트 폴더 추가', en: 'Add root folder' },
   'ws.rootsCount': { ko: '루트 {n}개', en: '{n} roots' },
-  'explorer.allRoots': { ko: '모든 루트 ({n})', en: 'All roots ({n})' },
+  'explorer.allRoots': { ko: '전체 {n}', en: 'All {n}' },
   'explorer.rootFilter': { ko: '보여 줄 루트', en: 'Root to show' },
   'addws.title': { ko: '워크스페이스 추가', en: 'Add a workspace' },
   'addws.chooseHint': { ko: '폴더 하나를 열거나, 여러 폴더를 한 워크스페이스로 묶을 수 있습니다.', en: 'Open one folder, or group several folders into one workspace.' },

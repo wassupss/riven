@@ -554,22 +554,6 @@ export default function ExplorerPanel({
     <div className="explorer-panel" onContextMenu={(e) => openMenu(e, null)}>
       <div className="ex-header">
         <span className="ex-title">{multi ? wsName : root.split('/').pop()}</span>
-        {multi && (
-          <select
-            className="ex-root-select"
-            value={onlyRoot && wsRoots.includes(onlyRoot) ? onlyRoot : ''}
-            aria-label={t('explorer.rootFilter')}
-            title={t('explorer.rootFilter')}
-            onChange={(e) => setOnlyRoot(e.target.value || null)}
-          >
-            <option value="">{t('explorer.allRoots', { n: wsRoots.length })}</option>
-            {wsRoots.map((r) => (
-              <option key={r} value={r}>
-                {lastTwo(r)}
-              </option>
-            ))}
-          </select>
-        )}
         <span className="ex-header-actions">
           <button title={t('explorer.newFile')} onClick={() => onNew('new-file', root)}>
             <ActionIcon type="new-file" />
@@ -585,6 +569,30 @@ export default function ExplorerPanel({
           </button>
         </span>
       </div>
+      {multi && (
+        // Which roots the tree shows: all of them folded, or one. A row of pills under
+        // the header, the way the sidebar's root filters read.
+        <div className="ex-roots" role="group" aria-label={t('explorer.rootFilter')}>
+          <button
+            className="ex-root-pill"
+            aria-pressed={!onlyRoot || !wsRoots.includes(onlyRoot)}
+            onClick={() => setOnlyRoot(null)}
+          >
+            {t('explorer.allRoots', { n: wsRoots.length })}
+          </button>
+          {wsRoots.map((r) => (
+            <button
+              key={r}
+              className="ex-root-pill"
+              title={r}
+              aria-pressed={onlyRoot === r}
+              onClick={() => setOnlyRoot(r)}
+            >
+              {lastTwo(r)}
+            </button>
+          ))}
+        </div>
+      )}
       <div
         className={`tree-scroll${rootDrop ? ' drop-target' : ''}`}
         tabIndex={0}
