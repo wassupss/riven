@@ -19,7 +19,9 @@ import { lastTwo } from '../lib/rootLabel'
 export default function ScheduleMenu(): JSX.Element {
   const t = useT()
   const [open, setOpen] = useState(false)
-  const [step, setStep] = useState<'list' | 'new'>('list')
+  const [step, setStep] = useState<'list' | 'new' | 'edit'>('list')
+  // The job being edited right here, in the dialog, instead of sending the person to the panel.
+  const [editing, setEditing] = useState<Job | null>(null)
   const [newWs, setNewWs] = useState<string | null>(null)
   const byWorkspace = useJobs((s) => s.byWorkspace)
   const update = useJobs((s) => s.update)
@@ -50,6 +52,7 @@ export default function ScheduleMenu(): JSX.Element {
     setOpen(false)
     setStep('list')
     setNewWs(null)
+    setEditing(null)
   }
 
   return (
@@ -86,8 +89,8 @@ export default function ScheduleMenu(): JSX.Element {
                             className="sched-job-main"
                             title={t('sched.editHint')}
                             onClick={() => {
-                              close()
-                              togglePanel('scheduler', ws)
+                              setEditing(job)
+                              setStep('edit')
                             }}
                           >
                             <span className="addws-row-name">{job.name}</span>
@@ -127,6 +130,23 @@ export default function ScheduleMenu(): JSX.Element {
                   {t('sched.createHere')}
                 </Button>
               </DialogFooter>
+            </>
+          ) : step === 'edit' && editing ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>{t('sched.editTitle')}</DialogTitle>
+                <DialogDescription>{editing.name}</DialogDescription>
+              </DialogHeader>
+              <div className="addws-body">
+                {/* Saving or cancelling returns to the list; the job stays in this dialog. */}
+                <ScheduleForm
+                  key={editing.id}
+                  workspace={editing.workspace}
+                  job={editing}
+                  onDone={() => setStep('list')}
+                  onCancel={() => setStep('list')}
+                />
+              </div>
             </>
           ) : (
             <>
