@@ -68,6 +68,42 @@ function saveChildCollapsed(set: Set<string>): void {
   }
 }
 
+// A space's name, above its workspaces. Double-click to rename it in place.
+function SpaceHead({ name, onRename }: { name: string; onRename: (name: string) => void }): JSX.Element {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(name)
+  if (editing) {
+    return (
+      <input
+        className="ws-space-input"
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => {
+          onRename(draft)
+          setEditing(false)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          if (e.key === 'Escape') setEditing(false)
+        }}
+      />
+    )
+  }
+  return (
+    <div
+      className="ws-space-head"
+      title="double-click to rename"
+      onDoubleClick={() => {
+        setDraft(name)
+        setEditing(true)
+      }}
+    >
+      {name}
+    </div>
+  )
+}
+
 // One folder of a workspace: its path, the git checkout it belongs to, and its branch.
 // A root can be picked as the active one (where new panels start), given an agent,
 // or taken off the workspace. The primary folder is the workspace's own and stays.
@@ -175,6 +211,16 @@ export default function WorkspaceTabs(): JSX.Element {
   const openWorkspace = useSession((s) => s.openWorkspace)
   const reorderWorkspace = useSession((s) => s.reorderWorkspace)
   const sessions = useSession((s) => s.sessions)
+  const spacesMap = useSession((s) => s.spaces)
+  const spaceOf = useSession((s) => s.spaceOf)
+  const renameSpace = useSession((s) => s.renameSpace)
+  // A workspace's space, if that space still exists. Spaces are a plain grouping: the
+  // ungrouped workspaces come first, then each space's workspaces in space order.
+  const spaceKeyOf = (ws: string): string | null => (spaceOf[ws] && spacesMap[spaceOf[ws]] !== undefined ? spaceOf[ws] : null)
+  const ordered = [
+    ...openWorkspaces.filter((w) => !spaceKeyOf(w)),
+    ...Object.keys(spacesMap).flatMap((id) => openWorkspaces.filter((w) => spaceKeyOf(w) === id))
+  ]
   const addRoot = useSession((s) => s.addRoot)
   const removeRoot = useSession((s) => s.removeRoot)
   const setActiveRoot = useSession((s) => s.setActiveRoot)
@@ -272,12 +318,22 @@ export default function WorkspaceTabs(): JSX.Element {
       </div>
 
       <div className="ws-list">
-        {openWorkspaces.map((ws, i) => {
+        {ordered.flatMap((ws, k) => {
+          const i = openWorkspaces.indexOf(ws)
+          const sp = spaceKeyOf(ws)
+          const head =
+            sp && (k === 0 || spaceKeyOf(ordered[k - 1]) !== sp) ? (
+              <SpaceHead
+                key={`space:${sp}`}
+                name={spacesMap[sp] || t('spaces.untitled')}
+                onRename={(name) => renameSpace(sp, name)}
+              />
+            ) : null
           const primary = pathOf(ws)
           const session = sessions[ws]
           const roots = rootsOf(primary, session?.extraRoots)
           const active = activeRootOf(primary, session?.extraRoots, session?.activeRoot)
-          return (
+          return [head,
             <div key={ws} className="ws-container">
               <WorkspaceCard
                 ws={ws}
@@ -323,8 +379,8 @@ export default function WorkspaceTabs(): JSX.Element {
                   <Plus size={11} /> {t('ws.addFolder')}
                 </button>
               </div>
-            </div>
-          )
+            </div>,
+          ]
         })}
         {openWorkspaces.length === 0 && <div className="ws-empty">{t('ws.empty')}</div>}
       </div>
@@ -485,6 +541,10 @@ function WorkspaceCard({
   const setActiveWorkspace = useSession((s) => s.setActiveWorkspace)
   const closeWorkspace = useSession((s) => s.closeWorkspace)
   const renameWorkspace = useSession((s) => s.renameWorkspace)
+  const spacesMap = useSession((s) => s.spaces)
+  const spaceOf = useSession((s) => s.spaceOf)
+  const createSpaceFor = useSession((s) => s.createSpaceFor)
+  const moveToSpace = useSession((s) => s.moveToSpace)
   const setWorkspaceColor = useSession((s) => s.setWorkspaceColor)
   const wsColor = useSession((s) => s.colors[ws])
   const claudeProfiles = useSettings((s) => s.settings.claudeProfiles)
@@ -838,6 +898,40 @@ function WorkspaceCard({
                   {f.name}
                 </button>
               ))}
+              <div className="ctx-sep" />
+              <div className="context-label">{t('spaces.title')}</div>
+              {Object.entries(spacesMap).map(([id, name]) => (
+                <button
+                  key={id}
+                  className={`ctx-item${spaceOf[ws] === id ? ' on' : ''}`}
+                  onClick={() => {
+                    moveToSpace(ws, id)
+                    setMenu(null)
+                  }}
+                >
+                  {name || t('spaces.untitled')}
+                </button>
+              ))}
+              <button
+                className="ctx-item"
+                onClick={() => {
+                  createSpaceFor(ws)
+                  setMenu(null)
+                }}
+              >
+                {t('spaces.new')}
+              </button>
+              {spaceOf[ws] && (
+                <button
+                  className="ctx-item"
+                  onClick={() => {
+                    moveToSpace(ws, null)
+                    setMenu(null)
+                  }}
+                >
+                  {t('spaces.out')}
+                </button>
+              )}
               <div className="ctx-sep" />
               <div className="context-label">{t('tab.color')}</div>
               <div className="tab-swatches">

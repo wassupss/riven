@@ -191,6 +191,8 @@ interface PersistShape {
   recents?: string[]
   names?: Record<string, string>
   colors?: Record<string, string>
+  spaces?: Record<string, string>
+  spaceOf?: Record<string, string>
 }
 
 interface SessionState {
@@ -204,6 +206,9 @@ interface SessionState {
   // Per-workspace dot colour (an avatar colour index, or AVATAR_NONE). Drives the
   // rail dot AND its busy pulse. Absent ⇒ the default accent.
   colors: Record<string, string>
+  // Spaces: a plain grouping above the workspaces. spaces = id -> name; spaceOf = wid -> id.
+  spaces: Record<string, string>
+  spaceOf: Record<string, string>
   hydrate: (data: PersistShape) => void
   // Open (or, with forceNew, always add another instance of) a folder path.
   openWorkspace: (path: string, forceNew?: boolean) => void
@@ -213,6 +218,11 @@ interface SessionState {
   reorderWorkspace: (from: number, to: number) => void
   renameWorkspace: (wid: string, name: string) => void
   setWorkspaceColor: (wid: string, spec: string | null) => void
+  // Spaces: a new one takes the workspace; a workspace moves between spaces or out.
+  createSpaceFor: (wid: string) => void
+  moveToSpace: (wid: string, spaceId: string | null) => void
+  renameSpace: (spaceId: string, name: string) => void
+  removeSpace: (spaceId: string) => void
   // A workspace's folders: add a worktree as a root, remove one, pick the active one.
   addRoot: (wid: string, path: string) => void
   removeRoot: (wid: string, path: string) => void
@@ -318,6 +328,8 @@ export const useSession = create<SessionState>((set) => ({
   recents: [],
   names: {},
   colors: {},
+  spaces: {},
+  spaceOf: {},
 
   hydrate: (data) =>
     set(() => {
@@ -351,7 +363,9 @@ export const useSession = create<SessionState>((set) => ({
         sessions,
         recents: data.recents ?? [],
         names: data.names ?? {},
-        colors: data.colors ?? {}
+        colors: data.colors ?? {},
+        spaces: data.spaces ?? {},
+        spaceOf: data.spaceOf ?? {}
       }
     }),
 
@@ -460,6 +474,28 @@ export const useSession = create<SessionState>((set) => ({
       const cur = st.sessions[wid] ?? emptySession()
       return { sessions: { ...st.sessions, [wid]: { ...cur, activeRoot: path } } }
     }),
+  createSpaceFor: (wid) =>
+    set((st) => {
+      const id = `sp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+      // Unnamed until renamed: the sidebar shows the translated default for an empty name.
+      return { spaces: { ...st.spaces, [id]: '' }, spaceOf: { ...st.spaceOf, [wid]: id } }
+    }),
+  moveToSpace: (wid, spaceId) =>
+    set((st) => {
+      const spaceOf = { ...st.spaceOf }
+      if (spaceId) spaceOf[wid] = spaceId
+      else delete spaceOf[wid]
+      return { spaceOf }
+    }),
+  renameSpace: (spaceId, name) =>
+    set((st) => ({ spaces: { ...st.spaces, [spaceId]: name.trim() || st.spaces[spaceId] } })),
+  removeSpace: (spaceId) =>
+    set((st) => {
+      const spaces = { ...st.spaces }
+      delete spaces[spaceId]
+      const spaceOf = Object.fromEntries(Object.entries(st.spaceOf).filter(([, v]) => v !== spaceId))
+      return { spaces, spaceOf }
+    }),
   setWorkspaceColor: (wid, spec) =>
     set((st) => {
       const colors = { ...st.colors }
@@ -517,6 +553,8 @@ const snapshot = (): {
   recents: unknown
   names: unknown
   colors: unknown
+  spaces: unknown
+  spaceOf: unknown
 } => {
   const st = useSession.getState()
   return {
@@ -526,7 +564,9 @@ const snapshot = (): {
     sessions: st.sessions,
     recents: st.recents,
     names: st.names,
-    colors: st.colors
+    colors: st.colors,
+    spaces: st.spaces,
+    spaceOf: st.spaceOf
   }
 }
 useSession.subscribe((st) => {

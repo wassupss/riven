@@ -1456,6 +1456,29 @@ select {
 }
 /* A workspace card holds its folders: the card, then one block per root. A root
    folds its checkouts; the block of the active root is marked. */
+.ws-space-head {
+  padding: 10px 10px 4px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--fg-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-space-input {
+  margin: 8px 8px 4px;
+  width: calc(100% - 16px);
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  outline: none;
+}
 .ws-container {
   margin-bottom: 8px;
 }
