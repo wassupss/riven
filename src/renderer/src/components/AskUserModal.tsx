@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAskUser } from '../state/askUser'
 import { useT } from '../i18n'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 
 // Arrow keys move the highlighted option, wrapping at both ends. Returns the new
@@ -62,7 +63,7 @@ export default function AskUserModal(): JSX.Element | null {
         }}
       >
         <DialogTitle asChild>
-          <div className="askuser-q">{question}</div>
+          <div className="mb-3 whitespace-pre-wrap text-[length:var(--text-md)] text-[var(--fg)]">{question}</div>
         </DialogTitle>
         {current.expired ? (
           <div className="flex items-center justify-between gap-2">
@@ -72,11 +73,17 @@ export default function AskUserModal(): JSX.Element | null {
             </Button>
           </div>
         ) : (
-          <div className="askuser-options">
+          <div className="flex flex-col gap-1">
             {options.map((opt, i) => (
               <button
                 key={i}
-                className={`askuser-option${i === sel ? ' sel' : ''}`}
+                // The highlighted row is the one current state here: the accent wash.
+                className={cn(
+                  'w-full rounded-[var(--radius-sm)] border px-2.5 py-2 text-left text-[length:var(--text-sm)] text-[var(--fg)] transition-colors',
+                  i === sel
+                    ? 'border-[var(--accent-border)] bg-[var(--accent-muted)]'
+                    : 'border-transparent bg-[var(--bg-3)] hover:bg-[var(--hover)]'
+                )}
                 onMouseEnter={() => setSel(i)}
                 onClick={() => answerFn(current.id, opt)}
               >

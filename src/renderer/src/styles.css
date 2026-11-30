@@ -319,52 +319,6 @@ select {
 }
 
 /* ask_user MCP tool: arrow-selectable choice card over a dimmed backdrop. */
-.askuser-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-blocking);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, black 45%, transparent);
-}
-.askuser-card {
-  width: min(460px, 90vw);
-  max-height: 80vh;
-  overflow-y: auto;
-  padding: 16px;
-  background: var(--bg-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 0.4);
-  outline: none;
-}
-.askuser-q {
-  font-size: var(--text-md);
-  color: var(--fg);
-  margin-bottom: 12px;
-  white-space: pre-wrap;
-}
-.askuser-options {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.askuser-option {
-  text-align: left;
-  padding: 8px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: var(--bg-3);
-  color: var(--fg);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-.askuser-option.sel {
-  background: var(--accent-2-muted);
-  border-color: var(--accent-2-border);
-}
-
 /* --------------------------------------------------------------------------
    dockview — remap themeAbyss onto riven tokens so the dock is native chrome
    -------------------------------------------------------------------------- */
