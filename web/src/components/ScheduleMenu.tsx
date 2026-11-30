@@ -171,7 +171,9 @@ export default function ScheduleMenu(): JSX.Element {
                   </select>
                 </label>
                 {target && (
-                  <ScheduleForm workspace={target} onDone={close} onCancel={() => setStep('list')} />
+                  // Saving returns to the list, the same as editing does, so the new job is
+                  // seen where it lives.
+                  <ScheduleForm workspace={target} onDone={() => setStep('list')} onCancel={() => setStep('list')} />
                 )}
               </div>
 
