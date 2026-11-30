@@ -154,7 +154,7 @@ pub async fn ports_list(folder: &str) -> Value {
     list_ports(folder)
       .await
       .into_iter()
-      .filter(|(_, pid, name)| *pid != me && !is_riven_process(name))
+      .filter(|(_, pid, name)| *pid != me && !is_riven_process(name) && !is_agent_process(name))
       .map(|(port, pid, name)| json!({ "port": port, "pid": pid, "name": name }))
       .collect(),
   )
@@ -164,6 +164,14 @@ pub async fn ports_list(folder: &str) -> Value {
 fn is_riven_process(name: &str) -> bool {
   let n = name.trim().to_ascii_lowercase();
   n == "riven" || n.starts_with("riven-")
+}
+
+/// An agent CLI's own process, which listens on loopback for its own reasons:
+/// `claude` by name, or a version string, since Claude Code titles its process
+/// with its version (e.g. "2.1.332"). Neither is a dev server.
+fn is_agent_process(name: &str) -> bool {
+  let n = name.trim();
+  n.eq_ignore_ascii_case("claude") || (!n.is_empty() && n.chars().all(|c| c.is_ascii_digit() || c == '.'))
 }
 
 fn alive(pid: i64) -> bool {
@@ -419,7 +427,16 @@ pub async fn diagnostics_run(root: &str, kind: &str) -> Value {
 
 #[cfg(test)]
 mod riven_process_tests {
-  use super::is_riven_process;
+  use super::{is_agent_process, is_riven_process};
+
+  #[test]
+  fn agent_clis_are_not_dev_servers() {
+    assert!(is_agent_process("claude"));
+    assert!(is_agent_process("2.1.332"));
+    assert!(!is_agent_process("vite"));
+    assert!(!is_agent_process("node"));
+    assert!(!is_agent_process(""));
+  }
 
   #[test]
   fn riven_binaries_are_not_dev_servers() {
