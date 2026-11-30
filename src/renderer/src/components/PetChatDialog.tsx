@@ -21,6 +21,7 @@ import {
 import { onAssistantChatRequest, PET_MOVED, type AssistPet } from '../lib/petAssistBus'
 import '../styles/cli-chat.css'
 import '../styles/pet.css'
+import { StatusIcon } from './ui/status-icon'
 
 // ---------------------------------------------------------------------------
 // A pet assistant's whole conversation (펫 비서), in riven's window: the pet's
@@ -210,7 +211,11 @@ function Dialog({ bornAt }: { bornAt: number }): JSX.Element {
     <>
         <div className="modal-header pet-chat-head">
           <span className="pet-chat-title">
-            <span className={`cli-chat-dot${state.busy ? ' busy' : state.waiting || state.menu ? ' waiting' : ''}`} />
+            <StatusIcon
+              kind={state.busy ? 'busy' : state.waiting || state.menu ? 'attn' : 'idle'}
+              size={11}
+              className="align-[-2px]"
+            />
             <span className="pet-chat-name">{pet ? t('pet.assist.chatTitle', { name: pet.title }) : ''}</span>
           </span>
           <span className="pet-chat-tools">

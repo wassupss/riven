@@ -12,22 +12,6 @@
   color: var(--fg-dim);
   min-width: 0;
 }
-.cli-chat-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--fg-dim);
-  flex: 0 0 auto;
-}
-.cli-chat-dot.busy {
-  background: var(--accent);
-}
-.cli-chat-dot.waiting {
-  background: var(--warning);
-}
-.cli-chat-dot.dead {
-  background: var(--danger);
-}
 .cli-chat-status {
   white-space: nowrap;
   overflow: hidden;
@@ -261,10 +245,6 @@
   border: 1px solid var(--warning);
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
-}
-.cli-chat-dot.parked {
-  background: var(--fg-dim);
-  opacity: 0.5;
 }
 .cli-chat-title {
   color: var(--fg);

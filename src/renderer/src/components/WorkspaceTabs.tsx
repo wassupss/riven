@@ -29,7 +29,8 @@ import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Plus, GitBranch, ChevronRight, ChevronDown, Users } from 'lucide-react'
+import { Plus, GitBranch, ChevronRight, ChevronDown, Users, FolderGit2 } from 'lucide-react'
+import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
 
 // Vertical workspace rail — cmux-style cards. Workspaces are the primary
 // navigation unit (each is an agent/project context), so each card surfaces its
@@ -124,10 +125,19 @@ export default function WorkspaceTabs(): JSX.Element {
               const ws = row.ws
               const i = openWorkspaces.indexOf(ws)
               return (
-                <div key={ws} className={row.depth > 0 ? 'ws-nested' : undefined}>
+                <div key={ws} className={row.depth > 0 ? 'ws-nested flex items-start' : undefined}>
+                  {/* A worktree's gutter: the glyph that says "this is a worktree",
+                      in the space a repository tile would take. */}
+                  {row.depth > 0 && (
+                    <span className="ws-nested-glyph" aria-hidden>
+                      <FolderGit2 size={12} />
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
                   <WorkspaceCard
                     ws={ws}
                     index={i}
+                    nested={row.depth > 0}
                     childCount={row.childCount}
                     childrenCollapsed={collapsedParents.has(ws)}
                     onToggleChildren={() => toggleChildren(ws)}
@@ -138,6 +148,7 @@ export default function WorkspaceTabs(): JSX.Element {
                     onDrop={() => drop(i)}
                     onDragEnd={endDrag}
                   />
+                  </div>
                 </div>
               )
             })}
@@ -275,6 +286,8 @@ export function cardSurface(state: { active: boolean; dragging: boolean; dropTar
 interface CardProps {
   ws: string
   index: number
+  // A linked worktree: no repository tile of its own (its glyph sits in the gutter).
+  nested?: boolean
   // Linked worktrees listed under this card: a count pill on the name row folds them.
   childCount: number
   childrenCollapsed: boolean
@@ -290,6 +303,7 @@ interface CardProps {
 function WorkspaceCard({
   ws,
   index,
+  nested,
   childCount,
   childrenCollapsed,
   onToggleChildren,
@@ -342,6 +356,8 @@ function WorkspaceCard({
         : agents.some((a) => a.done)
           ? 'done'
           : 'idle'
+  // The one status a card shows, in the shared StatusIcon vocabulary.
+  const cardStatus: StatusKind = cardActivity === 'waiting' ? 'attn' : cardActivity
   // Collapse the agent roster per workspace (persisted), like native's rail.
   const [collapsed, setCollapsed] = useState(() => railCollapsed().has(ws))
   const toggleCollapsed = (): void => {
@@ -473,7 +489,6 @@ function WorkspaceCard({
     >
       {/* Same ring the finished chat panel wears — a completion you haven't
           acknowledged is visible from the rail, not just from inside the pane. */}
-      {cardActivity === 'done' && <span className="chat-ring [--ring-radius:var(--radius-md)]" aria-hidden />}
       <div className="flex items-center gap-[7px]">
         {/* Six checkouts of the same project differ by their repository, not by
             their folder name — riven, riven-electron, riven-tamagotchi all read
@@ -484,6 +499,9 @@ function WorkspaceCard({
             reading as one list. A workspace with no repository to show gets its
             initials on its own colour, and the activity the dot used to carry
             lives in the corner pip either way. */}
+        {/* A linked worktree has no repository of its own to show: its place in
+            the tree is the glyph in the gutter, so no tile here. */}
+        {!nested && (
         <span
           className="relative block h-4 w-4 flex-none overflow-hidden rounded-[var(--radius-sm)] bg-[var(--bg-2)] [box-shadow:inset_0_0_0_1px_var(--hairline)]"
           title={t(ACTIVITY_LABEL_KEY[activity])}
@@ -513,16 +531,8 @@ function WorkspaceCard({
               <WsGlyph size={12} />
             </span>
           )}
-          {/* A busy or finished agent shows as a pip on the tile's corner. */}
-          {(cardActivity === 'busy' || cardActivity === 'done') && (
-            <span
-              aria-hidden
-              className={`absolute -right-px -bottom-px h-1.5 w-1.5 rounded-full border-[1.5px] border-[var(--bg)] ${
-                cardActivity === 'busy' ? 'bg-[var(--accent-2)]' : 'bg-[var(--success)]'
-              }`}
-            />
-          )}
         </span>
+        )}
         {editing ? (
           <input
             className="min-w-0 flex-[1_1_auto] rounded-[var(--radius-xs)] border border-[var(--accent-border)] bg-[var(--bg-3)] px-1 text-[length:var(--text-md)] font-[550] text-[var(--fg)] outline-none"
@@ -550,6 +560,7 @@ function WorkspaceCard({
             {name}
           </span>
         )}
+        <StatusIcon kind={cardStatus} />
         {childCount > 0 && (
           <button
             className="ws-children-pill"

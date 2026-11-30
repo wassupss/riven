@@ -5,6 +5,7 @@ import { prettyModelId } from '../../../lib/models'
 import { MODES, modeValue, type CliState } from '../../../lib/cliChat'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { StatusIcon } from '@/components/ui/status-icon'
 
 // The CLI chat's bar: state, the conversation, model and permission mode,
 // the session list and the terminal view. Background work is the strip
@@ -79,8 +80,10 @@ export default function Header({
   const modes: string[] = base.includes(shownMode) ? [...base] : [...base, shownMode]
   return (
     <div className="cli-chat-bar">
-      <span
-        className={`cli-chat-dot${state.busy ? ' busy' : state.waiting ? ' waiting' : state.dead ? ' dead' : state.parked ? ' parked' : ''}`}
+      <StatusIcon
+        kind={state.busy ? 'busy' : state.waiting ? 'attn' : 'idle'}
+        size={11}
+        className="align-[-2px]"
       />
       <span className="cli-chat-status">{status}</span>
       {title ? (

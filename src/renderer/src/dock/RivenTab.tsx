@@ -13,6 +13,7 @@ import { setTermShared } from '../state/remoteTerms'
 import '../styles/remote-terms.css'
 import { hostFor, type Host } from '../lib/hostWindow'
 import { isBgKind } from '../state/panelBackground'
+import { StatusIcon, type StatusKind } from '../components/ui/status-icon'
 import PanelBgDialog from './PanelBgDialog'
 
 // Custom dockview tab: double-click the title to rename the panel. The name is
@@ -47,12 +48,10 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
   // running in a terminal never shimmered and never showed its done ring.
   const live = useRoster((s) => s.live[api.id])
   const status = activityOf(live ?? {}, isChat ? getAgentStatus(api.id) : null).status
-  // One rule for every agent pane, terminal CLI or native chat — the native
-  // app's: a finished turn or a request for input puts a dot on the tab; work in
-  // progress does not (it shows on the rail and as the title's shimmer). The
-  // dot used to come from a store only terminals wrote, so a chat tab never got
-  // one, while a terminal tab also showed a dot for plain "busy".
-  const dot = status === 'waiting' ? 'attn' : status === 'done' ? 'done' : null
+  // One status for every agent pane, terminal CLI or native chat, drawn with the
+  // same StatusIcon the sidebar uses: working, needs you, finished, or nothing.
+  const dot: StatusKind =
+    status === 'busy' ? 'busy' : status === 'waiting' ? 'attn' : status === 'done' ? 'done' : 'idle'
 
   useEffect(() => {
     // The workspace rail names panes too; tell it whenever this tab is retitled
@@ -129,7 +128,7 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
         />
       ) : (
         <span className="riven-tab-title">
-          {dot && <span className={`tab-dot ${dot}`} />}
+          <StatusIcon kind={dot} size={11} className="mr-1 align-[-2px]" />
           {shared && (
             <span className="riven-tab-remote" title={t('remoteTerm.sharedTip')}>
               <Smartphone size={10} />
