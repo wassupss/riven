@@ -92,15 +92,37 @@ function RootBlock({
 }): JSX.Element {
   const t = useT()
   const name = path.replace(/\/+$/, '').split('/').pop() || path
+  // The root's own git state: its branch, and the repo whose picture it wears.
+  const [git, setGit] = useState<{ branch: string | null; repo: RepoRef | null } | null>(null)
+  const [avatarFailed, setAvatarFailed] = useState(false)
+  useEffect(() => {
+    let alive = true
+    window.api.git
+      .status(path)
+      .then((st) => {
+        if (alive) setGit(st.isRepo ? { branch: st.branch, repo: parseRemote(st.remote) } : null)
+      })
+      .catch(() => alive && setGit(null))
+    return () => {
+      alive = false
+    }
+  }, [path])
+  const avatar = avatarUrl(git?.repo ?? null, 48)
   return (
     <div className={`ws-root-block${active ? ' on' : ''}`}>
       <div className="ws-root-head" title={path}>
+        <span className="ws-root-tile" aria-hidden>
+          {avatar && !avatarFailed ? (
+            <img className="block h-full w-full object-cover" src={avatar} alt="" onError={() => setAvatarFailed(true)} />
+          ) : (
+            <GitBranch size={10} />
+          )}
+        </span>
         <button className="ws-root-pick" onClick={onPick}>
-          <span className="ws-root-name">{name}</span>
+          <span className="ws-root-name">{git?.repo ? repoLabel(git.repo) : name}</span>
           <span className="ws-root-path">{shortenPath(path)}</span>
           <span className="ws-root-branch">
-            <GitBranch size={10} />
-            {branch ?? (gitPath ? '' : 'detached')}
+            {git?.branch ?? branch ?? (gitPath ? '' : 'detached')}
             {gitPath && <span className="ws-root-git">{t('ws.rootOf', { name: gitPath.split('/').pop() ?? gitPath })}</span>}
           </span>
         </button>
