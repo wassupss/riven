@@ -1,4 +1,4 @@
-import { useSession, pathOf, widForPane, loadPaneState } from './session'
+import { useSession, pathOf, widForPane, loadPaneState, rootsOfWid } from './session'
 import { petActingWorkspace } from './petAssistScope'
 import { useNav } from './nav'
 import { useAskUser } from './askUser'
@@ -12,6 +12,7 @@ import {
   addTerminal,
   addChat,
   togglePanel,
+  addRootPanel,
   getApiFor,
   type SplitDir
 } from '../dock/registry'
@@ -241,10 +242,13 @@ function openFile(args: Args, c: Ctx): string {
 function listPanels(c: Ctx): string {
   const api = callerApi(c)
   if (!api) return 'no panels'
+  // Each panel names the folder it works in: its own root, or the workspace's folder.
+  const own = c.ws ? pathOf(c.ws) : null
   const panels = api.panels.map((p) => ({
     id: p.id,
     kind: (p as { component?: string }).component ?? p.id.replace(/-\d+$/, ''),
-    title: p.title
+    title: p.title,
+    root: (p.params as { root?: string; chatKey?: string } | undefined)?.root ?? own
   }))
   return JSON.stringify(panels)
 }
@@ -268,6 +272,16 @@ async function openPanel(args: Args, c: Ctx): Promise<string> {
   const ws = c.ws
   if (!ws) return unattributed(c)
   if (!callerApi(c)) return notMounted(c)
+  // The folder the panel works in. A workspace with several roots needs one named, so
+  // the panel never lands in a folder the agent did not mean.
+  const roots = rootsOfWid(ws, useSession.getState().sessions)
+  const rootArg = s(args.root).trim()
+  if (rootArg && !roots.includes(rootArg)) return `error: "${rootArg}" is not a root of this workspace. Roots: ${roots.join(', ')}`
+  const root = rootArg || undefined
+  const ROOTABLE = ['terminal', 'chat', 'git', 'search', 'explorer']
+  if (roots.length > 1 && !root && ROOTABLE.includes(kind)) {
+    return `error: this workspace has several roots. Pass root (one of: ${roots.join(', ')}).`
+  }
   if (kind === 'terminal') {
     // `command` and `dir` were being dropped, so an agent could open a terminal
     // but never start anything in it or say where it should go — which is most
@@ -288,7 +302,7 @@ async function openPanel(args: Args, c: Ctx): Promise<string> {
         if (!ok) return `refused by the user: ${command}`
       }
     }
-    addTerminal(command, dir, undefined, ws)
+    addTerminal(command, dir, undefined, ws, root)
     return command ? `opened terminal running ${command}` : 'opened terminal'
   }
   if (kind === 'chat') {
@@ -299,12 +313,17 @@ async function openPanel(args: Args, c: Ctx): Promise<string> {
     const message = s(args.message).trim() || undefined
     // Beside the pane that asked, without taking the user's focus.
     const model = s(args.model).trim() || undefined
-    const id = addChat(message, dir ?? 'right', model, c.chatPane ?? undefined, title, true, undefined, undefined, ws, cli)
+    const id = addChat(message, dir ?? 'right', model, c.chatPane ?? undefined, title, true, undefined, undefined, ws, cli, root)
     if (!id) return notMounted(c)
     return JSON.stringify({ opened: 'chat', agent: cli, id, title: title ?? (cli === 'codex' ? 'Codex' : 'chat') })
   }
+  if (kind === 'git' || kind === 'search' || kind === 'explorer') {
+    if (root) addRootPanel(kind, root, ws)
+    else togglePanel(kind, ws)
+    return root ? `opened ${kind} in ${root}` : `opened ${kind}`
+  }
   if (PANEL_KINDS.has(kind)) {
-    togglePanel(kind as 'editor' | 'search' | 'git' | 'preview' | 'notes' | 'api' | 'db', ws)
+    togglePanel(kind as 'editor' | 'preview' | 'notes' | 'api' | 'db', ws)
     return `opened ${kind}`
   }
   return `error: unknown panel kind "${kind}"`
@@ -390,10 +409,16 @@ function closePanel(args: Args, c: Ctx): string {
 
 function listWorkspaces(): string {
   const st = useSession.getState()
-  const list = st.openWorkspaces.map((wid) => ({
-    path: pathOf(wid),
-    active: wid === st.activeWorkspace
-  }))
+  // Each workspace lists its root folders (its own first). Several roots is a group.
+  const list = st.openWorkspaces.map((wid) => {
+    const roots = rootsOfWid(wid, st.sessions)
+    return {
+      path: pathOf(wid),
+      active: wid === st.activeWorkspace,
+      group: roots.length > 1,
+      roots
+    }
+  })
   return JSON.stringify(list)
 }
 

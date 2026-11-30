@@ -82,26 +82,16 @@ function RootRow({ path }: { path: string }): JSX.Element {
   )
 }
 
-// A grouped workspace's root folders. Hidden behind one long button under the name;
-// opened, each folder shows its path and its git state.
-function WorkspaceRoots({ roots }: { roots: string[] }): JSX.Element | null {
-  const t = useT()
-  const [open, setOpen] = useState(false)
-  if (roots.length <= 1) return null
+// A grouped workspace's root folders, listed under its name while the count badge on
+// the name row is open. Indented less than the chats, so they read as the card's own
+// detail, not as one more agent.
+function WorkspaceRoots({ roots, open }: { roots: string[]; open: boolean }): JSX.Element | null {
+  if (roots.length <= 1 || !open) return null
   return (
     <div className="ws-roots">
-      <button
-        className="ws-roots-btn"
-        aria-expanded={open}
-        onClick={(e) => {
-          e.stopPropagation()
-          setOpen((o) => !o)
-        }}
-      >
-        <span>{open ? t('ws.rootsHide') : t('ws.rootsShow')}</span>
-        {open ? <ChevronDown size={11} aria-hidden /> : <ChevronRight size={11} aria-hidden />}
-      </button>
-      {open && roots.map((r) => <RootRow key={r} path={r} />)}
+      {roots.map((r) => (
+        <RootRow key={r} path={r} />
+      ))}
     </div>
   )
 }
@@ -333,6 +323,8 @@ function WorkspaceCard({
   // A single-folder workspace is the folder: its repo's picture, branch and changes.
   // With several folders the icon is the workspace's own, and no git state shows.
   const single = roots.length <= 1
+  // The count badge on the name row folds the root list under the name.
+  const [rootsOpen, setRootsOpen] = useState(false)
   const [git, setGit] = useState<{ branch: string | null; dirty: number; repo: RepoRef | null } | null>(null)
   const [avatarFailed, setAvatarFailed] = useState(false)
   const avatar = single ? avatarUrl(git?.repo ?? null, 48) : null
@@ -543,6 +535,20 @@ function WorkspaceCard({
             {name}
           </span>
         )}
+        {roots.length > 1 && (
+          <button
+            className="ws-roots-badge"
+            aria-expanded={rootsOpen}
+            title={t('ws.rootsCount', { n: roots.length })}
+            onClick={(e) => {
+              e.stopPropagation()
+              setRootsOpen((o) => !o)
+            }}
+          >
+            {rootsOpen ? <ChevronDown size={9} /> : <ChevronRight size={9} />}
+            {roots.length}
+          </button>
+        )}
         <StatusIcon kind={cardStatus} />
         {index < 9 && metaHeld && (
           <span className="flex-none animate-[pop-in_var(--dur-fast)_ease] text-[10px] tabular-nums text-[var(--fg-dim)]">
@@ -562,7 +568,7 @@ function WorkspaceCard({
           )}
         </div>
       )}
-      <WorkspaceRoots roots={roots} />
+      <WorkspaceRoots roots={roots} open={rootsOpen} />
       {agents.length > 0 && (
         <div className="mt-1 flex flex-col gap-0.5">
           {/* A team reads as a team. Flat, five members of one group sat among

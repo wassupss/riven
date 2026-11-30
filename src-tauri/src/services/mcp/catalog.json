@@ -22,7 +22,7 @@
   },
   {
    "name": "riven_panels",
-   "description": "List riven's current panels (dock panes): id, kind and title, so you understand the workspace layout.",
+   "description": "List riven's current panels (dock panes): id, kind, title and `root`, the folder each one works in. A workspace can hold several root folders; check each panel's root before you act in it.",
    "inputSchema": {
     "type": "object",
     "properties": {}
@@ -32,7 +32,7 @@
   },
   {
    "name": "riven_open_panel",
-   "description": "Open a panel. kind: editor|terminal|chat|search|git|preview|changes|db. For an agent use kind=chat: `agent` claude|codex, `model` (claude: opus|sonnet|haiku|fable; codex: gpt-5.6-terra|gpt-5.6-luna|gpt-5.5), `title`. `message` is sent as its first prompt without waiting; for an answer, omit it and call riven_ask_agent. Use kind=terminal with `command` only for non-agent commands or on user request. `dir`: right|below|left|above. Returns pane id.",
+   "description": "Open a panel. kind: editor|terminal|chat|search|git|explorer|preview|changes|db. For an agent use kind=chat: `agent` claude|codex, `model` (claude: opus|sonnet|haiku|fable; codex: gpt-5.6-terra|gpt-5.6-luna|gpt-5.5), `title`. `message` is sent as its first prompt without waiting; for an answer, omit it and call riven_ask_agent. Use kind=terminal with `command` only for non-agent commands or on user request. `dir`: right|below|left|above. `root`: the root folder the panel works in (a path from riven_workspaces). Required when the workspace has several roots; terminal, chat, git, search and explorer take it. Returns pane id.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -55,6 +55,9 @@
       "type": "string"
      },
      "title": {
+      "type": "string"
+     },
+     "root": {
       "type": "string"
      }
     },
@@ -84,7 +87,7 @@
   },
   {
    "name": "riven_workspaces",
-   "description": "List open workspaces (folders) and which one is active.",
+   "description": "List open workspaces and which one is active. Each has `roots`: the folders it holds (the first is its own folder). A workspace with several roots is a group of folders used together; `group` is true then. Open a panel in one root with riven_open_panel's `root`.",
    "inputSchema": {
     "type": "object",
     "properties": {}
@@ -932,7 +935,7 @@
     "riven_workspaces",
     "riven_open_workspace"
    ],
-   "- riven\uc758 \ud328\ub110/\uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4\ub97c \ud30c\uc545\u00b7\uc870\uc791\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4: riven_panels(\ud604\uc7ac \ud328\ub110 \ubaa9\ub85d), riven_open_panel(kind, command?, dir?), riven_close_panel(id), riven_workspaces, riven_open_workspace(path). \uc5d0\uc774\uc804\ud2b8(Claude Code\u00b7Codex)\ub97c \uc0c8\ub85c \ub744\uc6b8 \ub550 \ud130\ubbf8\ub110\uc774 \uc544\ub2c8\ub77c \ucc44\ud305 \ud328\ub110\ub85c \uc5fd\ub2c8\ub2e4: riven_open_panel(kind='chat', agent='codex', message='\uccab \uc9c0\uc2dc', dir='right') \u2014 \ub3cc\ub824\ubc1b\uc740 \ud328\ub110 id\ub85c riven_ask_agent\ub97c \uc4f8 \uc218 \uc788\uc2b5\ub2c8\ub2e4. \ud130\ubbf8\ub110(kind='terminal', command=...)\uc740 \uc0ac\uc6a9\uc790\uac00 \ud130\ubbf8\ub110/CLI\ub97c \uc6d0\ud560 \ub54c\ub098 \uc5d0\uc774\uc804\ud2b8\uac00 \uc544\ub2cc \uba85\ub839\uc5d0\ub9cc \uc501\ub2c8\ub2e4."
+   "- riven\uc758 \ud328\ub110/\uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4\ub97c \ud30c\uc545\u00b7\uc870\uc791\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4: riven_panels(\ud604\uc7ac \ud328\ub110 \ubaa9\ub85d, \uac01 \ud328\ub110\uc758 root \ud3ec\ud568), riven_open_panel(kind, command?, dir?, root?), riven_close_panel(id), riven_workspaces(\uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4\uc640 roots: \uadf8\ub8f9\uc774\uba74 \uc5ec\ub7ec \ud3f4\ub354), riven_open_workspace(path). \ub8e8\ud2b8\uac00 \uc5ec\ub7ff\uc778 \uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4\uc5d0\uc11c\ub294 riven_open_panel\uc5d0 root(riven_workspaces\uc758 roots \uc911 \ud558\ub098)\ub97c \uc8fc\uc138\uc694. \uc8fc\uc9c0 \uc54a\uc73c\uba74 \ud328\ub110\uc774 \uc5b4\ub290 \ud3f4\ub354\uc5d0\uc11c \uc5f4\ub9b4\uc9c0 \ud5f7\uac08\ub9b4 \uc218 \uc788\uc2b5\ub2c8\ub2e4. \uc5d0\uc774\uc804\ud2b8(Claude Code\u00b7Codex)\ub97c \uc0c8\ub85c \ub744\uc6b8 \ub550 \ud130\ubbf8\ub110\uc774 \uc544\ub2c8\ub77c \ucc44\ud305 \ud328\ub110\ub85c \uc5fd\ub2c8\ub2e4: riven_open_panel(kind='chat', agent='codex', message='\uccab \uc9c0\uc2dc', dir='right') \u2014 \ub3cc\ub824\ubc1b\uc740 \ud328\ub110 id\ub85c riven_ask_agent\ub97c \uc4f8 \uc218 \uc788\uc2b5\ub2c8\ub2e4. \ud130\ubbf8\ub110(kind='terminal', command=...)\uc740 \uc0ac\uc6a9\uc790\uac00 \ud130\ubbf8\ub110/CLI\ub97c \uc6d0\ud560 \ub54c\ub098 \uc5d0\uc774\uc804\ud2b8\uac00 \uc544\ub2cc \uba85\ub839\uc5d0\ub9cc \uc501\ub2c8\ub2e4."
   ],
   [
    [
