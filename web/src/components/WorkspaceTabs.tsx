@@ -47,7 +47,10 @@ function RootRow({ ws, path, isPrimary }: { ws: string; path: string; isPrimary:
   return (
     <div className="ws-root">
       <span className="ws-root-text" title={path}>
-        <span className="ws-root-name">{name}</span>
+        <span className="ws-root-name">
+          <Folder size={10} className="ws-root-icon" aria-hidden />
+          {name}
+        </span>
         <span className="ws-root-path">{shortenPath(path)}</span>
       </span>
       <span className="ws-root-acts">
@@ -109,14 +112,17 @@ function WorkspaceRoots({ ws, roots }: { ws: string; roots: string[] }): JSX.Ele
     saveRootsCollapsed(set)
   }
   const primary = pathOf(ws)
+  const rows = roots.map((r) => <RootRow key={r} ws={ws} path={r} isPrimary={r === primary} />)
+  // A workspace with one folder (the usual case) shows that folder alone: a count
+  // header would only label the obvious. Folding is for several folders.
+  if (roots.length <= 1) return <div className="ws-roots">{rows}</div>
   return (
     <div className="ws-roots">
       <button className="ws-roots-toggle" aria-expanded={!collapsed} onClick={toggle}>
         {collapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
         <span>{t('ws.rootsCount', { n: roots.length })}</span>
       </button>
-      {!collapsed &&
-        roots.map((r) => <RootRow key={r} ws={ws} path={r} isPrimary={r === primary} />)}
+      {!collapsed && rows}
     </div>
   )
 }

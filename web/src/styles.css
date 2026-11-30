@@ -1363,11 +1363,19 @@ select {
   min-width: 0;
 }
 .ws-root-name {
-  color: var(--fg);
-  font-weight: 550;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--fg-dim);
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.ws-root-icon {
+  flex: none;
+  opacity: 0.8;
 }
 .ws-root-path {
   font-size: var(--text-2xs);
