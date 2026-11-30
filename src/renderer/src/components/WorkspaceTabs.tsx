@@ -126,11 +126,11 @@ export default function WorkspaceTabs(): JSX.Element {
           that used to be here — "패널 추가" — moved to the right-click menu on
           a workspace, which is what it acts on anyway. */}
       <nav className="rail-menu" aria-label={t('ws.title')}>
-        <ScheduleMenu />
         <button className="rail-add" onClick={pick}>
           <Plus size={14} />
           <span>{t('ws.add')}</span>
         </button>
+        <ScheduleMenu />
       </nav>
       <div className="rail-label">
         <span>{t('ws.title')}</span>
