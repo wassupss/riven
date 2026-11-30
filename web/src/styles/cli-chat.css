@@ -24,6 +24,13 @@
 .cli-chat-spacer {
   flex: 1 1 auto;
 }
+.cli-chat-term-bar {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--hairline);
+}
 .cli-chat-term {
   flex: 1 1 auto;
   min-height: 0;

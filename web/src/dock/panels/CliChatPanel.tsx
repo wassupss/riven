@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, MessageSquare } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import type { DockviewPanelApi } from 'dockview-core'
 import TerminalPane from '../../components/TerminalPane'
 import { useT } from '../../i18n'
@@ -561,6 +562,13 @@ export default function CliChatPanel({
 
       {state.terminal && !state.dead ? (
         <div className="cli-chat-term">
+          {/* The terminal view replaces the whole chat, composer included, so the way
+              back lives here: without it the pane could not return to the chat. */}
+          <div className="cli-chat-term-bar">
+            <Button size="sm" onClick={() => window.api.cliChat.terminal(key, false)}>
+              <MessageSquare size={13} /> {t('clichat.showChat')}
+            </Button>
+          </div>
           {/* The same pty, attached by its key: whatever the chat view cannot
               draw is answered here. */}
           <TerminalPane sessionKey={key} cwd={cwd} configDir={configDir} />
