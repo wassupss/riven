@@ -5,7 +5,6 @@ import { prettyModelId } from '../../../lib/models'
 import { MODES, modeValue, type CliState } from '../../../lib/cliChat'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { StatusIcon } from '@/components/ui/status-icon'
 
 // The CLI chat's bar: state, the conversation, model and permission mode,
 // the session list and the terminal view. Background work is the strip
@@ -30,92 +29,28 @@ export const MODE_KEY: Record<string, string> = {
 export const CODEX_MODES = ['acceptEdits', 'plan', 'bypassPermissions'] as const
 
 export default function Header({
-  cli = 'claude',
   state,
   title,
-  usedModel,
-  model,
-  mode,
-  configDir,
   sessionsOpen,
   onSessions,
-  onModel,
-  onMode,
   onTerminal,
   onRestart
 }: {
-  cli?: 'claude' | 'codex'
   state: CliState
   title: string | null
-  /** The model the last reply came from, per the transcript. */
-  usedModel: string | null
-  /** What the pane asked for ('default' = the account's). */
-  model: string
-  mode: string
-  configDir?: string
   sessionsOpen: boolean
   onSessions: () => void
-  onModel: (m: string) => void
-  onMode: (m: string) => void
   onTerminal: () => void
   onRestart: () => void
 }): JSX.Element {
   const t = useT()
-  const status = state.dead
-    ? t('clichat.exited')
-    : state.parked
-      ? t('clichat.parked')
-      : state.blocked
-        ? ''
-        : !state.ready
-          ? t('clichat.starting')
-          : state.waiting
-            ? t('clichat.waiting')
-            : state.busy
-              ? t('clichat.working')
-              : ''
-  const codex = cli === 'codex'
-  const shownMode = codex ? mode : modeValue(state.mode ?? mode)
-  const base: readonly string[] = codex ? CODEX_MODES : MODES
-  const modes: string[] = base.includes(shownMode) ? [...base] : [...base, shownMode]
   return (
     <div className="cli-chat-bar">
-      <StatusIcon
-        kind={state.busy ? 'busy' : state.waiting ? 'attn' : 'idle'}
-        size={11}
-        className="align-[-2px]"
-      />
-      <span className="cli-chat-status">{status}</span>
       {/* The session's title is the pane's tab title; repeating it here doubled the
           same words in one panel. The short id stands in only while there is no title. */}
       {!title && state.sessionId && <span className="cli-chat-session">{state.sessionId.slice(0, 8)}</span>}
       {state.restartPending && <Badge variant="warning">{t('clichat.restartPending')}</Badge>}
       <span className="cli-chat-spacer" />
-      {/* What the CLI runs with (mode, model) as one group, apart from the views. */}
-      <div className="cli-chat-group">
-        <select
-          className="chat-chip"
-          value={shownMode}
-          disabled={state.dead}
-          title={t('clichat.modeTitle')}
-          onChange={(e) => onMode(e.target.value)}
-        >
-          {modes.map((m) => (
-            <option key={m} value={m}>
-              {MODE_KEY[m] ? t(MODE_KEY[m]) : m}
-            </option>
-          ))}
-        </select>
-        <select
-          className="chat-chip"
-          value={model}
-          disabled={state.dead}
-          title={usedModel ? t('clichat.modelUsed', { model: prettyModelId(usedModel) }) : t('chat.modelTitle')}
-          onChange={(e) => onModel(e.target.value)}
-        >
-          <ModelOptions cli={cli} configDir={configDir} current={model} />
-        </select>
-      </div>
       {/* Claude Code's projects, or Codex's rollouts for this folder. */}
       <Button size="sm" variant={sessionsOpen ? 'primary' : 'default'} onClick={onSessions} title={t('chat.resumeTitle')}>
         <History size={13} />
@@ -130,6 +65,64 @@ export default function Header({
           {state.terminal ? t('clichat.showChat') : t('clichat.showTerminal')}
         </Button>
       )}
+    </div>
+  )
+}
+
+/**
+ * Mode and model of the CLI, as two quiet selects that sit in the composer, the way
+ * a chat's model picker does. They are flags of the CLI process (see the note above).
+ */
+export function CliControls({
+  cli = 'claude',
+  state,
+  usedModel,
+  model,
+  mode,
+  configDir,
+  onMode,
+  onModel
+}: {
+  cli?: 'claude' | 'codex'
+  state: CliState
+  /** The model the last reply came from, per the transcript. */
+  usedModel: string | null
+  /** What the pane asked for ('default' = the account's). */
+  model: string
+  mode: string
+  configDir?: string
+  onModel: (m: string) => void
+  onMode: (m: string) => void
+}): JSX.Element {
+  const t = useT()
+  const codex = cli === 'codex'
+  const shownMode = codex ? mode : modeValue(state.mode ?? mode)
+  const base: readonly string[] = codex ? CODEX_MODES : MODES
+  const modes: string[] = base.includes(shownMode) ? [...base] : [...base, shownMode]
+  return (
+    <div className="cli-chat-group">
+      <select
+        className="chat-chip"
+        value={shownMode}
+        disabled={state.dead}
+        title={t('clichat.modeTitle')}
+        onChange={(e) => onMode(e.target.value)}
+      >
+        {modes.map((m) => (
+          <option key={m} value={m}>
+            {MODE_KEY[m] ? t(MODE_KEY[m]) : m}
+          </option>
+        ))}
+      </select>
+      <select
+        className="chat-chip"
+        value={model}
+        disabled={state.dead}
+        title={usedModel ? t('clichat.modelUsed', { model: prettyModelId(usedModel) }) : t('chat.modelTitle')}
+        onChange={(e) => onModel(e.target.value)}
+      >
+        <ModelOptions cli={cli} configDir={configDir} current={model} />
+      </select>
     </div>
   )
 }

@@ -9,7 +9,7 @@ import { buildTurns, canSendQueued, initialModel, lastModel, MODES, modeValue, r
 import { TurnView } from './clichat/TurnView'
 import { BlockedNotice, MenuCard, PermissionCard, QuestionCard } from './clichat/Cards'
 import Composer, { type ComposerHandle, type Outgoing } from './clichat/Composer'
-import Header, { CODEX_MODES, MODE_KEY } from './clichat/Header'
+import Header, { CODEX_MODES, MODE_KEY, CliControls } from './clichat/Header'
 import { useClaudeCatalog } from '../../state/modelCatalog'
 import { modelLabel, modelsFor, pinnedModels } from '../../lib/models'
 import SessionPicker from './clichat/SessionPicker'
@@ -535,17 +535,10 @@ export default function CliChatPanel({
     >
       {paneStatus !== 'busy' && (paneStatus === 'done' || rosterDone) && <span className="chat-ring" aria-hidden />}
       <Header
-        cli={cli}
         state={state}
         title={model.title}
-        usedModel={usedModel}
-        model={shownModel}
-        mode={shownMode}
-        configDir={configDir}
         sessionsOpen={sessionsOpen}
         onSessions={() => setSessionsOpen((o) => !o)}
-        onModel={pickModel}
-        onMode={pickMode}
         onTerminal={toggleTerminal}
         onRestart={restart}
       />
@@ -696,6 +689,18 @@ export default function CliChatPanel({
             dead={state.dead}
             parked={!!state.parked}
             getTitle={() => api.title || titleRef.current}
+            controls={
+              <CliControls
+                cli={cli}
+                state={state}
+                usedModel={usedModel}
+                model={shownModel}
+                mode={shownMode}
+                configDir={configDir}
+                onModel={pickModel}
+                onMode={pickMode}
+              />
+            }
             onSubmit={(msg, now) => {
               atBottom.current = true
               submit(msg, now)

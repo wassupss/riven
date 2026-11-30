@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
 import { ArrowUp, FileText, Square, X as XIcon } from 'lucide-react'
 import { viewImage } from '../../../components/ImageLightbox'
 import { useT } from '../../../i18n'
@@ -67,11 +67,13 @@ const Composer = forwardRef<
     dead: boolean
     parked: boolean
     getTitle: () => string
+    /** The CLI's mode and model picks, shown beside the send button. */
+    controls?: ReactNode
     /** Enter (now = false) or Cmd/Ctrl+Enter (now = true). */
     onSubmit: (msg: Outgoing, now: boolean) => void
     onStop: () => void
   }
->(function Composer({ chatKey, workspace, cli, cwd, configDir, busy, dead, parked, getTitle, onSubmit, onStop }, ref): JSX.Element {
+>(function Composer({ chatKey, workspace, cli, cwd, configDir, busy, dead, parked, getTitle, controls, onSubmit, onStop }, ref): JSX.Element {
   const t = useT()
   const [input, setInput] = useState('')
   const [atts, setAtts] = useState<Attachment[]>([])
@@ -394,6 +396,7 @@ const Composer = forwardRef<
         }}
       />
       <div className="chat-actions">
+        {controls}
         <div className="chat-actions-spacer" />
         <ScheduleControl
           workspace={workspace}
