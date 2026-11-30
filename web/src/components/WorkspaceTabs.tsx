@@ -68,49 +68,42 @@ function saveChildCollapsed(set: Set<string>): void {
   }
 }
 
-// One folder of a workspace: its repo and branch, and the checkouts of that repo
-// folded under it. A root other than the workspace's own folder can be picked as the
-// active one, given an agent, or taken off the workspace.
+// One folder of a workspace: its path, the git checkout it belongs to, and its branch.
+// A root can be picked as the active one (where new panels start), given an agent,
+// or taken off the workspace. The primary folder is the workspace's own and stays.
 function RootBlock({
   path,
+  gitPath,
   branch,
   isPrimary,
   active,
-  checkouts,
-  expanded,
-  onToggle,
   onPick,
   onRemove,
-  onAgent,
-  onAddCheckout
+  onAgent
 }: {
   path: string
+  gitPath: string | null
   branch: string | null
   isPrimary: boolean
   active: boolean
-  checkouts: WorktreeItem[]
-  expanded: boolean
-  onToggle: () => void
   onPick: () => void
   onRemove: () => void
   onAgent: () => void
-  onAddCheckout: (path: string) => void
 }): JSX.Element {
   const t = useT()
   const name = path.replace(/\/+$/, '').split('/').pop() || path
   return (
     <div className={`ws-root-block${active ? ' on' : ''}`}>
       <div className="ws-root-head" title={path}>
-        <button className="ws-root-fold" onClick={onToggle} aria-expanded={expanded} disabled={checkouts.length === 0}>
-          {checkouts.length > 0 ? (expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />) : <span className="ws-root-dot" />}
-        </button>
         <button className="ws-root-pick" onClick={onPick}>
           <span className="ws-root-name">{name}</span>
+          <span className="ws-root-path">{shortenPath(path)}</span>
           <span className="ws-root-branch">
-            <GitBranch size={10} /> {branch ?? (isPrimary ? '' : 'detached')}
+            <GitBranch size={10} />
+            {branch ?? (gitPath ? '' : 'detached')}
+            {gitPath && <span className="ws-root-git">{t('ws.rootOf', { name: gitPath.split('/').pop() ?? gitPath })}</span>}
           </span>
         </button>
-        {checkouts.length > 0 && <span className="ws-root-count">{checkouts.length}</span>}
         <button className="ws-root-agent" onClick={onAgent} title={t('ws.rootAgent')}>
           <Bot size={11} />
         </button>
@@ -120,10 +113,6 @@ function RootBlock({
           </button>
         )}
       </div>
-      {expanded &&
-        checkouts.map((c) => (
-          <ClosedWorktreeRow key={c.path} path={c.path} branch={c.branch} addAsRoot onOpen={() => onAddCheckout(c.path)} />
-        ))}
     </div>
   )
 }
@@ -169,18 +158,6 @@ export default function WorkspaceTabs(): JSX.Element {
   const openWorkspace = useSession((s) => s.openWorkspace)
   const reorderWorkspace = useSession((s) => s.reorderWorkspace)
   const sessions = useSession((s) => s.sessions)
-  // Which roots' checkout lists are open, keyed by workspace + root.
-  const [expandedRoots, setExpandedRoots] = useState<Set<string>>(() => new Set())
-  const toggleRoot = useCallback(
-    (key: string) =>
-      setExpandedRoots((prev) => {
-        const next = new Set(prev)
-        if (next.has(key)) next.delete(key)
-        else next.add(key)
-        return next
-      }),
-    []
-  )
   const addRoot = useSession((s) => s.addRoot)
   const removeRoot = useSession((s) => s.removeRoot)
   const setActiveRoot = useSession((s) => s.setActiveRoot)
@@ -299,35 +276,39 @@ export default function WorkspaceTabs(): JSX.Element {
                 onDrop={() => drop(i)}
                 onDragEnd={endDrag}
               />
-              {/* The workspace's folders: its own repo, then any roots added to it. Each
-                  root folds its checkouts; a checkout not yet a root can be added from there. */}
+              {/* The workspace is a group of folders. Each root shows its folder and its git
+                  checkout; panels work inside a root. Checkouts are not listed here. */}
               <div className="ws-roots">
                 {roots.map((root) => {
-                  const isPrimary = root === primary
                   const main = mainOf[root] ?? null
                   const tree = main ? trees[main] : undefined
                   const branch = tree?.find((t) => t.path === root)?.branch ?? null
-                  const checkouts = (tree ?? []).filter((t) => !roots.includes(t.path))
                   return (
                     <RootBlock
                       key={root}
                       path={root}
+                      gitPath={main && main !== root ? main : null}
                       branch={branch}
-                      isPrimary={isPrimary}
+                      isPrimary={root === primary}
                       active={root === active}
-                      checkouts={checkouts}
-                      expanded={expandedRoots.has(`${ws}\n${root}`)}
-                      onToggle={() => toggleRoot(`${ws}\n${root}`)}
-                      onPick={() => setActiveRoot(ws, root === active && !isPrimary ? null : root)}
+                      onPick={() => setActiveRoot(ws, root === active && root !== primary ? null : root)}
                       onRemove={() => removeRoot(ws, root)}
                       onAgent={() => {
                         setActiveRoot(ws, root)
                         addCliChat(ws)
                       }}
-                      onAddCheckout={(p) => addRoot(ws, p)}
                     />
                   )
                 })}
+                <button
+                  className="ws-root-add"
+                  onClick={async () => {
+                    const picked = await window.api.workspace.pickFolder()
+                    if (picked) addRoot(ws, picked)
+                  }}
+                >
+                  <Plus size={11} /> {t('ws.addFolder')}
+                </button>
               </div>
             </div>
           )

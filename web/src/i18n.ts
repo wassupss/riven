@@ -928,6 +928,8 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'ws.rootAgent': { ko: '이 루트에서 에이전트 열기', en: 'Open an agent in this root' },
   'ws.addRoot': { ko: '+ 루트', en: '+ root' },
   'ws.openIt': { ko: '열기', en: 'Open' },
+  'ws.addFolder': { ko: '폴더 추가', en: 'Add folder' },
+  'ws.rootOf': { ko: '{name} 체크아웃', en: 'checkout of {name}' },
   'ws.addRootHint': { ko: '클릭하면 이 워크스페이스의 루트로 추가', en: 'Click to add as a root of this workspace' },
   'tab.closePanel': { ko: '패널 닫기', en: 'Close panel' },
   'tab.closeAllTabs': { ko: '탭 전부 닫기', en: 'Close all tabs' },
