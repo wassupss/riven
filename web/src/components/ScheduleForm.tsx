@@ -5,7 +5,7 @@ import { Button, NumberInput, Segmented, Select, TextArea, TextInput } from './u
 import { listAgents } from '../state/agents'
 import { useJobs, type Job, type JobTarget } from '../state/jobs'
 import { nextRun, triggerLabel, untilLabel, type Trigger } from '../lib/schedule'
-import ModelOptions from './ModelOptions'
+import { ModelSelect } from './ModelOptions'
 import TimeField, { MinuteSelect } from './TimeField'
 import { claudeConfigDirFor } from '../state/settings'
 
@@ -197,9 +197,7 @@ export default function ScheduleForm({
           </Select>
         )}
         {!targetPane && (
-          <Select className="col-span-2" value={model} onChange={(e) => setModel(e.target.value)}>
-            <ModelOptions cli={cli} configDir={claudeConfigDirFor(workspace)} current={model} />
-          </Select>
+          <ModelSelect cli={cli} configDir={claudeConfigDirFor(workspace)} current={model} className="col-span-2" value={model} onChange={(e) => setModel(e.target.value)} />
         )}
       </div>
 

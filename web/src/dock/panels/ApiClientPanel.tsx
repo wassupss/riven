@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Select } from '@/components/ui/Controls'
 import '../../styles/api-panel.css'
 import { useApiTarget } from '../../state/apiTarget'
 import { useT } from '../../i18n'
@@ -640,7 +641,7 @@ export default function ApiClientPanel(): JSX.Element {
       {/* ---------------- main ---------------- */}
       <div className="apc-main">
         <div className="apc-urlbar">
-          <select
+          <Select
             className="ui-select apc-method-sel"
             value={method}
             onChange={(e) => setMethod(e.target.value)}
@@ -650,7 +651,7 @@ export default function ApiClientPanel(): JSX.Element {
                 {m}
               </option>
             ))}
-          </select>
+          </Select>
           <input
             className="ui-input apc-url"
             value={url}
@@ -776,7 +777,7 @@ export default function ApiClientPanel(): JSX.Element {
             <div className="apc-auth-grid">
               <div className="apc-field">
                 <span className="apc-flabel">{t('api.authType', 'Type')}</span>
-                <select
+                <Select
                   className="ui-select"
                   value={auth.type}
                   onChange={(e) => setAuth((a) => ({ ...a, type: e.target.value as AuthType }))}
@@ -785,7 +786,7 @@ export default function ApiClientPanel(): JSX.Element {
                   <option value="bearer">Bearer Token</option>
                   <option value="basic">Basic Auth</option>
                   <option value="apikey">API Key</option>
-                </select>
+                </Select>
               </div>
 
               {auth.type === 'bearer' && (

@@ -30,6 +30,24 @@ describe('shared controls', () => {
     expect(html).toContain('pr-[26px]')
   })
 
+  it('select shows the selected option label, reading native option and optgroup children', () => {
+    const html = renderToStaticMarkup(
+      <Select value="b" onChange={() => {}}>
+        <option value="a">Alpha</option>
+        <optgroup label="Group">
+          <option value="b">Bravo</option>
+        </optgroup>
+      </Select>
+    )
+    expect(html).toContain('Bravo')
+    expect(html).not.toContain('>Alpha<')
+  })
+
+  it('select shows its placeholder when nothing is chosen', () => {
+    const html = renderToStaticMarkup(<Select value="" placeholder="고르기" options={[{ value: 'x', label: 'X' }]} />)
+    expect(html).toContain('고르기')
+  })
+
   it('textarea keeps its minimum height and vertical resize', () => {
     const html = renderToStaticMarkup(<TextArea rows={3} />)
     expect(html).toContain('min-h-[72px]')

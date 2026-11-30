@@ -1,5 +1,6 @@
 import { History, MessageSquare, RotateCcw, SquareTerminal } from 'lucide-react'
-import ModelOptions from '../../../components/ModelOptions'
+import { Select } from '@/components/ui/Controls'
+import { ModelSelect } from '../../../components/ModelOptions'
 import { useT } from '../../../i18n'
 import { prettyModelId } from '../../../lib/models'
 import { MODES, modeValue, type CliState } from '../../../lib/cliChat'
@@ -106,7 +107,7 @@ export function CliControls({
         </span>
       )}
     <div className="cli-chat-group">
-      <select
+      <Select
         className="chat-chip"
         value={shownMode}
         disabled={state.dead}
@@ -118,16 +119,12 @@ export function CliControls({
             {MODE_KEY[m] ? t(MODE_KEY[m]) : m}
           </option>
         ))}
-      </select>
-      <select
-        className="chat-chip"
+      </Select>
+      <ModelSelect cli={cli} configDir={configDir} current={model} className="chat-chip"
         value={model}
         disabled={state.dead}
         title={usedModel ? t('clichat.modelUsed', { model: prettyModelId(usedModel) }) : t('chat.modelTitle')}
-        onChange={(e) => onModel(e.target.value)}
-      >
-        <ModelOptions cli={cli} configDir={configDir} current={model} />
-      </select>
+        onChange={(e) => onModel(e.target.value)} />
       </div>
       {/* Claude Code's projects, or Codex's rollouts for this folder. */}
       <Button

@@ -12,7 +12,7 @@ import {
 import type { PetBrief } from '../state/pet'
 import { useSession, workspaceName, pathOf } from '../state/session'
 import { Button, Segmented, Select, Switch, TextArea } from './ui/Controls'
-import ModelOptions from './ModelOptions'
+import { ModelSelect } from './ModelOptions'
 import { SettingsRow } from './ui/settings-row'
 
 // ---------------------------------------------------------------------------
@@ -87,9 +87,7 @@ export default function PetAssistantSettings({
         <div className="pas-grid">
           <label className="pas-field">
             <span className="pas-label">{t('pet.assist.model')}</span>
-            <Select value={cfg.model} onChange={(e) => set({ model: e.target.value })}>
-              <ModelOptions cli="claude" current={cfg.model} />
-            </Select>
+            <ModelSelect cli="claude" current={cfg.model} value={cfg.model} onChange={(e) => set({ model: e.target.value })} />
           </label>
           <label className="pas-field">
             <span className="pas-label">{t('pet.assist.permission')}</span>

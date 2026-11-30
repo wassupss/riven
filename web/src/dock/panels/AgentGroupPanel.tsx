@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Select } from '@/components/ui/Controls'
 import {
   Plus,
   X,
@@ -33,7 +34,7 @@ import { askAnyAgent, rosterEntry } from '../../state/askAgent'
 import { rosterFor, useRoster } from '../../state/roster'
 import { useGoals, goalsFor, type Goal } from '../../state/goals'
 import { modelForCli, type Cli } from '../../lib/models'
-import ModelOptions from '../../components/ModelOptions'
+import { ModelSelect } from '../../components/ModelOptions'
 import { claudeConfigDirFor } from '../../state/settings'
 import { usePipelines, type PipelineDef } from '../../state/pipelines'
 import { useT, type TFn } from '../../i18n'
@@ -559,7 +560,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
   const agentSelectEl = (value: string, onChange: (v: string) => void): JSX.Element => (
     <div className="agp-card-row">
       <label className="agp-card-label">{t('team.agent')}</label>
-      <select className="ui-select" value={value} onChange={(e) => onChange(e.target.value)}>
+      <Select className="ui-select" value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{t('team.agentNone')}</option>
         {agentDefs.map((a) => (
           <option key={a.name} value={a.name}>
@@ -571,7 +572,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
             {t('team.agentEmpty')}
           </option>
         )}
-      </select>
+      </Select>
     </div>
   )
 
@@ -1127,7 +1128,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                     />
                     <div className="agp-card-row">
                       <label className="agp-card-label">{t('team.agentCli')}</label>
-                      <select
+                      <Select
                         className="ui-select"
                         value={d.cli}
                         onChange={(e) => {
@@ -1139,26 +1140,22 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                       >
                         <option value="claude">Claude</option>
                         <option value="codex">Codex</option>
-                      </select>
+                      </Select>
                     </div>
                     <div className="agp-card-row">
                       <label className="agp-card-label">{t('team.model')}</label>
-                      <select
-                        className="ui-select"
+                      <ModelSelect cli={d.cli} configDir={cfgDir} current={d.model} className="ui-select"
                         value={d.model}
-                        onChange={(e) => setDraft(i, { model: e.target.value })}
-                      >
-                        <ModelOptions cli={d.cli} configDir={cfgDir} current={d.model} />
-                      </select>
+                        onChange={(e) => setDraft(i, { model: e.target.value })} />
                     </div>
                     <div className="agp-card-row">
                       <label className="agp-card-label">{t('team.reportsTo')}</label>
                       {i === 0 ? (
-                        <select className="ui-select" disabled value="">
+                        <Select className="ui-select" disabled value="">
                           <option value="">{t('team.noParent')}</option>
-                        </select>
+                        </Select>
                       ) : (
-                        <select
+                        <Select
                           className="ui-select"
                           value={d.parent ?? 0}
                           onChange={(e) => setDraft(i, { parent: Number(e.target.value) })}
@@ -1170,7 +1167,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                               </option>
                             )
                           )}
-                        </select>
+                        </Select>
                       )}
                     </div>
                     {agentSelectEl(d.agent, (v) => setDraft(i, { agent: v }))}
@@ -1231,7 +1228,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                         </button>
                       )}
                     </div>
-                    <select
+                    <Select
                       className="ui-select"
                       value={st.cli}
                       onChange={(e) => {
@@ -1241,14 +1238,10 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                     >
                       <option value="claude">Claude</option>
                       <option value="codex">Codex</option>
-                    </select>
-                    <select
-                      className="ui-select"
+                    </Select>
+                    <ModelSelect cli={st.cli} configDir={cfgDir} current={st.model} className="ui-select"
                       value={st.model}
-                      onChange={(e) => setStage(i, { model: e.target.value })}
-                    >
-                      <ModelOptions cli={st.cli} configDir={cfgDir} current={st.model} />
-                    </select>
+                      onChange={(e) => setStage(i, { model: e.target.value })} />
                     <textarea
                       className="ui-textarea agp-stage-role"
                       value={st.role}
@@ -1354,7 +1347,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                     />
                     <div className="agp-card-row">
                       <label className="agp-card-label">{t('team.agentCli')}</label>
-                      <select
+                      <Select
                         className="ui-select"
                         value={m.cli ?? 'claude'}
                         onChange={(e) => {
@@ -1367,28 +1360,24 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                       >
                         <option value="claude">Claude</option>
                         <option value="codex">Codex</option>
-                      </select>
+                      </Select>
                     </div>
                     <div className="agp-card-row">
                       <label className="agp-card-label">{t('team.model')}</label>
-                      <select
-                        className="ui-select"
+                      <ModelSelect cli={m.cli} configDir={cfgDir} current={m.model} className="ui-select"
                         value={m.model}
                         onChange={(e) =>
                           updateMember(workspace, shown.group, m.chatKey, { model: e.target.value })
-                        }
-                      >
-                        <ModelOptions cli={m.cli} configDir={cfgDir} current={m.model} />
-                      </select>
+                        } />
                     </div>
                     <div className="agp-card-row">
                       <label className="agp-card-label">{t('team.reportsTo')}</label>
                       {i === 0 ? (
-                        <select className="ui-select" disabled value="">
+                        <Select className="ui-select" disabled value="">
                           <option value="">{t('team.noParent')}</option>
-                        </select>
+                        </Select>
                       ) : (
-                        <select
+                        <Select
                           className="ui-select"
                           value={m.parent ?? 0}
                           onChange={(e) =>
@@ -1404,7 +1393,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                               </option>
                             )
                           )}
-                        </select>
+                        </Select>
                       )}
                     </div>
                     {agentSelectEl(m.agent ?? '', (v) =>

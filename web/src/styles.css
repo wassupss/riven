@@ -2260,7 +2260,8 @@ select {
   background: var(--bg-2);
   resize: vertical;
 }
-.ui-select {
+/* The native arrow, for a real <select> only; the dropdown draws its own chevron. */
+select.ui-select {
   cursor: pointer;
   padding-right: 26px;
   appearance: none;

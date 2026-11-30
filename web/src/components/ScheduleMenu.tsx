@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Select } from '@/components/ui/Controls'
 import { Clock, Plus, ListChecks } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -158,7 +159,7 @@ export default function ScheduleMenu(): JSX.Element {
               <div className="addws-body">
                 <label className="addws-field">
                   <span className="addws-label">{t('sched.workspace')}</span>
-                  <select
+                  <Select
                     className="addws-input"
                     value={target ?? ''}
                     onChange={(e) => setNewWs(e.target.value)}
@@ -168,7 +169,7 @@ export default function ScheduleMenu(): JSX.Element {
                         {workspaceName(ws, names)} · {lastTwo(pathOf(ws))}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 {target && (
                   // Saving returns to the list, the same as editing does, so the new job is

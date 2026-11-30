@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Select } from '@/components/ui/Controls'
 import { useSession, pathOf } from '../../state/session'
 import { useAgentEdits, cacheSet, cacheGet } from '../../state/agentEdits'
 import { ensureEditor } from '../registry'
@@ -213,14 +214,14 @@ export default function GitPanel({
   const repoPicker =
     repos.length > 0 ? (
       <div className="git-repos">
-        <select className="git-repo-select" value={repo} onChange={(e) => setRepo(e.target.value)}>
+        <Select className="git-repo-select" value={repo} onChange={(e) => setRepo(e.target.value)}>
           {repos.map((r) => (
             <option key={r.path} value={r.path}>
               {r.name}
               {r.branch ? ` · ${r.branch}` : ''}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
     ) : null
 

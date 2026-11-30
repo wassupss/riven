@@ -17,7 +17,6 @@ import { useRemote } from '../state/remote'
 import AboutTab from './AboutTab'
 import OsPermissions from './OsPermissions'
 import PetNestSettings from './PetNestSettings'
-import ModelOptions from './ModelOptions'
 import { useT } from '../i18n'
 import { BUILTIN_TOOLS } from '../lib/tools'
 import PanelBgEditor, { BgThumb } from './PanelBgEditor'
@@ -510,7 +509,7 @@ export default function SettingsModal(): JSX.Element | null {
                   />
                 </SettingsRow>
                 <SettingsRow title={t('settings.termCursorStyle')}>
-                  <select
+                  <Select
                     className="ui-select"
                     value={settings.terminalCursorStyle}
                     onChange={(e) => upd('terminalCursorStyle', e.target.value as 'block')}
@@ -518,7 +517,7 @@ export default function SettingsModal(): JSX.Element | null {
                     <option value="block">{t('settings.cursorBlock')}</option>
                     <option value="bar">{t('settings.cursorBar')}</option>
                     <option value="underline">{t('settings.cursorUnderline')}</option>
-                  </select>
+                  </Select>
                 </SettingsRow>
                 <ToggleRow
                   title={t('settings.termCursorBlink')}

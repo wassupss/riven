@@ -1,4 +1,5 @@
 import { useT } from '../i18n'
+import { Select } from '@/components/ui/Controls'
 
 // A time as three selects: 오전/오후, hour, minute.
 //
@@ -18,14 +19,14 @@ export function MinuteSelect({
   const t = useT()
   const options = MINUTES.includes(minute) ? MINUTES : [...MINUTES, minute].sort((a, b) => a - b)
   return (
-    <select className="sf-sel" value={minute} aria-label={t('sched.minute')} onChange={(e) => onChange(Number(e.target.value))}>
+    <Select className="sf-sel" value={minute} aria-label={t('sched.minute')} onChange={(e) => onChange(Number(e.target.value))}>
       {options.map((m) => (
         <option key={m} value={m}>
           {String(m).padStart(2, '0')}
           {t('sched.minute')}
         </option>
       ))}
-    </select>
+    </Select>
   )
 }
 
@@ -44,7 +45,7 @@ export default function TimeField({
   const to24 = (h: number, isPm: boolean): number => (h % 12) + (isPm ? 12 : 0)
   return (
     <span className="tf">
-      <select
+      <Select
         className="sf-sel"
         value={pm ? 'pm' : 'am'}
         aria-label={t('sched.time')}
@@ -52,8 +53,8 @@ export default function TimeField({
       >
         <option value="am">{t('sched.am')}</option>
         <option value="pm">{t('sched.pm')}</option>
-      </select>
-      <select
+      </Select>
+      <Select
         className="sf-sel"
         value={h12}
         aria-label={t('sched.hour')}
@@ -65,7 +66,7 @@ export default function TimeField({
             {t('sched.hour')}
           </option>
         ))}
-      </select>
+      </Select>
       <MinuteSelect minute={minute} onChange={(m) => onChange(hour, m)} />
     </span>
   )

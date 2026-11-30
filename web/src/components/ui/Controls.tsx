@@ -1,10 +1,10 @@
-import type { ReactNode, SelectHTMLAttributes, InputHTMLAttributes, TextareaHTMLAttributes, ButtonHTMLAttributes } from 'react'
+import type { ReactNode, InputHTMLAttributes, TextareaHTMLAttributes, ButtonHTMLAttributes } from 'react'
 import { Button as UiButton } from './button'
 import { Input } from './input'
 import { Textarea } from './textarea'
 import { Switch as UiSwitch } from './switch'
 import { Segmented as UiSegmented } from './segmented'
-import { Select as UiSelect } from './select'
+import { Select as UiSelect, type SelectProps } from './select'
 
 // Shared form controls with ONE consistent look + height (var(--ctl-h)). Use
 // these everywhere instead of hand-rolled input/button/select markup so every
@@ -41,7 +41,7 @@ export function TextArea(props: TextareaHTMLAttributes<HTMLTextAreaElement>): JS
   return <Textarea {...props} />
 }
 
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>): JSX.Element {
+export function Select(props: SelectProps): JSX.Element {
   return <UiSelect {...props} />
 }
 

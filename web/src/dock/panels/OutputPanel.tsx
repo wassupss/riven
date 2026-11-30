@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Select } from '@/components/ui/Controls'
 import { Trash2 } from 'lucide-react'
 import { useOutput, initOutputCapture, LSP_CHANNEL } from '../../state/outputLog'
 import { useT } from '../../i18n'
@@ -39,13 +40,13 @@ export default function OutputPanel({ workspace }: { workspace: string }): JSX.E
   return (
     <div className="out-panel">
       <div className="out-toolbar">
-        <select className="out-channel" value={channel} onChange={(e) => setChannel(e.target.value)}>
+        <Select className="out-channel" value={channel} onChange={(e) => setChannel(e.target.value)}>
           {(names.length ? names : [LSP_CHANNEL]).map((n) => (
             <option key={n} value={n}>
               {n}
             </option>
           ))}
-        </select>
+        </Select>
         <div className="out-spacer" />
         <button className="out-clear" title={t('output.clear')} onClick={() => clear(channel)}>
           <Trash2 size={13} />
