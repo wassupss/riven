@@ -226,6 +226,8 @@ const UNSHIFTED: Record<string, string> = {
   Minus: '-', Period: '.', Quote: "'", Semicolon: ';', Slash: '/', Space: ' '
 }
 for (let i = 0; i < 10; i++) UNSHIFTED[`Digit${i}`] = String(i)
+// Letters too: a Ctrl+letter (Ctrl+C, Ctrl+D, ...) is encoded from this base character.
+for (let i = 0; i < 26; i++) UNSHIFTED[`Key${String.fromCharCode(65 + i)}`] = String.fromCharCode(97 + i)
 for (let i = 0; i < 26; i++) UNSHIFTED[`Key${String.fromCharCode(65 + i)}`] = String.fromCharCode(97 + i)
 
 // ---- box drawing ----------------------------------------------------------------
