@@ -261,6 +261,36 @@
 .cli-chat-bar .chat-chip {
   max-width: 140px;
 }
+/* The bar's controls share one height. The mode and model pickers sit in one
+   bordered group; the history and terminal buttons stand apart from it. */
+.cli-chat-bar {
+  min-height: 38px;
+  padding: 6px 10px;
+}
+.cli-chat-bar > button {
+  height: 26px;
+}
+.cli-chat-group {
+  display: inline-flex;
+  align-items: stretch;
+  height: 26px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.cli-chat-group .chat-chip {
+  height: 100%;
+  max-width: 180px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--text-xs);
+}
+.cli-chat-group .chat-chip + .chat-chip {
+  border-left: 1px solid var(--edge);
+}
 /* The person's message: thumbnails of its images, chips for @-files. */
 .cli-chat-thumbs {
   display: flex;

@@ -95,28 +95,31 @@ export default function Header({
       )}
       {state.restartPending && <Badge variant="warning">{t('clichat.restartPending')}</Badge>}
       <span className="cli-chat-spacer" />
-      <select
-        className="chat-chip"
-        value={shownMode}
-        disabled={state.dead}
-        title={t('clichat.modeTitle')}
-        onChange={(e) => onMode(e.target.value)}
-      >
-        {modes.map((m) => (
-          <option key={m} value={m}>
-            {MODE_KEY[m] ? t(MODE_KEY[m]) : m}
-          </option>
-        ))}
-      </select>
-      <select
-        className="chat-chip"
-        value={model}
-        disabled={state.dead}
-        title={usedModel ? t('clichat.modelUsed', { model: prettyModelId(usedModel) }) : t('chat.modelTitle')}
-        onChange={(e) => onModel(e.target.value)}
-      >
-        <ModelOptions cli={cli} configDir={configDir} current={model} />
-      </select>
+      {/* What the CLI runs with (mode, model) as one group, apart from the views. */}
+      <div className="cli-chat-group">
+        <select
+          className="chat-chip"
+          value={shownMode}
+          disabled={state.dead}
+          title={t('clichat.modeTitle')}
+          onChange={(e) => onMode(e.target.value)}
+        >
+          {modes.map((m) => (
+            <option key={m} value={m}>
+              {MODE_KEY[m] ? t(MODE_KEY[m]) : m}
+            </option>
+          ))}
+        </select>
+        <select
+          className="chat-chip"
+          value={model}
+          disabled={state.dead}
+          title={usedModel ? t('clichat.modelUsed', { model: prettyModelId(usedModel) }) : t('chat.modelTitle')}
+          onChange={(e) => onModel(e.target.value)}
+        >
+          <ModelOptions cli={cli} configDir={configDir} current={model} />
+        </select>
+      </div>
       {/* Claude Code's projects, or Codex's rollouts for this folder. */}
       <Button size="sm" variant={sessionsOpen ? 'primary' : 'default'} onClick={onSessions} title={t('chat.resumeTitle')}>
         <History size={13} />
