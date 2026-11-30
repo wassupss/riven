@@ -495,15 +495,13 @@ export default function CliChatPanel({
   // A background subagent is already a row in the agents strip above (its own
   // transcript says what it is doing), so the same run must not appear here too.
   // The hook's entry does not say it is an agent in every shape, so it is matched
-  // by its description as well as by its type.
-  const liveAgentLabels = new Set(
-    Object.values(model.agents)
-      .filter((a) => !a.done)
-      .map((a) => a.description || a.agentType)
-  )
+  // by its description as well as by its type. Finished agents count too: the
+  // hook keeps the run listed after its transcript says it is done, and that
+  // second appearance is the same run.
+  const agentLabels = new Set(Object.values(model.agents).map((a) => a.description || a.agentType))
   const bg = (state.background ?? [])
     .filter((b) => b.status !== 'completed' && (b.type ?? b.task_type) !== 'local_agent')
-    .filter((b) => !liveAgentLabels.has(b.description || b.type || b.id))
+    .filter((b) => !agentLabels.has(b.description || b.type || b.id))
     .map((b) => {
       if (!bgSince.current.has(b.id)) bgSince.current.set(b.id, Date.now())
       return { id: b.id, label: b.description || b.type || b.id }
