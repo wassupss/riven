@@ -322,7 +322,7 @@ export default function App(): JSX.Element {
     <div className="app">
       <PanelGroup direction="horizontal" className="body" autoSaveId="riven:body">
         {showSidebar && (
-        <Panel id="sidebar" order={1} defaultSize={17} minSize={11} maxSize={40} className="sidebar">
+        <Panel id="sidebar" order={1} defaultSize={19} minSize={14} maxSize={40} className="sidebar">
           <div className="sidebar-inner">
             {/* Sidebar top zone: traffic-light drag area + the "add panel" action
                 (right-aligned), matching native. */}
