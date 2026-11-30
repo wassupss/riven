@@ -493,9 +493,17 @@ export default function CliChatPanel({
   const delegations = useDelegations((s) => delegationsOf(s, key))
   const bgSince = useRef(new Map<string, number>())
   // A background subagent is already a row in the agents strip above (its own
-  // transcript says what it is doing); listing it here as well showed it twice.
+  // transcript says what it is doing), so the same run must not appear here too.
+  // The hook's entry does not say it is an agent in every shape, so it is matched
+  // by its description as well as by its type.
+  const liveAgentLabels = new Set(
+    Object.values(model.agents)
+      .filter((a) => !a.done)
+      .map((a) => a.description || a.agentType)
+  )
   const bg = (state.background ?? [])
     .filter((b) => b.status !== 'completed' && (b.type ?? b.task_type) !== 'local_agent')
+    .filter((b) => !liveAgentLabels.has(b.description || b.type || b.id))
     .map((b) => {
       if (!bgSince.current.has(b.id)) bgSince.current.set(b.id, Date.now())
       return { id: b.id, label: b.description || b.type || b.id }
