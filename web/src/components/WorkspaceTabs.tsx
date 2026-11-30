@@ -37,7 +37,6 @@ import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
 function RootRow({ ws, path, isPrimary }: { ws: string; path: string; isPrimary: boolean }): JSX.Element {
   const t = useT()
   const removeRoot = useSession((s) => s.removeRoot)
-  const name = path.replace(/\/+$/, '').split('/').pop() || path
   const acts = [
     { kind: 'terminal' as const, icon: <SquareTerminal size={12} />, label: t('ws.rootTerminal') },
     { kind: 'chat' as const, icon: <MessageSquare size={12} />, label: t('ws.rootChat') },
@@ -47,8 +46,7 @@ function RootRow({ ws, path, isPrimary }: { ws: string; path: string; isPrimary:
   return (
     <div className="ws-root">
       <span className="ws-root-text" title={path}>
-        <span className="ws-root-name">{name}</span>
-        <span className="ws-root-path">{shortenPath(path)}</span>
+        {lastTwo(path)}
       </span>
       <span className="ws-root-acts">
         {acts.map((a) => (
@@ -110,14 +108,18 @@ function WorkspaceRoots({ ws, roots }: { ws: string; roots: string[] }): JSX.Ele
   }
   const primary = pathOf(ws)
   const rows = roots.map((r) => <RootRow key={r} ws={ws} path={r} isPrimary={r === primary} />)
-  // A workspace with one folder (the usual case) shows that folder alone: a count
-  // header would only label the obvious. Folding is for several folders.
+  // One folder shows alone. Several fold behind a small chevron, no label.
   if (roots.length <= 1) return <div className="ws-roots">{rows}</div>
   return (
     <div className="ws-roots">
-      <button className="ws-roots-toggle" aria-expanded={!collapsed} onClick={toggle}>
+      <button
+        className="ws-roots-toggle"
+        aria-expanded={!collapsed}
+        aria-label={t('ws.rootsCount', { n: roots.length })}
+        title={t('ws.rootsCount', { n: roots.length })}
+        onClick={toggle}
+      >
         {collapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
-        <span>{t('ws.rootsCount', { n: roots.length })}</span>
       </button>
       {!collapsed && rows}
     </div>
@@ -240,6 +242,12 @@ function fitInViewport(el: HTMLDivElement | null): void {
   el.style.overflowY = 'auto'
   const r = el.getBoundingClientRect()
   if (r.bottom > window.innerHeight - 8) el.style.top = `${Math.max(8, window.innerHeight - 8 - r.height)}px`
+}
+
+// A root's label: its last two folders, so the row reads as a place, not as a
+// repeat of the workspace's name. The full path is in the row's tooltip.
+function lastTwo(p: string): string {
+  return p.replace(/\/+$/, '').split('/').slice(-2).join('/') || p
 }
 
 function shortenPath(p: string): string {
