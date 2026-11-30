@@ -170,6 +170,17 @@
   cursor: pointer;
   transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
+.launcher-panel.on {
+  color: var(--fg);
+  border-color: var(--accent-border);
+  background: var(--accent-muted);
+}
+.launcher-panel:disabled,
+.launcher-card:disabled,
+.launcher-agent:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .launcher-panel:hover {
   background: var(--hover);
   border-color: var(--edge-strong);

@@ -15,7 +15,8 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { pickInLauncher, pickAgentInLauncher, pickCliInLauncher, type NamedPanel } from '../registry'
-import { pathOf } from '../../state/session'
+import { pathOf, rootsOfWid, useSession } from '../../state/session'
+import { lastTwo } from '../../lib/rootLabel'
 import { useT } from '../../i18n'
 import '../../styles/launcher.css'
 
@@ -29,6 +30,13 @@ export default function LauncherPanel({
   api: DockviewPanelApi
 }): JSX.Element {
   const t = useT()
+  // A workspace with several root folders asks which one the panel is for. Until it
+  // is answered, the picks below stay off, so nothing opens in a folder by accident.
+  const sessions = useSession((s) => s.sessions)
+  const roots = rootsOfWid(workspace, sessions)
+  const [picked, setPicked] = useState<string | null>(null)
+  const askRoot = roots.length > 1
+  const root = askRoot ? picked : roots[0]
   const [clis, setClis] = useState<Array<{ name: string; cmd: string }>>([])
   const [agents, setAgents] = useState<Array<{ name: string; description: string }>>([])
   useEffect(() => {
@@ -68,11 +76,34 @@ export default function LauncherPanel({
           <div className="launcher-hint">{t('launcher.hint')}</div>
         </div>
 
+        {askRoot && (
+          <>
+            <div className="launcher-sub">{t('launcher.rootAsk')}</div>
+            <div className="launcher-panels">
+              {roots.map((r) => (
+                <button
+                  key={r}
+                  title={r}
+                  className={`launcher-panel${picked === r ? ' on' : ''}`}
+                  onClick={() => setPicked(r)}
+                >
+                  <span>{lastTwo(r)}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
         {/* Detected AI agents (Claude Code, Codex, …) — the mapped CLIs. */}
         <div className="launcher-sub">{t('qp.section.agent')}</div>
         <div className="launcher-cards">
           {clis.map((c) => (
-            <button key={c.cmd} className="launcher-card" onClick={() => pickCliInLauncher(api.id, c.cmd)}>
+            <button
+              key={c.cmd}
+              className="launcher-card"
+              disabled={!root}
+              onClick={() => pickCliInLauncher(api.id, c.cmd, root ?? undefined)}
+            >
               <span className="launcher-card-icon">
                 <Bot size={16} />
               </span>
@@ -94,7 +125,8 @@ export default function LauncherPanel({
                   key={a.name}
                   className="launcher-agent"
                   title={a.description}
-                  onClick={() => pickAgentInLauncher(api.id, a.name)}
+                  disabled={!root}
+                  onClick={() => pickAgentInLauncher(api.id, a.name, root ?? undefined)}
                 >
                   <Sparkles size={14} />
                   <span>{a.name}</span>
@@ -108,7 +140,12 @@ export default function LauncherPanel({
         <div className="launcher-sub">{t('qp.section.panel')}</div>
         <div className="launcher-panels">
           {panels.map(({ kind, label, Icon }) => (
-            <button key={kind} className="launcher-panel" onClick={() => pickInLauncher(api.id, kind)}>
+            <button
+              key={kind}
+              className="launcher-panel"
+              disabled={!root}
+              onClick={() => pickInLauncher(api.id, kind, root ?? undefined)}
+            >
               <Icon size={14} />
               <span>{label}</span>
             </button>

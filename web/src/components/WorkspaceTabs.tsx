@@ -20,6 +20,7 @@ import {
 } from '../lib/avatar'
 import { groupPanes, stripGroup } from '../lib/paneGroups'
 import { avatarUrl, parseRemote, type RepoRef } from '../lib/repo'
+import { lastTwo } from '../lib/rootLabel'
 import { envFilesIn } from '../lib/envFiles'
 import { useAgentGroups, type AgentGroup } from '../state/agentGroups'
 import { useT } from '../i18n'
@@ -50,7 +51,7 @@ function RepoPic({ path }: { path: string }): JSX.Element {
   const url = avatarUrl(repo, 48)
   return (
     <span className="ws-root-pic" aria-hidden>
-      {url && !failed && <img src={url} alt="" onError={() => setFailed(true)} />}
+      {url && !failed ? <img src={url} alt="" onError={() => setFailed(true)} /> : <Folder size={10} />}
     </span>
   )
 }
@@ -58,43 +59,12 @@ function RepoPic({ path }: { path: string }): JSX.Element {
 // One root folder of a workspace: its name and path, and buttons that open a
 // panel in this folder. The workspace's own folder is the one it was opened on, so
 // it cannot be taken off.
-function RootRow({ ws, path, isPrimary }: { ws: string; path: string; isPrimary: boolean }): JSX.Element {
-  const t = useT()
-  const removeRoot = useSession((s) => s.removeRoot)
-  const acts = [
-    { kind: 'terminal' as const, icon: <SquareTerminal size={12} />, label: t('ws.rootTerminal') },
-    { kind: 'chat' as const, icon: <MessageSquare size={12} />, label: t('ws.rootChat') },
-    { kind: 'explorer' as const, icon: <Folder size={12} />, label: t('ws.rootExplorer') },
-    { kind: 'git' as const, icon: <GitBranch size={12} />, label: t('ws.rootGit') }
-  ]
+function RootRow({ path }: { path: string }): JSX.Element {
   return (
     <div className="ws-root">
       <RepoPic path={path} />
       <span className="ws-root-text" title={path}>
         {lastTwo(path)}
-      </span>
-      <span className="ws-root-acts">
-        {acts.map((a) => (
-          <button
-            key={a.kind}
-            className="ws-root-act"
-            title={a.label}
-            aria-label={a.label}
-            onClick={() => addRootPanel(a.kind, path, ws)}
-          >
-            {a.icon}
-          </button>
-        ))}
-        {!isPrimary && (
-          <button
-            className="ws-root-act"
-            title={t('ws.removeRoot')}
-            aria-label={t('ws.removeRoot')}
-            onClick={() => removeRoot(ws, path)}
-          >
-            ×
-          </button>
-        )}
       </span>
     </div>
   )
@@ -131,8 +101,7 @@ function WorkspaceRoots({ ws, roots }: { ws: string; roots: string[] }): JSX.Ele
     else set.delete(ws)
     saveRootsCollapsed(set)
   }
-  const primary = pathOf(ws)
-  const rows = roots.map((r) => <RootRow key={r} ws={ws} path={r} isPrimary={r === primary} />)
+  const rows = roots.map((r) => <RootRow key={r} path={r} />)
   // One folder: its line, nothing to fold. Several: the first folder's line folds the
   // rest into one quiet line; opened, the list shows every folder and a fold line.
   if (roots.length <= 1) return <div className="ws-roots">{rows}</div>
@@ -277,12 +246,6 @@ function fitInViewport(el: HTMLDivElement | null): void {
   if (r.bottom > window.innerHeight - 8) el.style.top = `${Math.max(8, window.innerHeight - 8 - r.height)}px`
 }
 
-// A root's label: its last two folders, so the row reads as a place, not as a
-// repeat of the workspace's name. The full path is in the row's tooltip.
-function lastTwo(p: string): string {
-  return p.replace(/\/+$/, '').split('/').slice(-2).join('/') || p
-}
-
 function shortenPath(p: string): string {
   return p.replace(/^\/(?:Users|home)\/[^/]+/, '~')
 }
@@ -391,6 +354,8 @@ function WorkspaceCard({
   const renameWorkspace = useSession((s) => s.renameWorkspace)
   const setWorkspaceColor = useSession((s) => s.setWorkspaceColor)
   const wsColor = useSession((s) => s.colors[ws])
+  // The folders added to this workspace, besides its own: each can be taken off.
+  const extraRoots = useSession((s) => (s.sessions[ws]?.extraRoots ?? []).filter((p) => p !== pathOf(ws)))
   const claudeProfiles = useSettings((s) => s.settings.claudeProfiles)
   const profileByWorkspace = useSettings((s) => s.settings.claudeProfileByWorkspace)
   const setSettings = useSettings((s) => s.set)
@@ -667,6 +632,18 @@ function WorkspaceCard({
               >
                 {t('ws.addFolder')}
               </button>
+              {extraRoots.map((r) => (
+                <button
+                  key={r}
+                  className="ctx-item"
+                  onClick={() => {
+                    setMenu(null)
+                    useSession.getState().removeRoot(ws, r)
+                  }}
+                >
+                  {t('ws.removeRootNamed', { name: lastTwo(r) })}
+                </button>
+              ))}
               <div className="ctx-sep" />
               <div className="context-label">{t('ws.envFiles')}</div>
               {envFiles.length === 0 && <div className="context-label">{t('ws.envNone')}</div>}

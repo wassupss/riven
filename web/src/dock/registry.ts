@@ -473,16 +473,22 @@ export function addTerminal(
  * A panel that works in one root folder of a workspace: a terminal, an agent chat,
  * the explorer or git. Each call makes a new panel, so a workspace can have one per root.
  */
-export function addRootPanel(kind: 'terminal' | 'chat' | 'explorer' | 'git', root: string, wid: string): void {
-  if (kind === 'terminal') return addTerminal(undefined, undefined, undefined, wid, root)
+export function addRootPanel(
+  kind: 'terminal' | 'chat' | 'explorer' | 'git',
+  root: string,
+  wid: string,
+  // A launcher (or any panel) the new one takes the place of, in its group.
+  refId?: string
+): void {
+  if (kind === 'terminal') return addTerminal(undefined, refId ? 'within' : undefined, refId, wid, root)
   if (kind === 'chat') {
-    addChat(undefined, undefined, undefined, undefined, undefined, false, undefined, undefined, wid, 'claude', root)
+    addChat(undefined, refId ? 'within' : undefined, undefined, refId, undefined, false, undefined, undefined, wid, 'claude', root)
     return
   }
   const api = dockFor(wid)
   if (!api) return
   const name = root.replace(/\/+$/, '').split('/').pop() || root
-  const ref = api.activePanel?.id
+  const ref = refId ?? api.activePanel?.id
   api.addPanel({
     id: `${kind}-${nextPaneId()}`,
     component: kind,
@@ -574,33 +580,38 @@ export function openLauncher(dir?: SplitDir): string {
 
 // The launcher's choice: open the picked kind IN the launcher's group, then remove
 // the launcher so the new panel takes its place.
-export function pickInLauncher(launcherId: string, kind: NamedPanel): void {
+export function pickInLauncher(launcherId: string, kind: NamedPanel, root?: string): void {
   const api = activeApi
   if (!api) return
-  openNamedPanel(kind, 'within', launcherId)
+  const wid = widForApi(api)
+  if (root && wid && (kind === 'terminal' || kind === 'git' || kind === 'explorer')) {
+    addRootPanel(kind, root, wid, launcherId)
+  } else {
+    openNamedPanel(kind, 'within', launcherId)
+  }
   const l = api.getPanel(launcherId)
   if (l) api.removePanel(l)
 }
 
 // Open a custom agent (.claude/agents) chat inside a launcher, replacing it.
-export function pickAgentInLauncher(launcherId: string, agent: string): void {
+export function pickAgentInLauncher(launcherId: string, agent: string, root?: string): void {
   const api = activeApi
   if (!api) return
-  addChat(undefined, 'within', undefined, launcherId, agent, false, agent)
+  addChat(undefined, 'within', undefined, launcherId, agent, false, agent, undefined, undefined, undefined, root)
   const l = api.getPanel(launcherId)
   if (l) api.removePanel(l)
 }
 
 // Launch a detected AI CLI (Claude Code, Codex, …) inside a launcher: native chat
 // when it has a driver (Claude) + the setting is on, else a terminal running it.
-export function pickCliInLauncher(launcherId: string, cmd: string): void {
+export function pickCliInLauncher(launcherId: string, cmd: string, root?: string): void {
   const api = activeApi
   if (!api) return
   const cli = nativeChatCli(cmd)
   if (cli) {
-    addChat(undefined, 'within', undefined, launcherId, undefined, undefined, undefined, undefined, undefined, cli)
+    addChat(undefined, 'within', undefined, launcherId, undefined, undefined, undefined, undefined, undefined, cli, root)
   } else {
-    addTerminal(cmd, 'within', launcherId)
+    addTerminal(cmd, 'within', launcherId, undefined, root)
   }
   const l = api.getPanel(launcherId)
   if (l) api.removePanel(l)
