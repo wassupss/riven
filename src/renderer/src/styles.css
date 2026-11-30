@@ -461,14 +461,11 @@ select {
 .dv-groupview:not(.dv-active-group) .dv-tab.dv-active-tab {
   box-shadow: inset 0 -2px 0 0 color-mix(in srgb, var(--accent) 25%, transparent);
 }
-/* The focused group is marked by a thin accent line along its tab strip, not a
-   box drawn round the whole panel: the frame made every pane look boxed in. */
+/* The focused group is marked by its active tab's underline (full accent above),
+   not by a line along the strip or a box round the panel: a second mark read as noise. */
 .dv-sash.dv-active,
 .dv-sash:hover {
   background: var(--accent) !important;
-}
-.workbench .dv-groupview.dv-active-group > .dv-tabs-and-actions-container {
-  box-shadow: inset 0 2px 0 0 color-mix(in srgb, var(--accent) 70%, transparent);
 }
 /* One ring per panel. A pane that is drawing its OWN border — a turn running, a
    completion waiting, a terminal asking for input — already says "this is the
