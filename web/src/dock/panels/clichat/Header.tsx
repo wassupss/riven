@@ -86,13 +86,9 @@ export default function Header({
         className="align-[-2px]"
       />
       <span className="cli-chat-status">{status}</span>
-      {title ? (
-        <span className="cli-chat-title" title={state.sessionId ?? ''}>
-          {title}
-        </span>
-      ) : (
-        state.sessionId && <span className="cli-chat-session">{state.sessionId.slice(0, 8)}</span>
-      )}
+      {/* The session's title is the pane's tab title; repeating it here doubled the
+          same words in one panel. The short id stands in only while there is no title. */}
+      {!title && state.sessionId && <span className="cli-chat-session">{state.sessionId.slice(0, 8)}</span>}
       {state.restartPending && <Badge variant="warning">{t('clichat.restartPending')}</Badge>}
       <span className="cli-chat-spacer" />
       {/* What the CLI runs with (mode, model) as one group, apart from the views. */}
