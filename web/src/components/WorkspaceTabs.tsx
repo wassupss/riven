@@ -309,6 +309,12 @@ function WorkspaceCard({
   // builds a new array on every read makes zustand re-render forever.
   const storedRoots = useSession((s) => s.sessions[ws]?.extraRoots)
   const extraRoots = useMemo(() => (storedRoots ?? []).filter((p) => p !== pathOf(ws)), [storedRoots, ws])
+  // A single-folder workspace is the folder: its repo's picture, branch and changes.
+  // With several folders the icon is the workspace's own, and no git state shows.
+  const single = roots.length <= 1
+  const [git, setGit] = useState<{ branch: string | null; dirty: number; repo: RepoRef | null } | null>(null)
+  const [avatarFailed, setAvatarFailed] = useState(false)
+  const avatar = single ? avatarUrl(git?.repo ?? null, 48) : null
   const claudeProfiles = useSettings((s) => s.settings.claudeProfiles)
   const profileByWorkspace = useSettings((s) => s.settings.claudeProfileByWorkspace)
   const setSettings = useSettings((s) => s.set)
@@ -389,6 +395,21 @@ function WorkspaceCard({
     if (active) cardRef.current?.scrollIntoView({ block: 'nearest' })
   }, [active])
 
+  // Refetch when this workspace becomes active (cheap, catches commits/switches).
+  useEffect(() => {
+    let alive = true
+    window.api.git
+      .status(pathOf(ws))
+      .then((st) => {
+        if (!alive) return
+        setGit(st.isRepo ? { branch: st.branch, dirty: st.files.length, repo: parseRemote(st.remote) } : null)
+      })
+      .catch(() => alive && setGit(null))
+    return () => {
+      alive = false
+    }
+  }, [ws, active])
+
   // One agent row, wherever it is listed — inside a group or on its own.
   const renderAgent = (a: (typeof agents)[number], inGroup?: string): JSX.Element => {
     // The agent's colour tints the whole row + colours the name text.
@@ -448,6 +469,14 @@ function WorkspaceCard({
           className="relative block h-4 w-4 flex-none overflow-hidden rounded-[var(--radius-sm)] bg-[var(--bg-2)] [box-shadow:inset_0_0_0_1px_var(--hairline)]"
           title={t(ACTIVITY_LABEL_KEY[activity])}
         >
+          {avatar && !avatarFailed ? (
+            <img
+              className="block h-full w-full object-cover"
+              src={avatar}
+              alt=""
+              onError={() => setAvatarFailed(true)}
+            />
+          ) : (
           <span
             className="grid h-full w-full place-items-center [&_svg]:[stroke-width:2.25]"
             style={{
@@ -464,6 +493,7 @@ function WorkspaceCard({
                 the smaller of the two even though the boxes match. */}
             <WsGlyph size={12} />
           </span>
+          )}
         </span>
         {editing ? (
           <input
@@ -499,6 +529,18 @@ function WorkspaceCard({
           </span>
         )}
       </div>
+      {single && git && (
+        <div className="flex items-center gap-1.5 pl-[23px] font-[family-name:var(--font-mono)] text-[length:var(--text-2xs)] text-[var(--fg-dim)]">
+          <span className="flex min-w-0 items-center gap-1 truncate">
+            <GitBranch size={11} className="flex-none" /> <span className="truncate">{git.branch ?? 'detached'}</span>
+          </span>
+          {git.dirty > 0 && (
+            <Badge variant="warning" className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">
+              ±{git.dirty}
+            </Badge>
+          )}
+        </div>
+      )}
       <WorkspaceRoots roots={roots} />
       {agents.length > 0 && (
         <div className="mt-1 flex flex-col gap-0.5">
