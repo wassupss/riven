@@ -501,7 +501,12 @@ select {
   inset: 0;
   z-index: var(--z-panel);
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  /* Sides and bottom only: the top edge is the tab row's own (the active tab sits
+     on it), so a top line here would show as a seam right under the active tab. */
+  box-shadow:
+    inset 1px 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent),
+    inset -1px 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent),
+    inset 0 -1px 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
 }
 .workbench .dv-groupview.dv-active-group .dv-tab.dv-active-tab {
   position: relative;
@@ -512,6 +517,25 @@ select {
     inset 1px 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent),
     inset -1px 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent),
     inset 0 1px 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
+}
+/* A finished agent turn: the group's frame flashes once in the success colour,
+   tab row included, then settles. It plays once per completion (the .done
+   state stays put, and an animation only runs when its selector first matches). */
+.workbench .dv-groupview:has(.riven-tab.done) > .dv-content-container::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-panel);
+  pointer-events: none;
+  animation: group-done 1.2s ease-out;
+}
+@keyframes group-done {
+  0% {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--success) 85%, transparent);
+  }
+  100% {
+    box-shadow: inset 0 0 0 2px transparent;
+  }
 }
 /* One ring per panel. A pane that is drawing its OWN border — a turn running, a
    completion waiting, a terminal asking for input — already says "this is the
@@ -2818,9 +2842,19 @@ select {
     color var(--dur-fast) ease,
     background var(--dur-fast) ease;
 }
-.dv-tab:hover .riven-tab-close,
+.dv-tab:hover .riven-tab-close {
+  opacity: 0.85;
+}
 .dv-tab.dv-active-tab .riven-tab-close {
   opacity: 0.55;
+}
+/* Hover on a tab: the surface lifts a step and the title brightens, so the tab
+   reads as the thing you can act on (the close button is already there). */
+.dv-tab:hover {
+  background: var(--hover-strong);
+}
+.dv-tab:hover .riven-tab-label {
+  color: var(--fg);
 }
 .riven-tab-close:hover {
   background: var(--hover-strong);
