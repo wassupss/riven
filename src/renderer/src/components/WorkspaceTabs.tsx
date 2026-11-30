@@ -261,15 +261,6 @@ function colorFor(ws: string, override?: string): string {
   return `hsl(${Math.abs(h) % 360} 62% 62%)`
 }
 
-// Persisted set of workspaces whose agent roster is collapsed.
-function railCollapsed(): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem('railCollapsed') || '[]') as string[])
-  } catch {
-    return new Set()
-  }
-}
-
 const NO_GROUPS: AgentGroup[] = []
 
 interface GitState {
@@ -371,18 +362,6 @@ function WorkspaceCard({
           : 'idle'
   // The one status a card shows, in the shared StatusIcon vocabulary.
   const cardStatus: StatusKind = cardActivity === 'waiting' ? 'attn' : cardActivity
-  // Collapse the agent roster per workspace (persisted), like native's rail.
-  const [collapsed, setCollapsed] = useState(() => railCollapsed().has(ws))
-  const toggleCollapsed = (): void => {
-    const set = railCollapsed()
-    set.has(ws) ? set.delete(ws) : set.add(ws)
-    try {
-      localStorage.setItem('railCollapsed', JSON.stringify([...set]))
-    } catch {
-      /* ignore */
-    }
-    setCollapsed(set.has(ws))
-  }
   const [git, setGit] = useState<GitState | null>(null)
   // An avatar that will not load (private org, offline, a host without one)
   // falls back to the colour dot rather than leaving a hole in the row.
@@ -607,23 +586,7 @@ function WorkspaceCard({
           )}
         </div>
       )}
-      {/* The agent roster folds from its own row under the branch, not the name
-          row: the name row is for the workspace (its state and worktrees), and a
-          second chevron there read as a second fold of the same kind. */}
       {agents.length > 0 && (
-        <button
-          className="ws-agents-toggle"
-          aria-expanded={!collapsed}
-          onClick={(e) => {
-            e.stopPropagation()
-            toggleCollapsed()
-          }}
-        >
-          {collapsed ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
-          <span>{t('ws.agentCount', { n: agents.length })}</span>
-        </button>
-      )}
-      {agents.length > 0 && !collapsed && (
         <div className="mt-1 flex flex-col gap-0.5">
           {/* A team reads as a team. Flat, five members of one group sat among
               whatever else was open and the only thing explaining them — the

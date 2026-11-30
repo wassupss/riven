@@ -1328,23 +1328,6 @@ select {
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-/* The agent roster's fold: a quiet text row on the name's column, under the branch. */
-.ws-agents-toggle {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 18px;
-  padding: 0 0 0 23px;
-  border: none;
-  background: none;
-  color: var(--fg-dim);
-  font-family: inherit;
-  font-size: var(--text-2xs);
-  cursor: pointer;
-}
-.ws-agents-toggle:hover {
-  color: var(--fg);
-}
 .ws-children-pill:hover {
   color: var(--fg);
   border-color: var(--edge-strong);
