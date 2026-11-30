@@ -694,6 +694,7 @@ export default function CliChatPanel({
             controls={
               <CliControls
                 cli={cli}
+                root={{ name: cwd.replace(/\/+$/, '').split('/').pop() || cwd, path: cwd }}
                 state={state}
                 usedModel={usedModel}
                 model={shownModel}

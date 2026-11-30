@@ -499,3 +499,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The folder this chat runs in, beside its pickers. Fixed when the CLI started. */
+.cli-chat-root {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  max-width: 140px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--fg-dim);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

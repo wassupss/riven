@@ -6,7 +6,7 @@ import { useAgents } from '../state/agents'
 import { useRoster, rosterFor } from '../state/roster'
 import { useUI } from '../state/ui'
 import { useSettings } from '../state/settings'
-import { addCliChat, getActiveApi, togglePanel } from '../dock/registry'
+import { getActiveApi, togglePanel } from '../dock/registry'
 import {
   tintStyle,
   decodeAvatar,
@@ -30,7 +30,7 @@ import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Bot, Plus, GitBranch, ChevronRight, ChevronDown, Users } from 'lucide-react'
+import { Plus, GitBranch, ChevronRight, ChevronDown, Users } from 'lucide-react'
 import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
 
 // The git worktree mark: an elbow (ㄴ) from a parent node to a child node, the way
@@ -78,8 +78,7 @@ function RootBlock({
   isPrimary,
   active,
   onPick,
-  onRemove,
-  onAgent
+  onRemove
 }: {
   path: string
   gitPath: string | null
@@ -88,7 +87,6 @@ function RootBlock({
   active: boolean
   onPick: () => void
   onRemove: () => void
-  onAgent: () => void
 }): JSX.Element {
   const t = useT()
   const name = path.replace(/\/+$/, '').split('/').pop() || path
@@ -125,9 +123,6 @@ function RootBlock({
             {git?.branch ?? branch ?? (gitPath ? '' : 'detached')}
             {gitPath && <span className="ws-root-git">{t('ws.rootOf', { name: gitPath.split('/').pop() ?? gitPath })}</span>}
           </span>
-        </button>
-        <button className="ws-root-agent" onClick={onAgent} title={t('ws.rootAgent')}>
-          <Bot size={11} />
         </button>
         {!isPrimary && (
           <button className="ws-root-remove" onClick={onRemove} aria-label="remove root">
@@ -315,10 +310,6 @@ export default function WorkspaceTabs(): JSX.Element {
                       active={root === active}
                       onPick={() => setActiveRoot(ws, root === active && root !== primary ? null : root)}
                       onRemove={() => removeRoot(ws, root)}
-                      onAgent={() => {
-                        setActiveRoot(ws, root)
-                        addCliChat(ws)
-                      }}
                     />
                   )
                 })}

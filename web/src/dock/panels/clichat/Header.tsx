@@ -69,12 +69,15 @@ export function CliControls({
   model,
   mode,
   configDir,
+  root,
   sessionsOpen,
   onSessions,
   onTerminal,
   onMode,
   onModel
 }: {
+  /** The folder this chat runs in (its root), shown beside the pickers. */
+  root?: { name: string; path: string } | null
   cli?: 'claude' | 'codex'
   state: CliState
   /** The model the last reply came from, per the transcript. */
@@ -96,6 +99,12 @@ export function CliControls({
   const modes: string[] = base.includes(shownMode) ? [...base] : [...base, shownMode]
   return (
     <div className="cli-chat-controls">
+      {/* The folder this chat runs in: its root, fixed when the CLI started. */}
+      {root && (
+        <span className="cli-chat-root" title={root.path}>
+          {root.name}
+        </span>
+      )}
     <div className="cli-chat-group">
       <select
         className="chat-chip"
