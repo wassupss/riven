@@ -6,7 +6,7 @@ import { useAgents } from '../state/agents'
 import { useRoster, rosterFor } from '../state/roster'
 import { useUI } from '../state/ui'
 import { useSettings } from '../state/settings'
-import { addRootPanel, getActiveApi, togglePanel } from '../dock/registry'
+import { addRootPanel, getActiveApi, openLauncherIn, togglePanel } from '../dock/registry'
 import {
   tintStyle,
   decodeAvatar,
@@ -47,7 +47,17 @@ function RepoPic({ repo }: { repo: RepoRef | null }): JSX.Element {
 }
 
 // One root folder: its name, and when it is a repo, its picture, branch and changes.
-function RootRow({ path }: { path: string }): JSX.Element {
+function RootRow({
+  ws,
+  path,
+  selected,
+  onPick
+}: {
+  ws: string
+  path: string
+  selected: boolean
+  onPick: () => void
+}): JSX.Element {
   const [git, setGit] = useState<{ branch: string | null; dirty: number; repo: RepoRef | null } | null>(null)
   useEffect(() => {
     let alive = true
@@ -62,13 +72,24 @@ function RootRow({ path }: { path: string }): JSX.Element {
     }
   }, [path])
   return (
-    <div className="ws-root" title={path}>
-      <div className="ws-root-line">
+    <button
+      className="ws-root"
+      title={path}
+      aria-pressed={selected}
+      onClick={(e) => {
+        // A root is a place to work in: picking it selects it and opens an empty
+        // launcher set to that folder, so the next panel lands there.
+        e.stopPropagation()
+        onPick()
+        openLauncherIn(ws, path)
+      }}
+    >
+      <span className="ws-root-line">
         <RepoPic repo={git?.repo ?? null} />
         <span className="ws-root-text">{lastTwo(path)}</span>
-      </div>
+      </span>
       {git && (
-        <div className="ws-root-git">
+        <span className="ws-root-git">
           <GitBranch size={10} className="flex-none" />
           <span className="truncate">{git.branch ?? 'detached'}</span>
           {git.dirty > 0 && (
@@ -76,21 +97,23 @@ function RootRow({ path }: { path: string }): JSX.Element {
               ±{git.dirty}
             </Badge>
           )}
-        </div>
+        </span>
       )}
-    </div>
+    </button>
   )
 }
 
 // A grouped workspace's root folders, listed under its name while the count badge on
 // the name row is open. Indented less than the chats, so they read as the card's own
 // detail, not as one more agent.
-function WorkspaceRoots({ roots, open }: { roots: string[]; open: boolean }): JSX.Element | null {
+function WorkspaceRoots({ ws, roots, open }: { ws: string; roots: string[]; open: boolean }): JSX.Element | null {
+  // The root last picked stays selected while its launcher or panels are about.
+  const [selected, setSelected] = useState<string | null>(null)
   if (roots.length <= 1 || !open) return null
   return (
     <div className="ws-roots">
       {roots.map((r) => (
-        <RootRow key={r} path={r} />
+        <RootRow key={r} ws={ws} path={r} selected={selected === r} onPick={() => setSelected(r)} />
       ))}
     </div>
   )
@@ -568,7 +591,7 @@ function WorkspaceCard({
           )}
         </div>
       )}
-      <WorkspaceRoots roots={roots} open={rootsOpen} />
+      <WorkspaceRoots ws={ws} roots={roots} open={rootsOpen} />
       {agents.length > 0 && (
         <div className="mt-1 flex flex-col gap-0.5">
           {/* A team reads as a team. Flat, five members of one group sat among

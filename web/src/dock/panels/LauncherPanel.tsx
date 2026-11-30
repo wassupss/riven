@@ -24,19 +24,22 @@ import '../../styles/launcher.css'
 // and for ⌘D / ⌘⇧D splits. Picking a tile replaces this launcher with that panel.
 export default function LauncherPanel({
   workspace,
-  api
+  api,
+  params
 }: {
   workspace: string
   api: DockviewPanelApi
+  /** A root the launcher was opened for: its panels go there, and the question is skipped. */
+  params?: { root?: string }
 }): JSX.Element {
   const t = useT()
   // A workspace with several root folders asks which one the panel is for. Until it
   // is answered, the picks below stay off, so nothing opens in a folder by accident.
   const sessions = useSession((s) => s.sessions)
   const roots = rootsOfWid(workspace, sessions)
-  const [picked, setPicked] = useState<string | null>(null)
-  const askRoot = roots.length > 1
-  const root = askRoot ? picked : roots[0]
+  const [picked, setPicked] = useState<string | null>(params?.root ?? null)
+  const askRoot = roots.length > 1 && !params?.root
+  const root = askRoot ? picked : (params?.root ?? roots[0])
   const [clis, setClis] = useState<Array<{ name: string; cmd: string }>>([])
   const [agents, setAgents] = useState<Array<{ name: string; description: string }>>([])
   useEffect(() => {

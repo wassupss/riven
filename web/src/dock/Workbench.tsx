@@ -210,8 +210,8 @@ export default function Workbench({ workspace }: { workspace: string }): JSX.Ele
         boxed('prdiff', props, <PrDiffPanel params={props.params} />),
       terminal: (props: IDockviewPanelProps<TerminalParams>) =>
         boxed('terminal', props, <TerminalPanel workspace={workspace} params={props.params} api={props.api} />),
-      launcher: (props: IDockviewPanelProps) =>
-        boxed('launcher', props, <LauncherPanel workspace={workspace} api={props.api} />)
+      launcher: (props: IDockviewPanelProps<{ root?: string }>) =>
+        boxed('launcher', props, <LauncherPanel workspace={workspace} api={props.api} params={props.params} />)
     }
   }, [workspace])
 

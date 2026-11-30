@@ -1346,7 +1346,14 @@ select {
   object-fit: cover;
   border-radius: 3px;
 }
+/* A root is a row you can pick: it reads as a button, and the picked one takes the
+   accent wash the active card uses. */
 .ws-root {
+  cursor: pointer;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -1357,6 +1364,11 @@ select {
 }
 .ws-root:hover {
   background: var(--hover);
+  color: var(--fg);
+}
+.ws-root[aria-pressed="true"] {
+  background: var(--accent-muted);
+  color: var(--fg);
 }
 .ws-root-line {
   display: flex;

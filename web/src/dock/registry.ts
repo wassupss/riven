@@ -596,6 +596,24 @@ export function openLauncher(dir?: SplitDir): string {
   return id
 }
 
+/**
+ * An empty launcher in one workspace, for a folder the person picked (a root row in
+ * the sidebar). The launcher opens already set to that root, so its panels go there.
+ */
+export function openLauncherIn(wid: string, root: string): void {
+  const api = dockFor(wid)
+  if (!api) return
+  const ref = api.activePanel?.id
+  api.addPanel({
+    id: `launcher-${nextPaneId()}`,
+    component: 'launcher',
+    title: t('title.launcher'),
+    renderer: 'always',
+    params: { root },
+    position: ref ? { referencePanel: ref, direction: 'within' } : undefined
+  })
+}
+
 // The launcher's choice: open the picked kind IN the launcher's group, then remove
 // the launcher so the new panel takes its place.
 export function pickInLauncher(launcherId: string, kind: NamedPanel, root?: string): void {
