@@ -1327,21 +1327,22 @@ select {
   padding: 0 0 4px;
 }
 /* Folds the root list in the card. It reads as a quiet label, not a control. */
+/* The picture sits in the same 16px column as the workspace's own icon, so the two
+   share one left edge and one centre line. */
 .ws-root-pic {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 10px;
-  height: 10px;
+  width: 16px;
+  height: 16px;
   overflow: hidden;
-  border-radius: 2px;
   color: var(--fg-dim);
 }
 .ws-root-pic img {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: 12px;
+  height: 12px;
   object-fit: cover;
   border-radius: 3px;
 }
@@ -1360,7 +1361,7 @@ select {
 .ws-root-line {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   min-width: 0;
   color: var(--fg-dim);
   font-weight: 400;
