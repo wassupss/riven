@@ -472,54 +472,25 @@ select {
 .dv-sash:hover {
   background: var(--accent) !important;
 }
-/* The focused group is one closed frame round its tab row and its body. The
-   frame is drawn on the group itself, so it runs over the tab row too. Under the
-   active tab it opens: the tab sits above the strip's bottom line and covers it,
-   and the tab's own sides run up into the frame. Inactive tabs stay under the
-   line, so their row keeps the panel's edge. An agent's own ring replaces it. */
-.workbench .dv-groupview.dv-active-group {
+/* The focused group's body gets a quiet edge on its sides and bottom, so the panel you
+   are typing in reads as a panel, not only by its tab. The top is left open: the tab row
+   owns it, and a line there would cut through the tabs. An agent's own ring replaces it. */
+.workbench .dv-groupview.dv-active-group > .dv-content-container {
   position: relative;
 }
-.workbench .dv-groupview.dv-active-group::after {
+.workbench .dv-groupview.dv-active-group > .dv-content-container::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: var(--z-panel);
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
-}
-.workbench .dv-groupview:has(.chat-ring)::after {
-  content: none;
-}
-/* The strip's bottom line: the panel's top edge under the tab row. */
-.workbench .dv-groupview.dv-active-group > .dv-tabs-and-actions-container {
-  position: relative;
-}
-.workbench .dv-groupview.dv-active-group > .dv-tabs-and-actions-container::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  z-index: var(--z-panel);
-  pointer-events: none;
-  background: color-mix(in srgb, var(--accent) 40%, transparent);
-}
-/* The tabs' own stacking layer is flattened in the focused group, so the active tab
-   can sit above the line (z-panel + 1) while inactive tabs stay under it. */
-.workbench .dv-groupview.dv-active-group .dv-tabs-container {
-  transform: none;
-}
-.workbench .dv-groupview.dv-active-group .dv-tab.dv-active-tab {
-  position: relative;
-  z-index: calc(var(--z-panel) + 1);
-  height: calc(100% + 1px);
-  margin-bottom: -1px;
   box-shadow:
-    inset 1px 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent),
-    inset -1px 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent),
-    inset 0 1px 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
+    inset 1px 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent),
+    inset -1px 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent),
+    inset 0 -1px 0 0 color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.workbench .dv-groupview:has(.chat-ring) > .dv-content-container::after {
+  content: none;
 }
 /* Window dragging now lives in the full-width TopHeader, so the dock tab strip
    is fully interactive (no drag region here). */
