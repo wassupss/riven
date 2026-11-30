@@ -19,7 +19,7 @@ export const buttonVariants = cva(
       },
       size: {
         default: '',
-        sm: 'h-auto rounded-[var(--radius-sm)] px-[9px] py-[2px] text-[length:var(--text-xs)] font-medium shadow-[var(--lift)] disabled:opacity-40'
+        sm: 'rounded-[var(--radius-sm)] px-[9px] text-[length:var(--text-sm)] font-medium shadow-[var(--lift)] disabled:opacity-40'
       }
     },
     compoundVariants: [

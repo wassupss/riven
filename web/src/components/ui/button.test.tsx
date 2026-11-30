@@ -33,13 +33,12 @@ describe('Button', () => {
     expect(html).not.toContain('ui-btn')
   })
 
-  it('size sm is the old btn-small chip: smaller, and its primary fill is the neutral primary', () => {
+  it('size sm keeps the shared control height, so buttons line up with inputs and selects', () => {
     const sm = buttonVariants({ size: 'sm', variant: 'primary' })
     expect(sm).toContain('font-semibold')
     expect(sm).toContain('bg-[var(--primary)]')
-    expect(sm).toContain('h-auto')
-    // the compound colours come last, so they win over the base's control height
-    expect(sm.indexOf('h-auto')).toBeLessThan(sm.lastIndexOf('bg-[var(--primary)]'))
+    expect(sm).not.toContain('h-auto')
+    expect(sm).toContain('text-[length:var(--text-sm)]')
     expect(buttonVariants({ size: 'sm' })).toContain('bg-[var(--hover)]')
   })
 })
