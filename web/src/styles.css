@@ -1339,19 +1339,6 @@ select {
 .ws-root:hover {
   background: var(--hover);
 }
-.ws-root-tile {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  flex: none;
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: var(--bg-2);
-  color: var(--fg-dim);
-  box-shadow: inset 0 0 0 1px var(--hairline);
-}
 .ws-root-text {
   display: flex;
   flex: 1 1 auto;
@@ -1399,25 +1386,6 @@ select {
 .ws-root-act:hover {
   background: var(--hover-strong);
   color: var(--fg);
-}
-.ws-root-add {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  margin: 2px 0 0 6px;
-  padding: 3px 8px;
-  border: 1px dashed var(--edge);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--fg-dim);
-  font-size: var(--text-2xs);
-  cursor: pointer;
-}
-.ws-root-add:hover {
-  color: var(--fg);
-  border-color: var(--edge-strong);
-  background: var(--hover);
 }
 /* A finished agent in a workspace you're not looking at wears the SAME travelling
    ember ring the finished panel does, so the rail reads at a glance and the two
