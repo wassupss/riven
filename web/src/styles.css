@@ -4993,6 +4993,8 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  /* Shared with the memo panel's head (notes-panel.css): one height, one rule. */
+  min-height: 34px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--hairline);
 }

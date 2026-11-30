@@ -174,8 +174,10 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--edge);
+  /* The same head as the Git panel's: one height, one rule. */
+  min-height: 34px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hairline);
 }
 .notes-obsidian .no-title {
   flex: 1 1 auto;
