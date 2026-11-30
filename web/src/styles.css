@@ -418,7 +418,6 @@ select {
 /* tab strip: flat, quiet chrome — no machined gradient */
 .dv-tabs-and-actions-container {
   background: var(--bg-2);
-  border-bottom: 1px solid var(--hairline);
 }
 /* The focused group's strip is one step lighter, so the group you are typing in
    reads at a glance (the active tab's underline alone was too faint to find). */
@@ -467,8 +466,8 @@ select {
    strip, the active one takes the panel's own surface, so the row reads as
    file-tabs rather than a bar of buttons. Separators are gone; the shape does it. */
 .dv-tab {
-  margin: 4px 2px 0;
-  height: calc(100% - 4px);
+  margin: 0 1px;
+  height: 100%;
   border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 .dv-tab::before {
