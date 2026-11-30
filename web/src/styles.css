@@ -392,7 +392,7 @@ select {
   width: 100%;
   --dv-group-view-background-color: var(--bg);
   --dv-tabs-and-actions-container-background-color: var(--bg-2);
-  --dv-tabs-and-actions-container-height: 30px; /* native dock tab strip = 30px (was a chunky 36) */
+  --dv-tabs-and-actions-container-height: 28px; /* a quiet 28px strip: the tab row is a header, not a toolbar */
   --dv-tabs-and-actions-container-font-size: var(--text-sm);
   --dv-activegroup-visiblepanel-tab-background-color: var(--bg);
   --dv-activegroup-hiddenpanel-tab-background-color: transparent;
@@ -418,6 +418,7 @@ select {
 /* tab strip: flat, quiet chrome — no machined gradient */
 .dv-tabs-and-actions-container {
   background: var(--bg-2);
+  border-bottom: 1px solid var(--hairline);
 }
 /* The focused group's strip is one step lighter, so the group you are typing in
    reads at a glance (the active tab's underline alone was too faint to find). */
@@ -426,8 +427,10 @@ select {
 }
 /* tab: soft ghost at rest, fuses with the canvas + a slim ember seam when active */
 .dv-tab {
-  padding: 0 12px;
-  font-weight: 450;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: 500;
   transition:
     background var(--dur-fast) ease,
     color var(--dur-fast) ease;
