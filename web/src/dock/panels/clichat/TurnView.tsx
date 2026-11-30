@@ -190,11 +190,13 @@ export const TurnView = memo(function TurnView({
                   </div>
                 )
               case 'thinking':
+                // Withheld thinking (empty text) has nothing to fold: no row at all.
+                if (!b.text) return null
                 return (
                   <Reasoning key={b.key} className="cli-chat-thinking">
                     <ReasoningTrigger label={t('clichat.thinking')} />
                     <ReasoningContent className="cli-chat-thinking-body">
-                      {b.text || t('clichat.thinkingHidden')}
+                      {b.text}
                     </ReasoningContent>
                   </Reasoning>
                 )
