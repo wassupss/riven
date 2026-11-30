@@ -481,3 +481,21 @@
 .chat-composer.cli-chat-composer .chat-input {
   min-height: 56px;
 }
+/* What a subagent ran, one tool per line, oldest first. Quiet and scrollable so a
+   long run does not push the rest of the turn away. */
+.cli-chat-agent-steps {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+.cli-chat-agent-steps li {
+  padding: 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

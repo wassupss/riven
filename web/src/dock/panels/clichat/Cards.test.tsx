@@ -27,7 +27,7 @@ describe('PermissionCard', () => {
 })
 
 describe('AgentLine', () => {
-  const base = { agentId: 'a', toolId: 't', description: 'scan', agentType: 'Explore', tools: 4, lastText: null }
+  const base = { agentId: 'a', toolId: 't', description: 'scan', agentType: 'Explore', tools: 4, lastText: null, steps: [] }
 
   it('shows a running subagent with its last tool and the badge', () => {
     const html = renderToStaticMarkup(<AgentLine a={{ ...base, lastTool: 'Grep', done: false }} />)

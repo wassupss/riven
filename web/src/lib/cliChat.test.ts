@@ -207,7 +207,7 @@ describe('header, questions, agents', () => {
       key: K,
       kind: 'agents',
       agents: [
-        { agentId: 'a1', toolId: 'toolu_1', description: 'Run echo', agentType: 'general-purpose', tools: 1, lastTool: 'Bash: echo', lastText: null, done: false }
+        { agentId: 'a1', toolId: 'toolu_1', description: 'Run echo', agentType: 'general-purpose', tools: 1, lastTool: 'Bash: echo', lastText: null, steps: [], done: false }
       ]
     })
     expect(m.agents.toolu_1.tools).toBe(1)

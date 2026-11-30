@@ -56,7 +56,7 @@ describe('foldLive', () => {
   it('takes the title, the agents and an exit', () => {
     let l = foldLive(undefined, { key: 'k', kind: 'meta', title: 'Fix the build' }, 1).live
     expect(l.title).toBe('Fix the build')
-    const agent = { agentId: 'a', toolId: 't', description: 'look', agentType: 'Explore', tools: 3, lastTool: null, lastText: null, done: false }
+    const agent = { agentId: 'a', toolId: 't', description: 'look', agentType: 'Explore', tools: 3, lastTool: null, lastText: null, steps: [], done: false }
     l = foldLive(l, { key: 'k', kind: 'agents', agents: [agent] }, 2).live
     expect(liveWork(l, 5).agents).toEqual([{ id: 'a', label: 'look', since: 5, steps: 3, lastActivityAt: 5 }])
     l = foldLive(l, { key: 'k', kind: 'exit', code: 0 }, 3).live

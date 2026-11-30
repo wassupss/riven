@@ -83,6 +83,8 @@ export interface AgentProgress {
   tools: number
   lastTool: string | null
   lastText: string | null
+  /** Every tool it ran, oldest first. */
+  steps: string[]
   done: boolean
 }
 

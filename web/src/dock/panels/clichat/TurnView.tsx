@@ -131,6 +131,9 @@ const ToolRowView = memo(function ToolRowView({
   const isAgent = tool.name === 'Agent' || tool.name === 'Task'
   const t = useT()
   const lines = tool.result ? (tool.result.text ? tool.result.text.split('\n').length : 0) : 0
+  // A background launch returns a receipt (id and instructions for the CLI), not
+  // the agent's answer; the steps below are what the person wants to see.
+  const receipt = isAgent && !!tool.result && /^Async agent launched/.test(tool.result.text.trim())
   return (
     // data-agent-id: the running-agents strip scrolls to it.
     <Collapsible className={`cli-chat-tool ${state}`} data-agent-id={isAgent ? tool.toolId : undefined}>
@@ -147,8 +150,15 @@ const ToolRowView = memo(function ToolRowView({
       </CollapsibleTrigger>
       <CollapsibleContent>
         {agent && <AgentLine a={agent} />}
+        {agent && agent.steps.length > 0 && (
+          <ol className="cli-chat-agent-steps">
+            {agent.steps.map((s, i) => (
+              <li key={i}>{s}</li>
+            ))}
+          </ol>
+        )}
         {code && <ChatCode code={code.code} diff={code.diff} path={code.path} />}
-        {tool.result && <pre className="cli-chat-tool-result">{tool.result.text || ' '}</pre>}
+        {tool.result && !receipt && <pre className="cli-chat-tool-result">{tool.result.text || ' '}</pre>}
       </CollapsibleContent>
     </Collapsible>
   )

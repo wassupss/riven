@@ -15,6 +15,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 const MAX_LINE: usize = 160;
+/// The newest steps kept per subagent: enough to read what it did, bounded for a long run.
+const MAX_STEPS: usize = 200;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -26,6 +28,8 @@ pub struct Progress {
   pub tools: u32,
   pub last_tool: Option<String>,
   pub last_text: Option<String>,
+  /// Every tool it ran, oldest first (capped at MAX_STEPS).
+  pub steps: Vec<String>,
   pub done: bool,
 }
 
@@ -65,7 +69,12 @@ pub fn ingest(p: &mut Progress, line: &str) {
     match b.get("type").and_then(Value::as_str) {
       Some("tool_use") => {
         p.tools += 1;
-        p.last_tool = Some(tool_line(b.get("name").and_then(Value::as_str).unwrap_or("?"), b.get("input").unwrap_or(&Value::Null)));
+        let line = tool_line(b.get("name").and_then(Value::as_str).unwrap_or("?"), b.get("input").unwrap_or(&Value::Null));
+        p.steps.push(line.clone());
+        if p.steps.len() > MAX_STEPS {
+          p.steps.remove(0);
+        }
+        p.last_tool = Some(line);
       }
       Some("text") => {
         let t = one_line(b.get("text").and_then(Value::as_str).unwrap_or(""));
@@ -113,6 +122,7 @@ impl Agents {
             agent_type: String::new(),
             tools: 0,
             last_tool: None,
+            steps: Vec::new(),
             last_text: None,
             done: false,
           },
@@ -189,6 +199,7 @@ mod tests {
     assert_eq!(s[0].tool_id, "toolu_01");
     assert_eq!(s[0].tools, 1);
     assert_eq!(s[0].last_tool.as_deref(), Some("Bash: echo sub-ok"));
+    assert_eq!(s[0].steps, vec!["Bash: echo sub-ok".to_string()]);
     assert!(a.any_running());
     assert!(!a.poll(), "nothing new");
     use std::io::Write;
