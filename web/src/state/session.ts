@@ -230,6 +230,12 @@ interface SessionState {
 // further instances append `<ordinal>` — an invisible control char that
 // can't appear in a real path. FS operations resolve the real folder via pathOf.
 const WID_SEP = String.fromCharCode(1)
+/** The folder this workspace's new terminals, chats and explorers start in: its
+ * active root (the primary one unless another root was picked). */
+export function useActiveRoot(wid: string): string {
+  return useSession((s) => activeRootOf(pathOf(wid), s.sessions[wid]?.extraRoots, s.sessions[wid]?.activeRoot))
+}
+
 export function pathOf(wid: string): string {
   const i = wid.indexOf(WID_SEP)
   return i < 0 ? wid : wid.slice(0, i)

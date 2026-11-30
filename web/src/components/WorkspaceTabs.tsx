@@ -67,14 +67,18 @@ function saveChildCollapsed(set: Set<string>): void {
   }
 }
 
-type TreeRowView = { kind: 'open'; ws: string } | { kind: 'closed'; path: string; branch: string | null }
+type TreeRowView =
+  | { kind: 'open'; ws: string }
+  | { kind: 'closed'; path: string; branch: string | null }
+  | { kind: 'root'; path: string; branch: string | null; active: boolean }
 
 // One repo's rows, in git's order: each checkout is an open workspace (a card) or a
 // closed one (a plain row that opens it). Open workspaces git does not list come last.
 function treeRows(
   tree: WorktreeItem[] | undefined,
   members: string[],
-  pathOf: (ws: string) => string
+  pathOf: (ws: string) => string,
+  main: { extra: readonly string[]; active: string | null } | null
 ): TreeRowView[] {
   if (!tree) return members.map((ws) => ({ kind: 'open', ws }))
   const rows: TreeRowView[] = []
@@ -84,6 +88,9 @@ function treeRows(
     if (ws) {
       rows.push({ kind: 'open', ws })
       used.add(ws)
+    } else if (main && main.extra.includes(item.path)) {
+      // A worktree that is a root of the open main workspace.
+      rows.push({ kind: 'root', path: item.path, branch: item.branch, active: main.active === item.path })
     } else {
       rows.push({ kind: 'closed', path: item.path, branch: item.branch })
     }
@@ -92,7 +99,38 @@ function treeRows(
   return rows
 }
 
-// A checkout nobody has opened: its branch, dimmed, and a click opens it.
+// A worktree that is a root of the open workspace: marked, the active one picked
+// and shown, and it can be taken off the workspace again.
+function RootRow({
+  path,
+  branch,
+  active,
+  onPick,
+  onRemove
+}: {
+  path: string
+  branch: string | null
+  active: boolean
+  onPick: () => void
+  onRemove: () => void
+}): JSX.Element {
+  return (
+    <div className={`ws-closed ws-root${active ? ' on' : ''}`} title={path}>
+      <button className="ws-root-pick" onClick={onPick}>
+        <span className="ws-closed-mark" aria-hidden>
+          <GitBranch size={12} />
+        </span>
+        <span className="truncate">{branch ?? 'detached'}</span>
+      </button>
+      <button className="ws-root-remove" onClick={onRemove} aria-label="remove root">
+        ×
+      </button>
+    </div>
+  )
+}
+
+// A checkout nobody has opened: its branch, dimmed. A click adds it as a root of
+// the repo's open workspace, or opens it when none is open.
 function ClosedWorktreeRow({
   path,
   branch,
@@ -126,6 +164,10 @@ export default function WorkspaceTabs(): JSX.Element {
   }
   const openWorkspace = useSession((s) => s.openWorkspace)
   const reorderWorkspace = useSession((s) => s.reorderWorkspace)
+  const sessions = useSession((s) => s.sessions)
+  const addRoot = useSession((s) => s.addRoot)
+  const removeRoot = useSession((s) => s.removeRoot)
+  const setActiveRoot = useSession((s) => s.setActiveRoot)
   const [railMenu, setRailMenu] = useState<{ x: number; y: number } | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
@@ -197,7 +239,16 @@ export default function WorkspaceTabs(): JSX.Element {
       <div className="ws-list">
         {groups.map((g) => {
           const tree = g.key.startsWith('solo:') ? undefined : trees[g.key]
-          const rows = treeRows(tree, g.members, pathOf)
+          // The open workspace of this repo's main checkout: its worktrees can be added
+          // to it as roots, and its extra roots are shown under the repo.
+          const mainWid = g.members.find((m) => pathOf(m) === g.key) ?? null
+          const mainSession = mainWid ? sessions[mainWid] : undefined
+          const rows = treeRows(
+            tree,
+            g.members,
+            pathOf,
+            mainWid ? { extra: mainSession?.extraRoots ?? [], active: mainSession?.activeRoot ?? null } : null
+          )
           return (
             <div key={g.key} className="ws-group">
               {tree && tree.length > 1 && <div className="ws-group-head">{g.label}</div>}
@@ -208,7 +259,20 @@ export default function WorkspaceTabs(): JSX.Element {
                       key={row.path}
                       path={row.path}
                       branch={row.branch}
-                      onOpen={() => openWorkspace(row.path)}
+                      // Under an open main workspace, a worktree becomes its root; otherwise it opens.
+                      onOpen={() => (mainWid ? addRoot(mainWid, row.path) : openWorkspace(row.path))}
+                    />
+                  )
+                }
+                if (row.kind === 'root') {
+                  return (
+                    <RootRow
+                      key={`root:${row.path}`}
+                      path={row.path}
+                      branch={row.branch}
+                      active={row.active}
+                      onPick={() => mainWid && setActiveRoot(mainWid, row.active ? null : row.path)}
+                      onRemove={() => mainWid && removeRoot(mainWid, row.path)}
                     />
                   )
                 }

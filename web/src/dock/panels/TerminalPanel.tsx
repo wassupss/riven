@@ -3,7 +3,7 @@ import type { DockviewPanelApi } from 'dockview-core'
 import TerminalPane from '../../components/TerminalPane'
 import { contextBus } from '../../bridge/contextBus'
 import { useWorkspaceStatus } from '../../state/workspaceStatus'
-import { pathOf, loadPaneState, setPaneState } from '../../state/session'
+import { pathOf, loadPaneState, setPaneState, useActiveRoot } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
 import { useTabBadge } from '../../state/tabBadge'
 import { markPaneSeen } from '../../state/roster'
@@ -35,6 +35,7 @@ export default function TerminalPanel({
   api?: DockviewPanelApi
 }): JSX.Element {
   const { paneId, initialCommand } = params
+  const cwdRoot = useActiveRoot(workspace)
   const sessionKey = `term-${paneId}`
   // What the CLI in this terminal was last talking to, read ONCE at mount. On a
   // fresh app start that is the conversation the pane had before quitting, so it
@@ -279,7 +280,7 @@ export default function TerminalPanel({
       )}
       <TerminalPane
         sessionKey={sessionKey}
-        cwd={pathOf(workspace)}
+        cwd={cwdRoot}
         configDir={claudeConfigDirFor(workspace)}
         paneId={paneId}
         initialCommand={

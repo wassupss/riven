@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import type { DockviewPanelApi } from 'dockview-core'
 import TerminalPane from '../../components/TerminalPane'
 import { useT } from '../../i18n'
-import { pathOf, loadPaneState, setPaneState } from '../../state/session'
+import { pathOf, loadPaneState, setPaneState, useActiveRoot } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
 import { buildTurns, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type Turn } from '../../lib/cliChat'
 import { TurnView } from './clichat/TurnView'
@@ -109,7 +109,7 @@ export default function CliChatPanel({
   const scrollRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<ComposerHandle>(null)
   const atBottom = useRef(true)
-  const cwd = pathOf(workspace)
+  const cwd = useActiveRoot(workspace)
   const configDir = claudeConfigDirFor(workspace)
   const { state } = model
   // What the view shows: the pane's own pick, else what the CLI will use.

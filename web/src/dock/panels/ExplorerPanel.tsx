@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback, type MouseEvent as ReactMouseEvent } from 'react'
 import type { DirEntry } from '../../../../web/src/api'
-import { useSession, pathOf } from '../../state/session'
+import { useSession, pathOf, useActiveRoot } from '../../state/session'
 import { useTree } from '../../state/tree'
 import { useAgentEdits } from '../../state/agentEdits'
 import { useGitStatus, GIT_BADGE } from '../../state/gitStatus'
@@ -317,7 +317,8 @@ export default function ExplorerPanel({ workspace }: { workspace: string }): JSX
   // Keyed by the folder's PATH, as every event is: `workspace` is the
   // workspace id, which is the path plus a suffix when a folder is open twice —
   // then nothing that happened on disk ever reached the top level.
-  const root = pathOf(workspace)
+  // The workspace's active root: the primary folder, or a worktree picked as one.
+  const root = useActiveRoot(workspace)
   const rootVersion = useTree((s) => s.versions[root] ?? 0)
   const refreshToken = useTree((s) => s.refreshToken)
   const refreshAll = useTree((s) => s.refreshAll)
@@ -350,8 +351,8 @@ export default function ExplorerPanel({ workspace }: { workspace: string }): JSX
   useEffect(() => window.api.git.onChanged(() => scheduleGit()), [scheduleGit])
 
   useEffect(() => {
-    window.api.workspace.readDir(pathOf(workspace)).then(setRoots)
-  }, [workspace, rootVersion, refreshToken])
+    window.api.workspace.readDir(root).then(setRoots)
+  }, [root, rootVersion, refreshToken])
 
   useEffect(() => {
     return window.api.bridge.onFsChanged(({ type, path }) => {
