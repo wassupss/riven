@@ -34,21 +34,10 @@ import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
 // Vertical workspace rail — cmux-style cards. Workspaces are the primary
 // navigation unit (each is an agent/project context), so each card surfaces its
 // live activity, path, and git state at a glance.
-// The picture of the repository a folder belongs to. Empty when the folder is not
-// a repo or the picture will not load, so the line keeps its place.
-function RepoPic({ path }: { path: string }): JSX.Element {
-  const [repo, setRepo] = useState<RepoRef | null>(null)
+// The picture of a repository: its owner's avatar, or a folder mark when there is none
+// (not a repo, or the picture will not load), so the line keeps its place.
+function RepoPic({ repo }: { repo: RepoRef | null }): JSX.Element {
   const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let alive = true
-    window.api.git
-      .status(path)
-      .then((st) => alive && setRepo(st.isRepo ? parseRemote(st.remote) : null))
-      .catch(() => alive && setRepo(null))
-    return () => {
-      alive = false
-    }
-  }, [path])
   const url = avatarUrl(repo, 48)
   return (
     <span className="ws-root-pic" aria-hidden>
@@ -57,30 +46,62 @@ function RepoPic({ path }: { path: string }): JSX.Element {
   )
 }
 
-// One root folder of a workspace: its name and path, and buttons that open a
-// panel in this folder. The workspace's own folder is the one it was opened on, so
-// it cannot be taken off.
+// One root folder: its name, and when it is a repo, its picture, branch and changes.
 function RootRow({ path }: { path: string }): JSX.Element {
+  const [git, setGit] = useState<{ branch: string | null; dirty: number; repo: RepoRef | null } | null>(null)
+  useEffect(() => {
+    let alive = true
+    window.api.git
+      .status(path)
+      .then((st) => {
+        if (alive) setGit(st.isRepo ? { branch: st.branch, dirty: st.files.length, repo: parseRemote(st.remote) } : null)
+      })
+      .catch(() => alive && setGit(null))
+    return () => {
+      alive = false
+    }
+  }, [path])
   return (
-    <div className="ws-root">
-      <RepoPic path={path} />
-      <span className="ws-root-text" title={path}>
-        {lastTwo(path)}
-      </span>
+    <div className="ws-root" title={path}>
+      <div className="ws-root-line">
+        <RepoPic repo={git?.repo ?? null} />
+        <span className="ws-root-text">{lastTwo(path)}</span>
+      </div>
+      {git && (
+        <div className="ws-root-git">
+          <GitBranch size={10} className="flex-none" />
+          <span className="truncate">{git.branch ?? 'detached'}</span>
+          {git.dirty > 0 && (
+            <Badge variant="warning" className="px-1.5 text-[length:var(--text-2xs)] tabular-nums">
+              ±{git.dirty}
+            </Badge>
+          )}
+        </div>
+      )}
     </div>
   )
 }
 
-// A workspace's root folders, under its name. A workspace with one folder has no
-// list: it looks like a plain workspace. With several, each folder is a row, always
-// shown, so the group reads as the set of folders it holds.
+// A grouped workspace's root folders. Hidden behind one long button under the name;
+// opened, each folder shows its path and its git state.
 function WorkspaceRoots({ roots }: { roots: string[] }): JSX.Element | null {
+  const t = useT()
+  const [open, setOpen] = useState(false)
   if (roots.length <= 1) return null
   return (
     <div className="ws-roots">
-      {roots.map((r) => (
-        <RootRow key={r} path={r} />
-      ))}
+      <button
+        className="ws-roots-btn"
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation()
+          setOpen((o) => !o)
+        }}
+      >
+        <span>{open ? t('ws.rootsHide') : t('ws.rootsShow')}</span>
+        {open ? <ChevronDown size={11} aria-hidden /> : <ChevronRight size={11} aria-hidden />}
+      </button>
+      {open && roots.map((r) => <RootRow key={r} path={r} />)}
     </div>
   )
 }

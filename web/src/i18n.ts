@@ -923,6 +923,8 @@ export const DICT: Record<string, { ko: string; en: string }> = {
     en: 'Experimental: runs the real interactive claude in a hidden terminal and draws this view from its transcript. Slash commands work as typed.'
   },
   'title.launcher': { ko: '빈 패널', en: 'Empty panel' },
+  'ws.rootsShow': { ko: '루트 폴더 보기', en: 'Show root folders' },
+  'ws.rootsHide': { ko: '루트 폴더 접기', en: 'Hide root folders' },
   'ws.addFolder': { ko: '루트 폴더 추가', en: 'Add root folder' },
   'addws.title': { ko: '워크스페이스 추가', en: 'Add a workspace' },
   'addws.chooseHint': { ko: '폴더 하나를 열거나, 여러 폴더를 한 워크스페이스로 묶을 수 있습니다.', en: 'Open one folder, or group several folders into one workspace.' },
