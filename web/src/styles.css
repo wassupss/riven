@@ -534,49 +534,32 @@ select {
     inset -1px 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent),
     inset 0 1px 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
 }
-/* A finished agent turn: one bright point travels once round the group's outline,
-   the tab row and the panel body together, then is gone. A conic light is masked
-   to the border only, and its start angle is animated (registered as a property so
-   it can be interpolated). It plays once per completion: the .done state stays
-   put, and an animation only runs when its selector first matches. */
-@property --group-orbit {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
+/* The done ring (.chat-ring) on a panel is replaced, at group level, by a light that
+   runs along the active frame: groupFrameLight.ts draws the path from the live tab
+   and body rectangles, and this is its run. The panel's own body ring is hidden. */
+.workbench .dv-groupview:has(.chat-ring) .chat-ring {
+  display: none;
 }
-@keyframes group-orbit {
-  from {
-    --group-orbit: 0deg;
-    opacity: 1;
-  }
-  to {
-    --group-orbit: 360deg;
-    opacity: 0;
-  }
-}
-.workbench .dv-groupview:has(.riven-tab.done)::after {
-  content: '';
+.workbench .dv-groupview > svg.group-light {
   position: absolute;
-  inset: 0;
+  left: 0;
+  top: 0;
   z-index: calc(var(--z-panel) + 2);
   pointer-events: none;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  padding: 1.5px;
-  /* At rest the light is invisible: the .done state stays on, so the element stays
-     matched, and without this its base paint would sit there as a static arc. */
-  opacity: 0;
-  background: conic-gradient(
-    from var(--group-orbit),
-    transparent 0deg 250deg,
-    color-mix(in srgb, var(--success) 90%, transparent) 330deg,
-    transparent 360deg
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  animation: group-orbit 1.4s linear 1;
+  overflow: visible;
+}
+.workbench .dv-groupview > svg.group-light path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-dasharray: 18 82;
+  animation: group-light-run 2.2s linear infinite;
+}
+@keyframes group-light-run {
+  to {
+    stroke-dashoffset: -100;
+  }
 }
 /* One ring per panel. A pane that is drawing its OWN border — a turn running, a
    completion waiting, a terminal asking for input — already says "this is the
