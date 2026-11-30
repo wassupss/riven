@@ -1345,8 +1345,9 @@ select {
   margin-bottom: 8px;
 }
 .ws-group + .ws-group {
-  padding-top: 8px;
-  border-top: 1px solid var(--hairline);
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--edge-strong);
 }
 .ws-group [data-rail-row] {
   margin-bottom: 0;
@@ -1355,7 +1356,7 @@ select {
 .ws-child {
   margin-left: 9px;
   padding-left: 8px;
-  border-left: 1px solid var(--hairline);
+  border-left: 1px solid var(--edge-strong);
 }
 
 /* A finished agent in a workspace you're not looking at wears the SAME travelling
