@@ -11,6 +11,7 @@ import { useT } from '../../i18n'
 import { useBrowser, activeTab, activeTabId } from '../../state/browser'
 import { getSettings } from '../../state/settings'
 import { registerTabCloser } from '../../keybindings/focus'
+import { intersects, overlayRects, watchDomOverlays } from '../../lib/domOverlays'
 import {
   ArrowLeft,
   ArrowRight,
@@ -209,7 +210,10 @@ export default function PreviewPanel({
     // Only a panel that IS on screen gets the benefit of the doubt on a bad
     // measurement (a transient 0×0 during layout must not make the page blink).
     if (onScreen && panelVisible && !sane && !isWindowHiddenByMain()) return
-    const visible = onScreen && panelVisible && sane && !isWindowHiddenByMain()
+    // A menu or dialog over the panel is painted under the native page, so the page steps
+    // aside while one overlaps it (the same as a settings overlay, but per panel).
+    const covered = overlayRects().some((o) => intersects(o, r))
+    const visible = onScreen && panelVisible && sane && !isWindowHiddenByMain() && !covered
     const id = activeTabId(workspace)
     const tab = activeTab(workspace)
     // Hide all views on the blank start page (no view for this tab).
@@ -244,6 +248,16 @@ export default function PreviewPanel({
     const subs = [api.onDidVisibilityChange(onChange), api.onDidActiveChange(onChange)]
     return () => subs.forEach((s) => s.dispose())
   }, [api, syncBounds])
+
+  // An overlay opening or closing over this panel: step the page aside or back.
+  useEffect(
+    () =>
+      watchDomOverlays(() => {
+        lastSent.current = ''
+        syncBounds()
+      }),
+    [syncBounds]
+  )
 
   useEffect(() => {
     syncBounds()
