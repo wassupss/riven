@@ -1328,25 +1328,6 @@ select {
   padding: 0 0 4px 23px;
 }
 /* Folds the root list in the card. It reads as a quiet label, not a control. */
-.ws-roots-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-  padding: 1px 4px 1px 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--fg-dim);
-  font-size: var(--text-2xs);
-  text-align: left;
-  cursor: pointer;
-}
-.ws-roots-meta:hover {
-  background: var(--hover);
-  color: var(--fg);
-}
 .ws-root-pic {
   display: inline-flex;
   flex: none;
@@ -1364,16 +1345,6 @@ select {
   height: 100%;
   object-fit: cover;
   border-radius: 3px;
-}
-.ws-roots-meta .ws-root-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ws-roots-more {
-  flex: none;
 }
 .ws-root {
   display: flex;
@@ -9450,4 +9421,89 @@ body.win-hidden *::after {
   margin: 0 0 6px;
   font-size: var(--text-sm);
   color: var(--text);
+}
+
+/* Add a workspace: one folder or several, then their names. Tokens only. */
+.addws-choices {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+.addws-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+.addws-choice:hover {
+  background: var(--hover);
+  border-color: var(--edge-strong);
+}
+.addws-choice-name {
+  font-size: var(--text-sm);
+  font-weight: 550;
+}
+.addws-choice-desc {
+  color: var(--fg-dim);
+  font-size: var(--text-2xs);
+}
+.addws-many {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.addws-name {
+  height: var(--ctl-h);
+  padding: 0 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--fg);
+  font-size: var(--text-sm);
+  outline: none;
+}
+.addws-name:focus {
+  border-color: var(--accent-border);
+}
+.addws-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.addws-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--ctl-h);
+  padding: 0 4px 0 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+}
+.addws-folder-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.addws-folder-remove {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.addws-folder-remove:hover {
+  background: var(--hover-strong);
+  color: var(--fg);
 }

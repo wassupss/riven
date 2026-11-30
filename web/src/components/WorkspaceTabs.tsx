@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useSession, workspaceName, pathOf, loadPaneState, rootsOfWid } from '../state/session'
 import { type PaneActivity } from '../state/workspaceStatus'
@@ -25,6 +25,7 @@ import { envFilesIn } from '../lib/envFiles'
 import { useAgentGroups, type AgentGroup } from '../state/agentGroups'
 import { useT } from '../i18n'
 import ScheduleMenu from './ScheduleMenu'
+import AddWorkspaceDialog from './AddWorkspaceDialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Plus, GitBranch, Users, SquareTerminal, MessageSquare, Folder, ChevronDown, ChevronRight } from 'lucide-react'
@@ -70,60 +71,16 @@ function RootRow({ path }: { path: string }): JSX.Element {
   )
 }
 
-// Which workspaces have their root folders folded away (persisted, like the rail's roster).
-const ROOTS_COLLAPSED_KEY = 'wsRootsCollapsed'
-function rootsCollapsed(): Set<string> {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(ROOTS_COLLAPSED_KEY) ?? '[]') as string[])
-  } catch {
-    return new Set()
-  }
-}
-function saveRootsCollapsed(set: Set<string>): void {
-  try {
-    localStorage.setItem(ROOTS_COLLAPSED_KEY, JSON.stringify([...set]))
-  } catch {
-    /* ignore */
-  }
-}
-
-// A workspace's root folders, shown inside its card above its agents. A header
-// folds them; the list keeps the card's name column.
-function WorkspaceRoots({ ws, roots }: { ws: string; roots: string[] }): JSX.Element {
-  const t = useT()
-  const [collapsed, setCollapsed] = useState<boolean>(() => rootsCollapsed().has(ws))
-  const toggle = (e: React.MouseEvent): void => {
-    e.stopPropagation()
-    const next = !collapsed
-    setCollapsed(next)
-    const set = rootsCollapsed()
-    if (next) set.add(ws)
-    else set.delete(ws)
-    saveRootsCollapsed(set)
-  }
-  const rows = roots.map((r) => <RootRow key={r} path={r} />)
-  // One folder: its line, nothing to fold. Several: the first folder's line folds the
-  // rest into one quiet line; opened, the list shows every folder and a fold line.
-  if (roots.length <= 1) return <div className="ws-roots">{rows}</div>
-  if (collapsed) {
-    return (
-      <div className="ws-roots">
-        <button className="ws-roots-meta" aria-expanded={false} onClick={toggle}>
-          <RepoPic path={roots[0]} />
-          <span className="ws-root-text">{lastTwo(roots[0])}</span>
-          <span className="ws-roots-more">{t('ws.rootsMore', { n: roots.length - 1 })}</span>
-          <ChevronRight size={10} aria-hidden />
-        </button>
-      </div>
-    )
-  }
+// A workspace's root folders, under its name. A workspace with one folder has no
+// list: it looks like a plain workspace. With several, each folder is a row, always
+// shown, so the group reads as the set of folders it holds.
+function WorkspaceRoots({ roots }: { roots: string[] }): JSX.Element | null {
+  if (roots.length <= 1) return null
   return (
     <div className="ws-roots">
-      {rows}
-      <button className="ws-roots-meta" aria-expanded onClick={toggle}>
-        <span className="ws-root-text">{t('ws.rootsFold')}</span>
-        <ChevronDown size={10} aria-hidden />
-      </button>
+      {roots.map((r) => (
+        <RootRow key={r} path={r} />
+      ))}
     </div>
   )
 }
@@ -134,18 +91,10 @@ export default function WorkspaceTabs(): JSX.Element {
   const openWorkspace = useSession((s) => s.openWorkspace)
   const reorderWorkspace = useSession((s) => s.reorderWorkspace)
   const [railMenu, setRailMenu] = useState<{ x: number; y: number } | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
   const sessions = useSession((s) => s.sessions)
-  const pick = useCallback(async () => {
-    const picked = await window.api.workspace.pickFolder()
-    if (!picked) return
-    // If the folder is already open, add another independent instance instead of
-    // just refocusing — that's the obvious way to make a same-path workspace.
-    const alreadyOpen = useSession.getState().openWorkspaces.some((w) => pathOf(w) === picked)
-    openWorkspace(picked, alreadyOpen)
-  }, [openWorkspace])
-
   const endDrag = (): void => {
     setDragIndex(null)
     setOverIndex(null)
@@ -170,7 +119,7 @@ export default function WorkspaceTabs(): JSX.Element {
           that used to be here — "패널 추가" — moved to the right-click menu on
           a workspace, which is what it acts on anyway. */}
       <nav className="rail-menu" aria-label={t('ws.title')}>
-        <button className="rail-add" onClick={pick}>
+        <button className="rail-add" onClick={() => setAddOpen(true)}>
           <Plus size={14} />
           <span>{t('ws.add')}</span>
         </button>
@@ -199,6 +148,7 @@ export default function WorkspaceTabs(): JSX.Element {
         ))}
         {openWorkspaces.length === 0 && <div className="ws-empty">{t('ws.empty')}</div>}
       </div>
+      <AddWorkspaceDialog open={addOpen} onClose={() => setAddOpen(false)} />
       {railMenu &&
         createPortal(
           <div className="ctx-backdrop" onClick={() => setRailMenu(null)} onContextMenu={(e) => { e.preventDefault(); setRailMenu(null) }}>
@@ -217,7 +167,7 @@ export default function WorkspaceTabs(): JSX.Element {
                 className="ctx-item"
                 onClick={() => {
                   setRailMenu(null)
-                  void pick()
+                  setAddOpen(true)
                 }}
               >
                 {t('ws.openFolder')}
@@ -549,7 +499,7 @@ function WorkspaceCard({
           </span>
         )}
       </div>
-      {roots.length > 0 && <WorkspaceRoots ws={ws} roots={roots} />}
+      <WorkspaceRoots roots={roots} />
       {agents.length > 0 && (
         <div className="mt-1 flex flex-col gap-0.5">
           {/* A team reads as a team. Flat, five members of one group sat among

@@ -481,12 +481,18 @@ export function addTerminal(
   })
 }
 
+const ROOT_TITLE: Record<'explorer' | 'git' | 'search', string> = {
+  explorer: 'title.explorer',
+  git: 'title.git',
+  search: 'title.search'
+}
+
 /**
  * A panel that works in one root folder of a workspace: a terminal, an agent chat,
  * the explorer or git. Each call makes a new panel, so a workspace can have one per root.
  */
 export function addRootPanel(
-  kind: 'terminal' | 'chat' | 'explorer' | 'git',
+  kind: 'terminal' | 'chat' | 'explorer' | 'git' | 'search',
   root: string,
   wid: string,
   // A launcher (or any panel) the new one takes the place of, in its group.
@@ -504,7 +510,7 @@ export function addRootPanel(
   api.addPanel({
     id: `${kind}-${nextPaneId()}`,
     component: kind,
-    title: `${t(kind === 'explorer' ? 'title.explorer' : 'title.git')} · ${name}`,
+    title: `${t(ROOT_TITLE[kind])} · ${name}`,
     renderer: 'always',
     params: { root },
     position: ref ? { referencePanel: ref, direction: 'within' } : { direction: 'right' }

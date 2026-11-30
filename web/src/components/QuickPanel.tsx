@@ -112,7 +112,8 @@ export default function QuickPanel(): JSX.Element | null {
         section: sPanel,
         icon: <Search size={15} />,
         panelId: 'search',
-        run: () => togglePanel('search')
+        run: () => togglePanel('search'),
+        runIn: (r, w) => addRootPanel('search', r, w)
       },
       {
         id: 'git',
@@ -222,7 +223,8 @@ export default function QuickPanel(): JSX.Element | null {
         hint: '⌘⇧B',
         section: sView,
         icon: <PanelLeft size={15} />,
-        run: () => togglePanel('explorer')
+        run: () => togglePanel('explorer'),
+        runIn: (r, w) => addRootPanel('explorer', r, w)
       },
       {
         id: 'pet',

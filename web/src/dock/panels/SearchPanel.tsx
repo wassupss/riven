@@ -30,8 +30,15 @@ function MatchLine({ m }: { m: Match }): JSX.Element {
   )
 }
 
-export default function SearchPanel({ workspace: wid }: { workspace: string }): JSX.Element {
-  const workspace = pathOf(wid)
+export default function SearchPanel({
+  workspace: wid,
+  params
+}: {
+  workspace: string
+  params?: { root?: string }
+}): JSX.Element {
+  // Searches the folder it was opened in (a root), or the workspace's own folder.
+  const workspace = params?.root ?? pathOf(wid)
   const t = useT()
   const [query, setQuery] = useState('')
   const [replacement, setReplacement] = useState('')
