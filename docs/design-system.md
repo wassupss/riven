@@ -65,7 +65,11 @@ CLI 채팅 전용 조합은 `dock/panels/clichat/`에 있습니다. `CliNote`(�
   - CLI 채팅: 버튼, 노트(`CliNote`), 권한 확인(`Confirmation`), 추론(`Reasoning`), 서브에이전트 행(`AgentLine`), 입력창, 질문과 메뉴 카드
   - 설정: `SettingsRow`(`components/ui/settings-row.tsx`). 설정 모달 셸은 `Dialog`
   - 모달: `Dialog`(radix, `components/ui/dialog.tsx`). 질문 모달, 펫 제작기(셸만), 패널 배경, 연결, DB 대화상자 등
-  - 사이드바(왼쪽 고정 영역): shadcn 사이드바 구조. 위는 메뉴(예약 작업, `rail-menu`), 가운데는 라벨 있는 워크스페이스 목록, 아래는 전체 너비 `폴더 열기`(`rail-footer`). 워크스페이스 카드는 `cardSurface` 토큰, 활성은 강조색 wash. 같은 저장소의 워크트리는 git 기준 자동 부모(`lib/workspaceTree.ts`)에 묶인 한 바탕(tray) 안의 카드이고, 워크트리 표시는 ㄴ 자 마크가 저장소 아바타 자리를 대신함
+  - 확인 대화상자(`components/ConfirmDialog.tsx`, `state/confirmDialog.ts`): DB 쓰기 확인처럼 에이전트가 묻는 실행 확인을 `Dialog`로 띄웁니다. 첫 옵션이 주 버튼, 마지막 옵션이 취소입니다. 에이전트 도구 `ask_user`는 없앴습니다(CLI 챗은 CLI 자체 질문을 씀)
+  - 런처(빈 패널, `dock/panels/LauncherPanel.tsx`, `styles/launcher.css`): 왼쪽 정렬 헤더, 에이전트는 설명 있는 카드, 패널은 한 줄 칩. 새 빈 패널은 이 형식을 따릅니다
+  - 독 포커스 표시: 포커스 그룹의 활성 탭 밑줄(`--accent`)만 씁니다. 그룹 상단 줄이나 패널 테두리는 쓰지 않습니다. 포커스 없는 그룹은 25% 밑줄. `void` 테마는 강조색이 거의 흰색이라 밑줄도 흰색으로 보이는 것이 의도입니다
+  - CLI 챗 모드와 모델: 헤더 드롭다운은 실행 중인 CLI의 설정 파일(`clichat:defaults`)을 따라 표시합니다. 저장된 값은 한 번 지워졌고, 헤더에서 고른 값은 그 패널에만 적용됩니다
+  - 사이드바(왼쪽 고정 영역): shadcn 사이드바 구조. 위는 `워크스페이스 추가`와 예약 작업(`rail-menu`), 가운데는 라벨 있는 워크스페이스 목록(개수 표시). 아래 영역은 없습니다. 워크스페이스 카드는 `cardSurface` 토큰, 활성은 강조색 wash. 같은 저장소의 워크트리는 git 기준 자동 부모(`lib/workspaceTree.ts`)에 묶인 한 바탕(tray) 안의 카드이고, 워크트리 표시는 ㄴ 자 마크가 저장소 아바타 자리를 대신함
   - 독 패널: 에이전트 그룹, MCP와 모델 카드, 일정, 세션 선택
   - primary 버튼: 중립 토큰 `--primary`
 - 옛 CSS 규칙 정리: `ui-btn`, `btn-small`, `ask-inline`, `chat-card`(부분), `ws-card`, `set-*`, `modal-overlay`의 미사용 규칙 70여 개 삭제. 스크립트로 소스에서 쓰이지 않는 규칙만 골랐습니다.
