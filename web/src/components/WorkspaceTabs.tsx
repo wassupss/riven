@@ -187,7 +187,7 @@ export default function WorkspaceTabs(): JSX.Element {
       {railMenu &&
         createPortal(
           <div className="ctx-backdrop" onClick={() => setRailMenu(null)} onContextMenu={(e) => { e.preventDefault(); setRailMenu(null) }}>
-            <div className="ctx-menu" style={{ left: railMenu.x, top: railMenu.y }} onClick={(e) => e.stopPropagation()}>
+            <div className="ctx-menu" ref={fitInViewport} style={{ left: railMenu.x, top: railMenu.y }} onClick={(e) => e.stopPropagation()}>
               <button
                 className="ctx-item"
                 disabled={!useSession.getState().activeWorkspace}
@@ -219,6 +219,16 @@ const ACTIVITY_LABEL_KEY: Record<PaneActivity, string> = {
   attn: 'ws.activity.attn',
   busy: 'ws.activity.busy',
   idle: 'ws.activity.idle'
+}
+
+// A context menu opened near the bottom edge moves up until its last item is on
+// screen, and scrolls when it is taller than the window.
+function fitInViewport(el: HTMLDivElement | null): void {
+  if (!el) return
+  el.style.maxHeight = `${window.innerHeight - 16}px`
+  el.style.overflowY = 'auto'
+  const r = el.getBoundingClientRect()
+  if (r.bottom > window.innerHeight - 8) el.style.top = `${Math.max(8, window.innerHeight - 8 - r.height)}px`
 }
 
 function shortenPath(p: string): string {
@@ -620,7 +630,7 @@ function WorkspaceCard({
               setMenu(null)
             }}
           >
-            <div className="ctx-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
+            <div className="ctx-menu" ref={fitInViewport} style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
               <button
                 className="ctx-item"
                 onClick={() => {
