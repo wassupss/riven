@@ -551,7 +551,7 @@ select {
 .workbench .dv-groupview > svg.group-light path {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 1.5px;
+  stroke-width: 2px;
   stroke-linecap: round;
   stroke-dasharray: 18 82;
   animation: group-light-run 2.2s linear infinite;

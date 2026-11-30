@@ -1,8 +1,6 @@
-// The done light, drawn on the frame the active group actually shows: the active
-// tab's sides and top, the strip's bottom line either side of the tab, and the
-// panel body's sides and bottom. A group whose panel is done gets an SVG path with
-// exactly that outline; a dash runs round it, once per spin, for as long as the
-// done state lasts (the same duration as the body ring it replaces).
+// The done light runs round the active tab's own border (its sides and top). A
+// group whose panel is done gets an SVG path with that outline, and a dash runs
+// round it for as long as the done state lasts.
 //
 // The path is rebuilt from the live rectangles, so it follows the tab's width and
 // position when tabs change or the window resizes.
@@ -23,19 +21,13 @@ function outline(g: HTMLElement, svg: SVGSVGElement): void {
   const tabR = tr ? tr.right - gr.left : 0
   const tabT = tr ? tr.top - gr.top : 0
   const i = 0.5
-  // Clockwise from the tab's left foot: up the tab, across its top, down its right
-  // side to the strip line, then the strip line, the body's right side, its bottom,
-  // its left side, and back along the strip line to the tab's left foot.
+  // The active tab's own border only: up its left side, across its top, down its
+  // right side, and back along its foot. The light runs this loop once per spin.
   const d = [
     `M ${tabL + i} ${stripBottom}`,
     `L ${tabL + i} ${tabT + i}`,
     `L ${tabR - i} ${tabT + i}`,
     `L ${tabR - i} ${stripBottom}`,
-    `L ${W - i} ${stripBottom}`,
-    `L ${W - i} ${H - i}`,
-    `L ${i} ${H - i}`,
-    `L ${i} ${stripBottom}`,
-    `L ${tabL + i} ${stripBottom}`,
     'Z',
   ].join(' ')
   svg.setAttribute('width', String(W))
