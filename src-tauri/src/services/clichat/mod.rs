@@ -1142,7 +1142,17 @@ pub fn set_terminal(key: &str, on: bool) {
   let mut st = lock(&s);
   st.terminal = on;
   st.last_active = Instant::now();
-  if !on {
+  if on {
+    // Going to the terminal view means answering in the CLI's own dialog from now
+    // on. Any question or permission still waiting on the chat view goes back to
+    // the CLI (the hook says nothing), and its card drops: a card left up for a
+    // dialog that is no longer riven's would answer into nothing.
+    for p in std::mem::take(&mut st.perms) {
+      let _ = p.tx.send(Decision::Terminal);
+      emit(&st.label, json!({ "key": key, "kind": "permissionDone", "id": p.id, "decision": "terminal" }));
+    }
+    st.waiting = false;
+  } else {
     crate::services::pty::resize_now(key, COLS, ROWS);
   }
   emit_state(&st);
