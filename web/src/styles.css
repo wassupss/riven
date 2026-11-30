@@ -501,12 +501,28 @@ select {
   inset: 0;
   z-index: var(--z-panel);
   pointer-events: none;
-  /* Sides and bottom only: the top edge is the tab row's own (the active tab sits
-     on it), so a top line here would show as a seam right under the active tab. */
+  /* Sides and bottom. The top edge is drawn on the tab row (below), where the
+     active tab covers it, so the body keeps its top edge everywhere but the tab. */
   box-shadow:
     inset 1px 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent),
     inset -1px 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent),
     inset 0 -1px 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.workbench .dv-groupview.dv-active-group > .dv-tabs-and-actions-container {
+  position: relative;
+}
+/* The body's top edge, drawn on the tab row's bottom pixel. The active tab is
+   painted over it (it comes later in the tree and fills its own width), so the
+   line runs on either side of the tab and stops at the tab's edge. */
+.workbench .dv-groupview.dv-active-group > .dv-tabs-and-actions-container::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 .workbench .dv-groupview.dv-active-group .dv-tab.dv-active-tab {
   position: relative;
