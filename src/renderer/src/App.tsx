@@ -18,6 +18,7 @@ import Palette from './components/Palette'
 import QuickPanel from './components/QuickPanel'
 import AgentPicker from './components/AgentPicker'
 import AskUserModal from './components/AskUserModal'
+import ConfirmDialog from './components/ConfirmDialog'
 import RemotePairPrompt from './components/RemotePairPrompt'
 import PetHost from './components/PetHost'
 import { useAskUser } from './state/askUser'
@@ -409,6 +410,7 @@ export default function App(): JSX.Element {
       <QuickPanel />
       <AgentPicker />
       <AskUserModal />
+      <ConfirmDialog />
       <RemotePairPrompt />
       <AgentWatch />
       {/* The floating virtual-pet device — always on top of the workbench, never

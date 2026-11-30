@@ -607,9 +607,6 @@ async fn tool_execute(args: &Value, ask: Ask) -> R<String> {
   }
   let answer = ask(question, vec!["실행".into(), "취소".into()]).await;
   if answer != "실행" {
-    if answer.starts_with("riven: confirm is only available") {
-      return Ok("refused: riven_db_execute needs the user to confirm in a riven chat pane. Show the SQL to the user instead.".into());
-    }
     return Ok(format!("not executed: the user did not approve ({}).", if answer.is_empty() { "no answer" } else { &answer }));
   }
   let results = execute(&cfg, (!db.is_empty()).then_some(db.as_str()), &stmts, AGENT_TIMEOUT_MS).await?;

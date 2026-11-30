@@ -2,6 +2,7 @@ import { useSession, pathOf, widForPane, loadPaneState } from './session'
 import { petActingWorkspace } from './petAssistScope'
 import { useNav } from './nav'
 import { useAskUser } from './askUser'
+import { useConfirmDialog } from './confirmDialog'
 import { useBrowser, activeTab, activeTabId } from './browser'
 import { askChatTurn, listAgents, resolveAgent, returnToCaller } from './agents'
 import { useDelegations } from './delegations'
@@ -190,6 +191,17 @@ function callerApi(c: Ctx): ReturnType<typeof getApiFor> {
 
 type Args = Record<string, unknown>
 const s = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v))
+
+// A database write waits for the person's word in its own dialog. The dialog does
+// not need a conversation to belong to, so it is not refused for a non-chat caller.
+function confirmDb(args: Args): Promise<string> {
+  const question = s(args.question)
+  const options = Array.isArray(args.options) ? (args.options as unknown[]).map(s) : []
+  if (!options.length) return Promise.resolve('error: options is required')
+  return new Promise<string>((resolve) => {
+    useConfirmDialog.getState().ask({ title: question.split('\n')[0] || question, body: question, options, resolve })
+  })
+}
 
 async function askUser(args: Args, c: Ctx): Promise<string> {
   const question = s(args.question)
@@ -1082,9 +1094,9 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
   // so an await inside a tool cannot pick up a different agent's attribution.
   const c = { ...resolveCtx(caller), onCancel: caller.onCancel }
   switch (tool) {
-    // Internal: the in-app confirmation (DB writes). Not an agent tool.
+    // Internal: the person's confirmation before a database write. Not an agent tool.
     case 'confirm':
-      return askUser(args, c)
+      return confirmDb(args)
     case 'riven_open_file':
       return openFile(args, c)
     case 'riven_panels':

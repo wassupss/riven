@@ -527,9 +527,35 @@ useSession.subscribe((st) => {
   void window.api.workspace.setRoots(roots)
 })
 
+// The chat's model and mode now come from the CLI's own settings, so a value saved
+// by an earlier version (a stale 편집 자동승인 on every old pane) is dropped once.
+const CLI_CHOICES_CLEARED = 'cliChoicesCleared:v1'
+function clearSavedCliChoices(data: PersistShape): void {
+  let done = false
+  try {
+    done = !!localStorage.getItem(CLI_CHOICES_CLEARED)
+    if (!done) {
+      for (const k of Object.keys(localStorage)) {
+        if (k.startsWith('chatmode:') || k.startsWith('chatmodel:')) localStorage.removeItem(k)
+      }
+      localStorage.setItem(CLI_CHOICES_CLEARED, '1')
+    }
+  } catch {
+    /* ignore: the values are simply kept */
+  }
+  if (done) return
+  for (const s of Object.values(data.sessions ?? {})) {
+    for (const p of Object.values(s.panes ?? {})) {
+      delete p.model
+      delete p.mode
+    }
+  }
+}
+
 /** Resolves to whether a sessions file was there and read (false: a fresh start). */
 export async function loadPersistedSessions(): Promise<boolean> {
   const data = (await window.api.sessions.load()) as PersistShape | null
+  if (data && typeof data === 'object') clearSavedCliChoices(data)
   useSession.getState().hydrate(data ?? { openWorkspaces: [], activeWorkspace: null, sessions: {} })
   return data !== null && typeof data === 'object'
 }
