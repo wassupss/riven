@@ -276,7 +276,7 @@
 .cli-chat-group {
   display: inline-flex;
   align-items: stretch;
-  height: 26px;
+  height: 28px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-md);
   background: var(--bg-2);
@@ -459,16 +459,25 @@
   font-weight: 600;
 }
 /* The composer's control row: mode and model, then the history and terminal
-   buttons, all 26px tall so they sit on one line. */
+   buttons. Everything here is 28px tall and shares the group's frame, so the row
+   reads as one set; only the send button beside it is different. */
 .cli-chat-controls {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
-.cli-chat-iconbtn {
-  height: 26px;
-  width: 26px;
+.chat-actions .cli-chat-iconbtn {
+  width: 28px;
+  height: 28px;
   padding: 0;
   justify-content: center;
+  flex: none;
+  background: var(--bg-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+}
+/* A roomier writing area: the input starts taller and grows to about 14 lines. */
+.chat-composer.cli-chat-composer .chat-input {
+  min-height: 56px;
 }

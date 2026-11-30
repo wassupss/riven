@@ -97,7 +97,7 @@ const Composer = forwardRef<
     if (el) {
       el.value = next
       el.style.height = 'auto'
-      el.style.height = `${Math.min(el.scrollHeight, 168)}px`
+      el.style.height = `${Math.min(el.scrollHeight, 320)}px`
     }
   }
 
@@ -369,7 +369,7 @@ const Composer = forwardRef<
           setInput(e.target.value)
           const el = e.target
           el.style.height = 'auto'
-          el.style.height = `${Math.min(el.scrollHeight, 168)}px`
+          el.style.height = `${Math.min(el.scrollHeight, 320)}px`
         }}
         onPaste={onPaste}
         onCompositionStart={() => (composing.current = true)}
