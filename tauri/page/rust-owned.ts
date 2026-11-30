@@ -118,6 +118,7 @@ export const RUST_INVOKE: Record<string, readonly string[]> = {
   'git:mainWorktree': ['folder'],
   'git:worktrees': ['folder'],
   'git:worktreeCreate': ['folder', 'branch', 'path', 'base'],
+  'git:clone': ['url', 'dest'],
   'git:log': ['folder', 'limit'],
   'git:showFile': ['folder', 'relPath'],
   'git:blame': ['folder', 'filePath'],

@@ -18,6 +18,12 @@ pub async fn git_repos(folder: String) -> Value {
   repo::repos(&folder).await
 }
 
+/// Clones `url` into `dest` (a folder that does not exist yet).
+#[tauri::command]
+pub async fn git_clone(url: String, dest: String) -> Value {
+  crate::services::git::worktree::clone(&url, &dest).await
+}
+
 /// A new worktree on `branch` at `path`, with the .worktreeinclude files copied in.
 #[tauri::command]
 pub async fn git_worktree_create(folder: String, branch: String, path: String, base: Option<String>) -> Value {

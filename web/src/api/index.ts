@@ -1123,6 +1123,9 @@ const api = {
     // The main checkout of the repo a folder belongs to; linked worktrees share it.
     mainWorktree: (folder: string): Promise<{ path: string | null }> =>
       ipcRenderer.invoke('git:mainWorktree', folder),
+    // Clones a repo into `dest` (a folder that does not exist yet).
+    clone: (url: string, dest: string): Promise<{ ok: boolean; path?: string; error?: string }> =>
+      ipcRenderer.invoke('git:clone', url, dest),
     // A new checkout of the repo on a new branch, at `path` (see services/git/worktree.rs).
     worktreeCreate: (
       folder: string,

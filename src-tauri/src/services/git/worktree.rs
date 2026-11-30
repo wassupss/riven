@@ -165,6 +165,21 @@ pub fn copy_entries(repo: &Path, worktree: &Path, verified: &[String]) -> (Vec<S
 }
 
 /// `git worktree add -b <branch> <path> [base]`, then the .worktreeinclude copy.
+/// Clones `url` into `dest`, which must not exist yet. Clone can wait on a credential
+/// prompt; the timeout keeps that from hanging the call.
+pub async fn clone(url: &str, dest: &str) -> Value {
+  if Path::new(dest).exists() {
+    return json!({ "ok": false, "error": "path already exists" });
+  }
+  let args: Vec<String> = ["clone", "--", url, dest].iter().map(|s| s.to_string()).collect();
+  let out = exec("git", &args, None, Some(GIT_TIMEOUT), 16 * 1024 * 1024).await;
+  if !out.ok {
+    let msg = if out.stderr.trim().is_empty() { out.message.clone() } else { out.stderr.clone() };
+    return json!({ "ok": false, "error": msg.trim() });
+  }
+  json!({ "ok": true, "path": dest })
+}
+
 pub async fn create(repo: &str, branch: &str, path: &str, base: Option<&str>) -> Value {
   if Path::new(path).exists() {
     return json!({ "ok": false, "error": "path already exists" });

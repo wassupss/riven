@@ -172,6 +172,7 @@ permissions = [
   "allow-pet-copy",
   "allow-git-info",
   "allow-git-repos",
+  "allow-git-clone",
   "allow-git-worktree-create",
   "allow-git-worktrees",
   "allow-git-main-worktree",
@@ -1111,6 +1112,11 @@ commands.allow = ["git_info"]
 identifier = "allow-git-repos"
 description = "Allows git_repos."
 commands.allow = ["git_repos"]
+
+[[permission]]
+identifier = "allow-git-clone"
+description = "Allows git_clone."
+commands.allow = ["git_clone"]
 
 [[permission]]
 identifier = "allow-git-worktree-create"

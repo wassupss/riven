@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { FolderOpen, Layers, GitBranch, X, Plus, ChevronLeft } from 'lucide-react'
+import { FolderOpen, Layers, GitBranch, GitFork, X, Plus, ChevronLeft } from 'lucide-react'
 import { useSession, pathOf } from '../state/session'
 import { lastTwo } from '../lib/rootLabel'
 import { useT } from '../i18n'
@@ -15,7 +15,9 @@ const baseOf = (p: string): string => p.replace(/\/+$/, '').split('/').pop() || 
 // repo can get a new worktree, which joins the group as its own root.
 export default function AddWorkspaceDialog({ open, onClose }: { open: boolean; onClose: () => void }): JSX.Element {
   const t = useT()
-  const [step, setStep] = useState<'choose' | 'many'>('choose')
+  const [step, setStep] = useState<'choose' | 'many' | 'clone'>('choose')
+  // Cloning a repo: its url, the folder it goes into, and the name of its new folder.
+  const [clone, setClone] = useState({ url: '', parent: '', name: '', busy: false, error: null as string | null })
   const [folders, setFolders] = useState<string[]>([])
   const [repos, setRepos] = useState<Record<string, boolean>>({})
   const [name, setName] = useState('')
@@ -33,6 +35,27 @@ export default function AddWorkspaceDialog({ open, onClose }: { open: boolean; o
   }, [open])
 
   const close = (): void => onClose()
+
+  // Cloning: the repo's name comes from its url ("…/riven.git" is "riven").
+  const nameFromUrl = (u: string): string => u.trim().replace(/\/+$/, '').split(/[/:]/).pop()?.replace(/\.git$/, '') ?? ''
+  const pickParent = async (): Promise<void> => {
+    const picked = await window.api.workspace.pickFolder()
+    if (picked) setClone((c) => ({ ...c, parent: picked, error: null }))
+  }
+  // Clones the repo into the chosen folder, then opens it as a workspace.
+  const runClone = async (): Promise<void> => {
+    const name = (clone.name || nameFromUrl(clone.url)).trim()
+    if (!clone.url.trim() || !clone.parent || !name) return
+    const dest = `${clone.parent}/${name}`
+    setClone((c) => ({ ...c, busy: true, error: null }))
+    const res = await window.api.git.clone(clone.url.trim(), dest)
+    if (!res.ok) {
+      setClone((c) => ({ ...c, busy: false, error: res.error ?? t('addws.cloneFailed') }))
+      return
+    }
+    useSession.getState().openWorkspace(res.path ?? dest, false)
+    close()
+  }
 
   // One folder: open it, as a workspace always was.
   const pickOne = async (): Promise<void> => {
@@ -96,7 +119,7 @@ export default function AddWorkspaceDialog({ open, onClose }: { open: boolean; o
         </DialogHeader>
 
         {step === 'choose' ? (
-          <div className="addws-choices">
+          <div className="addws-choices addws-choices-3">
             <button className="addws-choice" onClick={pickOne}>
               <span className="addws-choice-icon">
                 <FolderOpen size={16} />
@@ -111,6 +134,42 @@ export default function AddWorkspaceDialog({ open, onClose }: { open: boolean; o
               <span className="addws-choice-name">{t('addws.many')}</span>
               <span className="addws-choice-desc">{t('addws.manyDesc')}</span>
             </button>
+            <button className="addws-choice" onClick={() => setStep('clone')}>
+              <span className="addws-choice-icon">
+                <GitFork size={16} />
+              </span>
+              <span className="addws-choice-name">{t('addws.clone')}</span>
+              <span className="addws-choice-desc">{t('addws.cloneDesc')}</span>
+            </button>
+          </div>
+        ) : step === 'clone' ? (
+          <div className="addws-body">
+            <label className="addws-field">
+              <span className="addws-label">{t('addws.cloneUrl')}</span>
+              <input
+                className="addws-input"
+                autoFocus
+                value={clone.url}
+                placeholder="https://github.com/owner/repo.git"
+                onChange={(e) => setClone({ ...clone, url: e.target.value, error: null })}
+              />
+            </label>
+            <div className="addws-field">
+              <span className="addws-label">{t('addws.cloneParent')}</span>
+              <button className="addws-add" onClick={pickParent} title={clone.parent}>
+                {clone.parent ? lastTwo(clone.parent) : t('addws.pickFolder')}
+              </button>
+            </div>
+            <label className="addws-field">
+              <span className="addws-label">{t('addws.cloneName')}</span>
+              <input
+                className="addws-input"
+                value={clone.name}
+                placeholder={nameFromUrl(clone.url) || t('addws.cloneNamePlaceholder')}
+                onChange={(e) => setClone({ ...clone, name: e.target.value, error: null })}
+              />
+            </label>
+            {clone.error && <div className="addws-wt-error">{clone.error}</div>}
           </div>
         ) : (
           <div className="addws-body">
@@ -192,6 +251,22 @@ export default function AddWorkspaceDialog({ open, onClose }: { open: boolean; o
         )}
 
         <DialogFooter>
+          {step === 'clone' && (
+            <>
+              <Button size="sm" variant="ghost" onClick={() => setStep('choose')}>
+                <ChevronLeft size={13} />
+                {t('addws.back')}
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={!clone.url.trim() || !clone.parent || clone.busy}
+                onClick={runClone}
+              >
+                {clone.busy ? t('addws.cloning') : t('addws.cloneRun')}
+              </Button>
+            </>
+          )}
           {step === 'many' && (
             <>
               <Button size="sm" variant="ghost" onClick={() => setStep('choose')}>
