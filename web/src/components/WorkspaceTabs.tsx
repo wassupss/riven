@@ -92,20 +92,6 @@ function RootRow({ ws, path }: { ws: string; path: string }): JSX.Element {
   )
 }
 
-// A grouped workspace's root folders, listed under its name while the count badge on
-// the name row is open. Indented less than the chats, so they read as the card's own
-// detail, not as one more agent.
-function WorkspaceRoots({ ws, roots, open }: { ws: string; roots: string[]; open: boolean }): JSX.Element | null {
-  if (roots.length <= 1 || !open) return null
-  return (
-    <div className="ws-roots">
-      {roots.map((r) => (
-        <RootRow key={r} ws={ws} path={r} />
-      ))}
-    </div>
-  )
-}
-
 export default function WorkspaceTabs(): JSX.Element {
   const t = useT()
   const openWorkspaces = useSession((s) => s.openWorkspaces)
@@ -113,6 +99,7 @@ export default function WorkspaceTabs(): JSX.Element {
   const reorderWorkspace = useSession((s) => s.reorderWorkspace)
   const [railMenu, setRailMenu] = useState<{ x: number; y: number } | null>(null)
   const [addOpen, setAddOpen] = useState(false)
+  const [picked, setFilter] = useState<FilterKind | null>(null)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
   const sessions = useSession((s) => s.sessions)
@@ -124,6 +111,22 @@ export default function WorkspaceTabs(): JSX.Element {
     if (dragIndex != null && dragIndex !== to) reorderWorkspace(dragIndex, to)
     endDrag()
   }
+
+  // Each workspace's one status, from the same roster its card reads.
+  useAgents((st) => st.version)
+  useRoster((st) => st.rev)
+  useRoster((st) => st.live)
+  const statusOf: Record<string, StatusKind> = {}
+  const counts: Record<FilterKind, number> = { attn: 0, busy: 0, done: 0 }
+  for (const ws of openWorkspaces) {
+    const k = workspaceStatus(ws)
+    statusOf[ws] = k
+    if (k !== 'idle') counts[k]++
+  }
+  const shownKinds = FILTER_KINDS.filter((k) => counts[k] > 0)
+  // A filter whose last workspace moved on lets go by itself, so the list never
+  // sits empty behind a chip that is no longer there to turn off.
+  const filter = picked && counts[picked] > 0 ? picked : null
 
   return (
     <div
@@ -144,9 +147,34 @@ export default function WorkspaceTabs(): JSX.Element {
         </button>
       </div>
 
+      {/* What the workspaces are doing, counted, and each count is a filter. It only
+          shows while something is going on: an idle rail has nothing to sort. */}
+      {shownKinds.length > 0 && (
+        <div className="rail-filter" role="toolbar" aria-label={t('ws.filter')}>
+          {shownKinds.map((k) => (
+            <button
+              key={k}
+              className={`rail-filter-chip${filter === k ? ' on' : ''}`}
+              aria-pressed={filter === k}
+              title={t(FILTER_LABEL_KEY[k])}
+              onClick={() => setFilter(filter === k ? null : k)}
+            >
+              <StatusIcon kind={k} size={11} />
+              <span>{t(FILTER_LABEL_KEY[k])}</span>
+              <span className="rail-filter-n">{counts[k]}</span>
+            </button>
+          ))}
+          {filter && (
+            <button className="rail-filter-clear" onClick={() => setFilter(null)}>
+              {t('ws.filterAll', { n: openWorkspaces.length })}
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="ws-list">
         {openWorkspaces.map((ws, i) => (
-          <div key={ws} className="ws-container">
+          <div key={ws} className="ws-container" style={filter !== null && statusOf[ws] !== filter ? { display: 'none' } : undefined}>
             <WorkspaceCard
               ws={ws}
               index={i}
@@ -205,6 +233,24 @@ export default function WorkspaceTabs(): JSX.Element {
         )}
     </div>
   )
+}
+
+type FilterKind = Exclude<StatusKind, 'idle'>
+// Needs-you first: it is the one that is waiting on the person.
+const FILTER_KINDS: FilterKind[] = ['attn', 'busy', 'done']
+const FILTER_LABEL_KEY: Record<FilterKind, string> = {
+  attn: 'ws.filter.attn',
+  busy: 'ws.filter.busy',
+  done: 'ws.filter.done'
+}
+
+// A workspace's one status, rolled up from its agent panes: needs you, over
+// working, over finished. The card and the rail's filter both read this.
+function workspaceStatus(ws: string): StatusKind {
+  const agents = rosterFor(ws)
+  if (agents.some((a) => a.attention)) return 'attn'
+  if (agents.some((a) => a.busy)) return 'busy'
+  return agents.some((a) => a.done) ? 'done' : 'idle'
 }
 
 const ACTIVITY_LABEL_KEY: Record<PaneActivity, string> = {
@@ -350,8 +396,9 @@ function WorkspaceCard({
   // A single-folder workspace is the folder: its repo's picture, branch and changes.
   // With several folders the icon is the workspace's own, and no git state shows.
   const single = roots.length <= 1
-  // The count badge on the name row folds the root list under the name.
-  const [rootsOpen, setRootsOpen] = useState(false)
+  // The root whose detail is open under the badges, and whether every badge shows.
+  const [openRoot, setOpenRoot] = useState<string | null>(null)
+  const [allRoots, setAllRoots] = useState(false)
   const [git, setGit] = useState<{ branch: string | null; dirty: number; repo: RepoRef | null } | null>(null)
   const [avatarFailed, setAvatarFailed] = useState(false)
   const avatar = single ? avatarUrl(git?.repo ?? null, 48) : null
@@ -565,20 +612,6 @@ function WorkspaceCard({
             {name}
           </span>
         )}
-        {roots.length > 1 && (
-          <button
-            className="ws-roots-badge"
-            aria-expanded={rootsOpen}
-            title={t('ws.rootsCount', { n: roots.length })}
-            onClick={(e) => {
-              e.stopPropagation()
-              setRootsOpen((o) => !o)
-            }}
-          >
-            <Folder size={9} aria-hidden />
-            {roots.length}
-          </button>
-        )}
         {/* The status and the shortcut hold the row's right edge, so the name and its
             count stay together on the left instead of floating apart. */}
         <span className="ml-auto flex flex-none items-center gap-1.5">
@@ -602,19 +635,44 @@ function WorkspaceCard({
           )}
         </div>
       )}
-      {!single && !rootsOpen && (
-        // Several roots, folded: their names as badges, where a single folder shows its
-        // branch. The count badge by the name opens the full list (branch, actions).
+      {!single && (
+        // Several roots: their names as badges, where a single folder shows its branch.
+        // A badge opens that root's detail (repo, branch, changes) under the row, and
+        // the detail is the way into the folder.
         <div className="ws-root-chips">
-          {roots.slice(0, 3).map((r) => (
-            <span key={r} className="ws-root-chip" title={r}>
+          {(allRoots ? roots : roots.slice(0, 3)).map((r) => (
+            <button
+              key={r}
+              className={`ws-root-chip${openRoot === r ? ' on' : ''}`}
+              title={r}
+              aria-expanded={openRoot === r}
+              onClick={(e) => {
+                e.stopPropagation()
+                setOpenRoot(openRoot === r ? null : r)
+              }}
+            >
               {r.replace(/\/+$/, '').split('/').pop() || r}
-            </span>
+            </button>
           ))}
-          {roots.length > 3 && <span className="ws-root-chip more">+{roots.length - 3}</span>}
+          {!allRoots && roots.length > 3 && (
+            <button
+              className="ws-root-chip more"
+              title={t('ws.rootsCount', { n: roots.length })}
+              onClick={(e) => {
+                e.stopPropagation()
+                setAllRoots(true)
+              }}
+            >
+              +{roots.length - 3}
+            </button>
+          )}
         </div>
       )}
-      <WorkspaceRoots ws={ws} roots={roots} open={rootsOpen} />
+      {!single && openRoot && roots.includes(openRoot) && (
+        <div className="ws-roots">
+          <RootRow key={openRoot} ws={ws} path={openRoot} />
+        </div>
+      )}
       {agents.length > 0 && (
         // Chats sit just deeper than the roots: the list starts 6px in, and each row
         // puts its glyph 10px further, so the glyph lands 2px past a root's picture.
