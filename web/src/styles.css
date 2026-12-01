@@ -4484,8 +4484,10 @@ select.ui-select {
 }
 .chat-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  row-gap: 6px;
 }
 .chat-actions-spacer {
   flex: 1 1 auto;
