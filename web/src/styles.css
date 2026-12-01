@@ -417,8 +417,11 @@ select {
   --dv-background-color: var(--bg);
 }
 /* tab strip: flat, quiet chrome — no machined gradient */
+/* A hairline under the whole tab strip, so the tabs read as a row above the body.
+   The active tab overlaps it (below), which is what opens it into the body. */
 .dv-tabs-and-actions-container {
   background: var(--bg-2);
+  box-shadow: inset 0 -1px 0 0 var(--edge);
 }
 /* The focused group's strip is one step lighter, so the group you are typing in
    reads at a glance (the active tab's underline alone was too faint to find). */
@@ -460,6 +463,8 @@ select {
    open at the bottom where it meets the panel. Without the outline, an unfocused
    group's active tab was the same colour as its body and read as part of it. */
 .dv-tab.dv-active-tab {
+  position: relative;
+  margin-bottom: -1px;
   color: var(--fg);
   background: var(--bg);
   box-shadow:
