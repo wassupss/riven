@@ -158,6 +158,38 @@ fn downloaded(version: &str) {
   let _ = super::notify::post_update(&title, "클릭하면 재시작하여 설치합니다. / Click to restart and install.");
 }
 
+/// Relaunch after an update. On macOS the new copy is started through
+/// LaunchServices (`open` on the .app), once this process has exited. Exec'ing
+/// the binary directly (what app.restart() does) starts a process that the Dock
+/// does not tie to the pinned riven icon, so a second icon appeared and the
+/// pinned one opened the same app later on its own.
+fn relaunch(app: &AppHandle) {
+  #[cfg(target_os = "macos")]
+  {
+    let bundle = std::env::current_exe().ok().and_then(|exe| {
+      exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(|p| p.to_path_buf())
+    });
+    if let Some(bundle) = bundle {
+      let pid = std::process::id();
+      // Wait for this process to be gone, then open the bundle; the shell outlives us.
+      let script = format!(
+        "while kill -0 {pid} 2>/dev/null; do sleep 0.2; done; /usr/bin/open {}",
+        shell_quote(&bundle.to_string_lossy())
+      );
+      if std::process::Command::new("/bin/sh").arg("-c").arg(script).spawn().is_ok() {
+        app.exit(0);
+        return;
+      }
+    }
+  }
+  app.restart();
+}
+
+#[cfg(target_os = "macos")]
+fn shell_quote(s: &str) -> String {
+  format!("'{}'", s.replace('\'', "'\\''"))
+}
+
 /// update:install (and a click on the "update ready" notification): swap the
 /// bundle, then restart (the quit runs the page flush first).
 pub fn install() {
@@ -168,7 +200,7 @@ pub fn install() {
       for label in crate::lifecycle::main_windows(app) {
         crate::lifecycle::flush_page(app, &label);
       }
-      app.restart();
+      relaunch(app);
     }
     Err(e) => send(json!({ "state": "error", "message": e.to_string() })),
   }

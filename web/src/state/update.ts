@@ -35,7 +35,15 @@ export const useUpdate = create<UpdateState>((set, get) => ({
   },
   check: () => {
     set({ status: { state: 'checking' } })
-    void window.api.update.check()
+    // The check runs in Rust and only answers when it is done. Its status events
+    // are not guaranteed to reach this page, so read the settled state back: a
+    // page left on "checking" while an update is ready is what this prevents.
+    const settle = (): void => {
+      void window.api.update.current().then((status) => set({ status }))
+    }
+    window.api.update.check().then(settle, (e: unknown) =>
+      set({ status: { state: 'error', message: e instanceof Error ? e.message : String(e) } })
+    )
   },
   install: () => void window.api.update.install()
 }))
