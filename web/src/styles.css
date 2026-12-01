@@ -448,12 +448,17 @@ select {
   inset: 0;
   z-index: var(--z-panel);
   pointer-events: none;
+  box-sizing: border-box;
   border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--edge);
-  transition: box-shadow var(--dur-fast) ease;
+  /* A real border, not an inset shadow: a card often starts on a fraction of a pixel
+     (the sidebar's width is a percentage), and a shadow is painted exactly there, so
+     the line smeared across two pixels on some sides and looked thicker. The browser
+     snaps a border to whole device pixels on every side. */
+  border: 1px solid var(--edge);
+  transition: border-color var(--dur-fast) ease;
 }
 .workbench .dv-groupview.dv-active-group::after {
-  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--accent);
 }
 /* A panel body is drawn in dockview's overlay layer, outside its group, so the
    group cannot clip it: the body takes the card's lower corners itself. */
@@ -478,17 +483,20 @@ select {
   height: calc(var(--dv-tabs-and-actions-container-height) - 8px);
   min-height: 0;
   margin: 0 1px;
-  padding: 0 9px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  /* Outlines here are borders, never inset shadows: a border is snapped to whole
+     pixels, a shadow is not, and these sit on fractional positions. */
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   overflow: hidden;
   font-weight: 450;
   color: var(--fg-dim);
   background: transparent;
-  box-shadow: inset 0 0 0 1px transparent;
   transition:
     background var(--dur-fast) ease,
     color var(--dur-fast) ease,
-    box-shadow var(--dur-fast) ease;
+    border-color var(--dur-fast) ease;
 }
 .dv-tab:not(.dv-active-tab):hover {
   color: var(--fg);
@@ -497,12 +505,12 @@ select {
 .dv-tab.dv-active-tab {
   color: var(--fg);
   background: var(--bg-3);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  border-color: var(--edge);
 }
 .dv-groupview:not(.dv-active-group) .dv-tab.dv-active-tab {
   color: color-mix(in srgb, var(--fg) 70%, var(--fg-dim));
   background: var(--hover);
-  box-shadow: inset 0 0 0 1px transparent;
+  border-color: transparent;
 }
 /* The handle between two cards: nothing at rest, a short accent line in the gap
    while it is hovered or dragged. */
@@ -2407,7 +2415,8 @@ select.ui-select {
    raised a step and outlined. It reads on every theme without leaning on the accent. */
 .ui-seg-btn.on {
   background: var(--bg-3);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  outline: 1px solid var(--edge);
+  outline-offset: -1px;
   color: var(--fg);
   font-weight: 500;
 }
@@ -2486,11 +2495,11 @@ select.ui-select {
   color: #fff;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14);
 }
-/* Agent colour fills the WHOLE tab: bleed into .dv-tab's 0 9px padding so the
+/* Agent colour fills the WHOLE tab: bleed into .dv-tab's 0 8px padding so the
    tint reaches every edge of the pill (the tab clips it to its own corners). */
 .riven-tab.tinted {
-  margin: 0 -9px;
-  padding: 0 9px;
+  margin: 0 -8px;
+  padding: 0 8px;
 }
 /* The active tab already paints --bg; let the tint show through on top. */
 .dv-tab.dv-active-tab .riven-tab.tinted {
@@ -7032,7 +7041,8 @@ select.ui-select {
 }
 .settings-nav-item.active {
   background: var(--bg-3);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  outline: 1px solid var(--edge);
+  outline-offset: -1px;
   color: var(--fg);
 }
 .settings-nav-item.active .settings-nav-icon {

@@ -25,7 +25,7 @@ export function Segmented<T extends string>({
             className={cn(
               'min-w-[34px] cursor-pointer rounded-[var(--radius-sm)] border-none px-3 font-[inherit] text-[length:var(--text-sm)] text-[var(--fg-dim)] transition-[background,color] duration-[var(--dur-fast)] ease-[ease]',
               on
-                ? 'bg-[var(--bg-3)] font-medium text-[var(--fg)] shadow-[inset_0_0_0_1px_var(--edge)]'
+                ? 'bg-[var(--bg-3)] font-medium text-[var(--fg)] outline outline-1 -outline-offset-1 outline-[var(--edge)]'
                 : 'bg-transparent hover:bg-[var(--hover)] hover:text-[var(--fg)]'
             )}
           >
