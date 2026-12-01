@@ -148,7 +148,6 @@ export default function WorkspaceTabs(): JSX.Element {
       </nav>
       <div className="rail-label">
         <span>{t('ws.title')}</span>
-        {openWorkspaces.length > 0 && <span className="rail-count">{openWorkspaces.length}</span>}
       </div>
 
       <div className="ws-list">
