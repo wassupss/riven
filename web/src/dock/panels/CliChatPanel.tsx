@@ -3,6 +3,7 @@ import { ChevronDown, MessageSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { DockviewPanelApi } from 'dockview-core'
 import TerminalPane from '../../components/TerminalPane'
+import { DoneRing } from '../../components/DoneRing'
 import { useT } from '../../i18n'
 import { pathOf, loadPaneState, setPaneState } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
@@ -545,7 +546,7 @@ export default function CliChatPanel({
         if (!state.terminal) composerRef.current?.drop(e)
       }}
     >
-      {paneStatus !== 'busy' && (paneStatus === 'done' || rosterDone) && <span className="chat-ring" aria-hidden />}
+      {paneStatus !== 'busy' && (paneStatus === 'done' || rosterDone) && <DoneRing api={api} />}
       {sessionsOpen && (
         <SessionPicker
           chatKey={key}

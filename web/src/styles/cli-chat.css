@@ -301,6 +301,11 @@
   background: transparent;
   font-size: var(--text-xs);
 }
+/* Room for the dropdown's chevron, which sits over the right padding: without it
+   a shortened value ran its ellipsis under the arrow. */
+.cli-chat-group .chat-chip.ui-select {
+  padding-right: 24px;
+}
 .cli-chat-group .chat-chip + .chat-chip {
   border-left: 1px solid var(--edge);
 }

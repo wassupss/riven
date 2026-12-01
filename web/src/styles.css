@@ -423,11 +423,13 @@ select {
    --radius-lg, tab --radius-sm, close button --radius-xs.
    The card's edge is an overlay, so it also draws over a terminal's canvas and
    takes no room from the panel. Focus changes that one line's colour, nothing else. */
-/* A margin, not a padding: Workbench sizes the dock from this element's own box. */
+/* A margin, not a padding: Workbench sizes the dock from this element's own box.
+   --dock-snap-* (set by Workbench) nudge the dock onto a whole pixel. */
 .workbench-wrap {
-  margin: var(--dock-gap);
-  width: calc(100% - 2 * var(--dock-gap));
-  height: calc(100% - 2 * var(--dock-gap));
+  margin: calc(var(--dock-gap) + var(--dock-snap-y, 0px)) var(--dock-gap) var(--dock-gap)
+    calc(var(--dock-gap) + var(--dock-snap-x, 0px));
+  width: calc(100% - 2 * var(--dock-gap) - var(--dock-snap-x, 0px));
+  height: calc(100% - 2 * var(--dock-gap) - var(--dock-snap-y, 0px));
 }
 /* The space between cards is chrome, the same surface as the sidebar and top bar,
    so each card reads as a well set into it. */
@@ -438,7 +440,10 @@ select {
 }
 .workbench .dv-groupview {
   position: relative;
-  border-radius: var(--radius-lg);
+  /* One pixel rounder than the edge drawn on it (::after). The card clips its
+     children, and with the same radius the clip's soft corner ate half of the
+     line's own, so the corners looked thin and broken. */
+  border-radius: calc(var(--radius-lg) + 1px);
   overflow: hidden;
   background: var(--bg);
 }
@@ -448,17 +453,21 @@ select {
   inset: 0;
   z-index: var(--z-panel);
   pointer-events: none;
-  box-sizing: border-box;
-  border-radius: inherit;
-  /* A real border, not an inset shadow: a card often starts on a fraction of a pixel
-     (the sidebar's width is a percentage), and a shadow is painted exactly there, so
-     the line smeared across two pixels on some sides and looked thicker. The browser
-     snaps a border to whole device pixels on every side. */
-  border: 1px solid var(--edge);
-  transition: border-color var(--dur-fast) ease;
+  border-radius: var(--radius-lg);
+  /* The dock sits on whole pixels (Workbench's snap), so this 1px line is the same
+     on every side; as a shadow its corners join the straight runs without a notch. */
+  box-shadow: inset 0 0 0 1px var(--edge);
+  transition: box-shadow var(--dur-fast) ease;
 }
+/* Focus is the accent at a little over half strength: enough to find the card you
+   are typing in, not so much that it competes with what the panels are saying. */
 .workbench .dv-groupview.dv-active-group::after {
-  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
+}
+/* A pane wearing its done ring (components/DoneRing) keeps a plain edge, focused or
+   not: the ring runs along the same sides and must be the line that is read. */
+.workbench .dv-groupview[data-rings]::after {
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 /* A panel body is drawn in dockview's overlay layer, outside its group, so the
    group cannot clip it: the body takes the card's lower corners itself. */

@@ -458,7 +458,25 @@ export default function Workbench({ workspace }: { workspace: string }): JSX.Ele
     // Healing lays out again, which reports a layout change, which checks again:
     // bounded, so a layout that can never fill (minimum sizes) cannot spin.
     let heals = 0
+    // The dock starts on a whole pixel. The sidebar's width is a percentage, so this
+    // element would otherwise begin on a fraction of one, and every card's 1px edge
+    // would be painted across two pixels on some sides and one on others. The
+    // offset is measured from the parent (which this element's own margin does not
+    // move), so setting it cannot feed back into itself.
+    const snap = (): void => {
+      const parent = host.parentElement
+      if (!parent) return
+      const pb = parent.getBoundingClientRect()
+      if (pb.width < 1) return
+      const gap = parseFloat(getComputedStyle(host).getPropertyValue('--dock-gap')) || 0
+      const off = (edge: number): string => `${(Math.round(edge + gap) - (edge + gap)).toFixed(3)}px`
+      const x = off(pb.left)
+      const y = off(pb.top)
+      if (host.style.getPropertyValue('--dock-snap-x') !== x) host.style.setProperty('--dock-snap-x', x)
+      if (host.style.getPropertyValue('--dock-snap-y') !== y) host.style.setProperty('--dock-snap-y', y)
+    }
     const sync = (force = false): void => {
+      snap()
       const api = apiRef.current
       if (!api) return
       const hb = host.getBoundingClientRect()
@@ -484,6 +502,7 @@ export default function Workbench({ workspace }: { workspace: string }): JSX.Ele
     }
     const ro = new ResizeObserver(() => sync())
     ro.observe(host)
+    if (host.parentElement) ro.observe(host.parentElement)
     // Checked again whenever something could have left it short: the layout
     // changed, or the window came back (a resize that happened while it was
     // minimised or on another Space is not always delivered as one).
