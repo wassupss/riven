@@ -1324,6 +1324,25 @@ select {
     display: none; /* the rule is repeated in the meta line below */
   }
 }
+/* The rail's footer line: how many agents run across the open workspaces, and how
+   many wait on you. Waiting uses the warning colour, the only loud thing here. */
+.ws-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+}
+.ws-summary-working {
+  color: var(--accent-2);
+}
+.ws-summary-waiting {
+  color: var(--warning);
+}
 .ws-list {
   flex: 1 1 auto;
   min-height: 0;

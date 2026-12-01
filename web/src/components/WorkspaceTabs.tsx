@@ -116,6 +116,25 @@ export default function WorkspaceTabs(): JSX.Element {
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
   const sessions = useSession((s) => s.sessions)
+  // The roster is read from the store on each render; subscribing to its live map
+  // makes the summary follow agents as they start, work and stop.
+  const live = useRoster((s) => s.live)
+  const summary = useMemo(() => {
+    let total = 0
+    let working = 0
+    let waiting = 0
+    for (const ws of openWorkspaces) {
+      for (const e of rosterFor(ws)) {
+        if (e.kind !== 'chat' && e.kind !== 'terminal') continue
+        total++
+        if (e.status === 'busy') working++
+        else if (e.status === 'waiting') waiting++
+      }
+    }
+    return { total, working, waiting }
+    // Recomputed when the roster or the open workspaces change (read above).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openWorkspaces, live])
   const endDrag = (): void => {
     setDragIndex(null)
     setOverIndex(null)
@@ -168,6 +187,14 @@ export default function WorkspaceTabs(): JSX.Element {
         ))}
         {openWorkspaces.length === 0 && <div className="ws-empty">{t('ws.empty')}</div>}
       </div>
+      {summary.total > 0 && (
+        // What is running across the open workspaces, read at a glance from the rail.
+        <div className="ws-summary" aria-live="polite">
+          <span>{t('ws.summaryAgents', { n: summary.total })}</span>
+          {summary.working > 0 && <span className="ws-summary-working">{t('ws.summaryWorking', { n: summary.working })}</span>}
+          {summary.waiting > 0 && <span className="ws-summary-waiting">{t('ws.summaryWaiting', { n: summary.waiting })}</span>}
+        </div>
+      )}
       <AddWorkspaceDialog open={addOpen} onClose={() => setAddOpen(false)} />
       {railMenu &&
         createPortal(
