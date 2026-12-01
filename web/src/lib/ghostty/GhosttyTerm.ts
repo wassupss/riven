@@ -352,6 +352,9 @@ export class GhosttyTerm {
 
   // focus / cursor
   private focused = false
+  // Set when the input lost focus to nothing (the window went to another app), so the
+  // return to this window can put the caret back here.
+  private keepFocus = false
   private blinkOn = true
   private blinkTimer: ReturnType<typeof setInterval> | null = null
   private cursorBlinking = false
@@ -1953,14 +1956,27 @@ export class GhosttyTerm {
       this.syncBlink()
       this.forceCursorRow()
     })
-    on(input, 'blur', () => {
+    on(input, 'blur', (e) => {
       // A composition cannot survive losing focus: its compositionend may never come.
       this.endStaleComposition()
+      this.keepFocus = e.relatedTarget === null
       this.focused = false
       this.focusReport(false)
       this.syncBlink()
       this.forceCursorRow()
     })
+    // Switching to another app blurs the window and the input with it. Coming back,
+    // the input must take the caret again, and any composition the IME left open is
+    // dropped; otherwise keys reach a focus that is not here and nothing is typed.
+    const win = input.ownerDocument.defaultView
+    if (win) {
+      const onWinFocus = (): void => {
+        this.endStaleComposition()
+        if (this.keepFocus && input.isConnected) input.focus({ preventScroll: true })
+      }
+      win.addEventListener('focus', onWinFocus)
+      this.cleanup.push(() => win.removeEventListener('focus', onWinFocus))
+    }
   }
 
   // The IME composition flag is only true between compositionstart and compositionend.
