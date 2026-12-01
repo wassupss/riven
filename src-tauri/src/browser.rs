@@ -1,4 +1,4 @@
-// The browser panel's pages: Electron WebContentsViews, here child WKWebViews
+// The browser panel's pages: child WKWebViews
 // of the app window (services/browser.rs is the panel's logic).
 //
 // A page is untrusted web content, so it gets nothing of ours. What we need
@@ -113,7 +113,7 @@ impl Messages {
 
 // ---- failed loads -------------------------------------------------------------------
 //
-// Electron raises did-fail-load (and did-fail-provisional-load) when a page
+// did-fail-load (and did-fail-provisional-load) fires when a page
 // cannot be reached, and Chromium commits an error page at the failed URL, so
 // the address bar keeps what was typed and Reload tries it again. wry's
 // navigation delegate has no failure callbacks, so a failed load here was
@@ -247,7 +247,7 @@ unsafe fn failing_url(err: &NSError) -> Option<String> {
   u.absoluteString().map(|s| s.to_string())
 }
 
-/// WebKit's NSError as Chromium's net error (code, name): what Electron's
+/// WebKit's NSError as Chromium's net error (code, name): what the page reports
 /// did-fail-load reports as errorCode and errorDescription.
 pub(crate) fn net_error(domain: &str, code: i64) -> (i32, &'static str) {
   if domain == "WebKitErrorDomain" {
@@ -597,13 +597,13 @@ fn data_bytes(d: &NSData) -> &[u8] {
 }
 
 // expr: the code is an expression (Node checked that it parses as one); it is
-// awaited, so a promise's value comes back, as Electron's executeJavaScript
+// awaited, so a promise's value comes back
 // does. Otherwise it is run as a script and its completion value returned.
-// Either way it runs in the page's own world, like Electron's.
+// Either way it runs in the page's own world.
 fn exec(app: &AppHandle, a: &Value) -> Res {
   let v = view(app, a)?;
   let code = s(a, "code").unwrap_or("").to_string();
-  // "auto": an expression if it parses as one (awaited, as Electron awaits a
+  // "auto": an expression if it parses as one (awaited, as a
   // promise result), otherwise a script. Asked in our own content world, where
   // the page's CSP does not stop new Function, and nothing runs.
   let expr = match a.get("expr") {
@@ -700,7 +700,7 @@ fn load_html(app: &AppHandle, a: &Value) -> Res {
 // ---- capturePage ------------------------------------------------------------------
 
 // WKWebView draws the page into an image itself, so no screen-recording
-// permission is involved (as with Electron's). rect: in the view's points.
+// permission is involved. rect: in the view's points.
 fn snapshot(v: &Webview<Wry>, rect: Option<[f64; 4]>, width: Option<f64>) -> Res {
   let (tx, rx) = mpsc::channel::<Option<Vec<u8>>>();
   v.with_webview(move |pv| {

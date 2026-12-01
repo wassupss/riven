@@ -1,4 +1,4 @@
-// Atomic, serialized writes (src/main/atomicWrite.ts). A write goes to
+// Atomic, serialized writes. A write goes to
 // <file>.riven-tmp and is renamed over the target, so a crash mid-write cannot
 // truncate it. Writes to the same target take a per-path lock in arrival order
 // (tokio's Mutex is fair), so overlapping saves cannot interleave and the last

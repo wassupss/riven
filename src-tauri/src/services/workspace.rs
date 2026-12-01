@@ -1,4 +1,4 @@
-// Files of the open workspaces (src/main/workspace.ts): listing, reading,
+// Files of the open workspaces: listing, reading,
 // writing, creating, renaming, deleting, copying in, and the walks quick-open
 // and agent-diff baselines use. Plain blocking std::fs; commands run these on
 // the blocking pool.

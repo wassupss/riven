@@ -1,15 +1,14 @@
 // The app's pages, served by this process on its own scheme: riven://localhost.
 //
-// Before phase 8 Node served them over http://127.0.0.1:47391 (tauri/shim/
-// server.ts). Now the renderer build is Tauri's frontendDist (embedded in a
-// packaged binary; read from out-tauri/renderer on disk in a dev build, see
+// The renderer build is Tauri's frontendDist (embedded in a
+// packaged binary; read from dist/renderer on disk in a dev build, see
 // tauri.conf.json devUrl) and this handler answers every request:
 //
 //   /<file>                 the renderer build. HTML gets the preload script
 //                           (except popout.html, which is only a host for DOM
 //                           dockview moves in) and the CSP fix below.
 //   /__riven/preload.js     the preload bundle (tauri/build.mjs puts it there)
-//   /__riven/media/<path>   a workspace file as media (src/main/media.ts's
+//   /__riven/media/<path>   a workspace file as media (the
 //                           riven-media scheme): confined to the open
 //                           workspaces, Range for video seeking, HEAD from a stat.
 //   /__riven/bg/<name>      the panel background image: one file name of the
@@ -70,7 +69,7 @@ fn asset(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
 }
 
 /// The preload goes first in <head>, before the page's own scripts, as
-/// Electron's preload ran. The renderer's CSP (written for Electron) gets
+/// the preload runs. The renderer's CSP gets
 /// Tauri's IPC: without `ipc:` WebKit refuses invoke's fetch to
 /// ipc://localhost and Tauri falls back to postMessage + eval, whose result
 /// strings stayed charged to this process (phase 7-1).

@@ -1,8 +1,6 @@
-// riven's own MCP tool server: the tools agents get (ask_user, open file,
+// riven's own MCP tool server: the tools agents get (open file,
 // panels, browser, notes, agents, DB, ...) over Streamable-HTTP on a loopback
-// port, plus the agent hook route on the same port. Port of
-// src/main/mcpServer.ts + agentHooks.ts + agents.ts + agentEdits.ts and the
-// riven environment and zsh shim src/main/pty.ts gave a terminal.
+// port, plus the agent hook route on the same port.
 //
 // Every agent riven starts (a chat pane's CLI, or a CLI typed in a riven
 // terminal) gets a URL that names its pane and a per-run token; nothing is
@@ -13,7 +11,7 @@
 // here (services/db/engine.rs).
 //
 // The tool catalog and the tool prompt are not written here: catalog.json is
-// generated from src/main/mcpServer.ts by tauri/build.mjs, so the Electron and
+// generated from tauri/catalog/tools.ts by tauri/build.mjs, so the app and
 // Tauri builds offer agents the same tools, schemas, descriptions and prompt.
 //
 // Why a hand-rolled HTTP server (http.rs) and not rmcp + axum: the Node one
@@ -37,7 +35,7 @@ use std::sync::{mpsc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
-/// How long riven waits on a tool call that needs a person (ask_user). Agents
+/// How long riven waits on a tool call that needs a person (the confirm prompt). Agents
 /// are told to wait as long (MCP_TOOL_TIMEOUT, the server's `timeout`).
 pub const REQUEST_TIMEOUT_MS: u64 = 1_800_000;
 /// allowedTools entry so every riven tool auto-approves in a chat pane.
@@ -182,7 +180,7 @@ pub fn config_json(enabled: Option<&[String]>, pane: Option<&str>) -> Option<Str
           "type": "http",
           "url": url,
           "headers": { "Authorization": format!("Bearer {}", token()) },
-          // How long the CLI lets a call to THIS server go silent: ask_user is
+          // How long the CLI lets a call to THIS server go silent: the confirm prompt is
           // silent while a person thinks, and Claude Code's own idle timeout
           // (5 minutes) would cut it.
           "timeout": REQUEST_TIMEOUT_MS
@@ -322,7 +320,7 @@ pub fn page_result(payload: &Value) {
 
 /// Node's answer to an 'mcpTool' (main.rs dispatch 'mcp.toolResult').
 // End a call with `msg`, and every call made on its behalf. A page call is
-// told to drop its UI (the ask_user card must stop offering choices, or a
+// told to drop its UI (the confirm prompt card must stop offering choices, or a
 // click goes to a call that already returned).
 fn finish(c: &mut Calls, id: &str, msg: &str) {
   let Some(w) = c.waiters.remove(id) else { return };
@@ -337,7 +335,7 @@ fn finish(c: &mut Calls, id: &str, msg: &str) {
 }
 
 /// Fail every call still waiting on the page: a fresh page means its half of
-/// the conversation (the ask_user queue, the browser panel's handler) is gone,
+/// the conversation (the confirm prompt queue, the browser panel's handler) is gone,
 /// so every waiting agent is told in words it can act on instead of hanging
 /// until the timeout.
 pub fn fail_page_calls(reason: &str) -> usize {
@@ -477,7 +475,7 @@ fn page_call(name: &str, args: &Value, cwd: Option<&str>, key: Option<&str>, par
 }
 
 // riven_db_* (services/db/engine.rs). riven_db_execute asks the calling pane
-// to confirm (ask_user on its behalf), so a cancelled call drops the card.
+// to confirm (the internal confirm prompt on its behalf), so a cancelled call drops the card.
 fn db_call(name: &str, args: &Value, cwd: Option<&str>, key: Option<&str>, call: &Call) -> Option<String> {
   use crate::services::db::engine;
   let id = util::uuid();
@@ -489,7 +487,7 @@ fn db_call(name: &str, args: &Value, cwd: Option<&str>, key: Option<&str>, call:
         Box::pin(async move {
           let args = json!({ "question": question, "options": options });
           let none = Call { conn: None, rpc: None };
-          tokio::task::spawn_blocking(move || page_call("ask_user", &args, cwd.as_deref(), key.as_deref(), Some(parent), &none).unwrap_or_else(|| CANCELLED.into()))
+          tokio::task::spawn_blocking(move || page_call("confirm", &args, cwd.as_deref(), key.as_deref(), Some(parent), &none).unwrap_or_else(|| CANCELLED.into()))
             .await
             .unwrap_or_default()
         })

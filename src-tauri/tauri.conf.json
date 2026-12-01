@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "dev.riven.tauri",
   "build": {
-    "frontendDist": "../out-tauri/renderer",
+    "frontendDist": "../dist/renderer",
     "devUrl": "http://riven-dev.invalid/"
   },
   "app": {

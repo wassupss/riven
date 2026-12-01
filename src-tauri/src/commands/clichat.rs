@@ -5,6 +5,14 @@ use crate::services::clichat::{self, StartOpts};
 use serde_json::{Map, Value};
 use tauri::Webview;
 
+/// The model and permission mode the terminal `claude` would start with, for the
+/// project at `cwd` (its settings files, read from disk).
+#[tauri::command]
+pub fn clichat_defaults(cwd: Option<String>) -> clichat::cli_defaults::CliDefaults {
+  let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+  clichat::cli_defaults::read(&home, cwd.as_deref().map(std::path::Path::new))
+}
+
 #[tauri::command]
 pub async fn clichat_start(webview: Webview, key: String, opts: StartOpts) -> Result<Value, String> {
   clichat::start(webview.label().to_string(), key, opts).await

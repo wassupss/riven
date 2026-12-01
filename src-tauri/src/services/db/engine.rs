@@ -1,4 +1,4 @@
-// DB entry points (src/main/db/engine.ts): the db:* channels the panels call
+// DB entry points: the db:* channels the panels call
 // and the riven_db_* MCP tools agents call. Browsing, querying, editing and
 // DDL go through the connection's driver; roles, monitoring, backup and the
 // other tools are PostgreSQL-only.
@@ -82,7 +82,7 @@ pub const CHANNELS: &[(&str, &[&str])] = &[
 
 pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
-/// A native file dialog request (Electron's showOpenDialog / showSaveDialog options).
+/// A native file dialog request (open and save options).
 #[derive(Clone, Debug)]
 pub enum Dialog {
   Open { directory: bool, create_dirs: bool, filters: Vec<(String, Vec<String>)> },
@@ -607,9 +607,6 @@ async fn tool_execute(args: &Value, ask: Ask) -> R<String> {
   }
   let answer = ask(question, vec!["실행".into(), "취소".into()]).await;
   if answer != "실행" {
-    if answer.starts_with("riven: ask_user is only available") {
-      return Ok("refused: riven_db_execute needs the user to confirm in a riven chat pane. Show the SQL to the user instead.".into());
-    }
     return Ok(format!("not executed: the user did not approve ({}).", if answer.is_empty() { "no answer" } else { &answer }));
   }
   let results = execute(&cfg, (!db.is_empty()).then_some(db.as_str()), &stmts, AGENT_TIMEOUT_MS).await?;

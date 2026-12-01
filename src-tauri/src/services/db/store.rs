@@ -1,7 +1,7 @@
-// Saved data sources (src/main/db/store.ts): userData/db/connections.json,
+// Saved data sources: userData/db/connections.json,
 // the same file and shape the Node build wrote:
 //   { version: 1, connections: [...], secrets: { id: base64 blob } }
-// Passwords are sealed with Electron's safeStorage format and keychain item
+// Passwords are sealed with the older Electron build's safeStorage format and keychain item
 // (services/safe_storage.rs: "v10" + AES-128-CBC), so a password either build
 // saved opens in the other; ones the Tauri build sealed before ("rt1") still
 // open. When no keychain text can be had, passwords live in memory for this

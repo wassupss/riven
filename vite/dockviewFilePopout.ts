@@ -8,7 +8,7 @@ import type { Plugin } from 'vite'
 //
 //   dockview: popout URL must be same-origin http(s); got: file:///…/popout.html
 //
-// and a packaged Electron app loads its renderer from file://, so the check
+// and a packaged app loads its renderer from file://, so the check
 // throws before window.open is even called. In development the renderer is
 // served from http://localhost, which is why every test there passed.
 //

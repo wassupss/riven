@@ -22,7 +22,7 @@
 // Coming from the Electron build (the released app shares its data folder,
 // services/paths.rs), the entries are not in any WebKit store: the last
 // Electron release wrote them to userData/electron-export/local-storage.json
-// (src/main/chromiumExport.ts: the page's localStorage minus what moved to
+// (the page's localStorage minus what moved to
 // userData/store). When that file is there it is the source, and step 1 is
 // skipped.
 

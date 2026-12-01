@@ -1,4 +1,4 @@
-// usage:limits (src/main/usage.ts usageLimits): the plan windows (session 5h,
+// usage:limits: the plan windows (session 5h,
 // weekly 7d) from Claude's OAuth usage endpoint, with Claude Code's own token.
 //
 // The token is where Claude Code keeps it: a profile's <configDir>/.credentials.json

@@ -29,18 +29,6 @@ const bool = { type: 'boolean' }
 // works) while no longer listing it to new ones — for a tool another one covers.
 export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: boolean }> = [
   {
-    name: 'ask_user',
-    ko: '답변 선택 팝업',
-    en: 'Ask-user popup',
-    description:
-      'Ask the user to choose one option via a native UI. Use instead of writing a numbered list.',
-    inputSchema: obj({ question: str, options: { type: 'array', items: str } }, [
-      'question',
-      'options'
-    ]),
-    implemented: true
-  },
-  {
     name: 'riven_open_file',
     ko: '에디터에 파일 열기',
     en: 'Open file in editor',
@@ -54,7 +42,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '패널 목록',
     en: 'List panels',
     description:
-      "List riven's current panels (dock panes): id, kind and title, so you understand the workspace layout.",
+      "List riven's current panels (dock panes): id, kind, title and `root`, the folder each one works in. A workspace can hold several root folders; check each panel's root before you act in it.",
     inputSchema: obj({}),
     implemented: true
   },
@@ -63,8 +51,8 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '패널 열기',
     en: 'Open panel',
     description:
-      "Open a panel. kind: editor|terminal|chat|search|git|preview|changes|db. For an agent use kind=chat: `agent` claude|codex, `model` (claude: opus|sonnet|haiku|fable; codex: gpt-5.6-terra|gpt-5.6-luna|gpt-5.5), `title`. `message` is sent as its first prompt without waiting; for an answer, omit it and call riven_ask_agent. Use kind=terminal with `command` only for non-agent commands or on user request. `dir`: right|below|left|above. Returns pane id.",
-    inputSchema: obj({ kind: str, command: str, dir: str, agent: str, model: str, message: str, title: str }, ['kind']),
+      "Open a panel. kind: editor|terminal|chat|search|git|explorer|preview|changes|db. For an agent use kind=chat: `agent` claude|codex, `model` (claude: opus|sonnet|haiku|fable; codex: gpt-5.6-terra|gpt-5.6-luna|gpt-5.5), `title`. `message` is sent as its first prompt without waiting; for an answer, omit it and call riven_ask_agent. Use kind=terminal with `command` only for non-agent commands or on user request. `dir`: right|below|left|above. `root`: the root folder the panel works in (a path from riven_workspaces). Required when the workspace has several roots; terminal, chat, git, search and explorer take it. Returns pane id.",
+    inputSchema: obj({ kind: str, command: str, dir: str, agent: str, model: str, message: str, title: str, root: str }, ['kind']),
     implemented: true
   },
   {
@@ -79,7 +67,8 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     name: 'riven_workspaces',
     ko: '워크스페이스 목록',
     en: 'List workspaces',
-    description: 'List open workspaces (folders) and which one is active.',
+    description:
+      "List open workspaces and which one is active. Each has `roots`: the folders it holds (the first is its own folder). A workspace with several roots is a group of folders used together; `group` is true then. Open a panel in one root with riven_open_panel's `root`.",
     inputSchema: obj({}),
     implemented: true
   },
@@ -491,9 +480,8 @@ export const MCP_TOOL_PREFIX = 'mcp__riven'
 // user who switched the browser tools off still paid for — and the agent still
 // read about — tools it could not call.
 export const PROMPT_LINES: Array<[string[], string]> = [
-  [['ask_user'], "- 사용자에게 선택지를 물을 땐 번호 목록을 쓰지 말고 ask_user(question, options)를 호출하세요(방향키로 고른 값을 돌려줍니다)."],
   [['riven_open_file'], "- 코드/파일을 사용자와 함께 볼 땐 riven_open_file(path, line?)로 riven 에디터에 엽니다."],
-  [['riven_panels', 'riven_open_panel', 'riven_close_panel', 'riven_workspaces', 'riven_open_workspace'], "- riven의 패널/워크스페이스를 파악·조작할 수 있습니다: riven_panels(현재 패널 목록), riven_open_panel(kind, command?, dir?), riven_close_panel(id), riven_workspaces, riven_open_workspace(path). 에이전트(Claude Code·Codex)를 새로 띄울 땐 터미널이 아니라 채팅 패널로 엽니다: riven_open_panel(kind='chat', agent='codex', message='첫 지시', dir='right') — 돌려받은 패널 id로 riven_ask_agent를 쓸 수 있습니다. 터미널(kind='terminal', command=...)은 사용자가 터미널/CLI를 원할 때나 에이전트가 아닌 명령에만 씁니다."],
+  [['riven_panels', 'riven_open_panel', 'riven_close_panel', 'riven_workspaces', 'riven_open_workspace'], "- riven의 패널/워크스페이스를 파악·조작할 수 있습니다: riven_panels(현재 패널 목록, 각 패널의 root 포함), riven_open_panel(kind, command?, dir?, root?), riven_close_panel(id), riven_workspaces(워크스페이스와 roots: 그룹이면 여러 폴더), riven_open_workspace(path). 루트가 여럿인 워크스페이스에서는 riven_open_panel에 root(riven_workspaces의 roots 중 하나)를 주세요. 주지 않으면 패널이 어느 폴더에서 열릴지 헷갈릴 수 있습니다. 에이전트(Claude Code·Codex)를 새로 띄울 땐 터미널이 아니라 채팅 패널로 엽니다: riven_open_panel(kind='chat', agent='codex', message='첫 지시', dir='right') — 돌려받은 패널 id로 riven_ask_agent를 쓸 수 있습니다. 터미널(kind='terminal', command=...)은 사용자가 터미널/CLI를 원할 때나 에이전트가 아닌 명령에만 씁니다."],
   [['riven_api_request'], "- HTTP/API 테스트는 riven_api_request(method, url, headers?, body?)로 실행하고 상태/본문을 돌려받습니다."],
   [['riven_db_connections', 'riven_db_browse', 'riven_db_describe', 'riven_db_query', 'riven_db_execute'], "- 사용자가 riven에 등록한 DB를 직접 볼 수 있습니다: riven_db_connections로 데이터 소스를 확인하고, riven_db_browse(connection, schema?)·riven_db_describe(connection, table)로 구조를 파악한 뒤 riven_db_query(connection, sql)로 읽기 쿼리를 실행합니다. 데이터·스키마 변경은 riven_db_execute(connection, statements)만 쓰며, 사용자가 SQL을 보고 승인해야 실행됩니다."],
   [['riven_browser_open', 'riven_browser_state', 'riven_browser_read', 'riven_browser_click', 'riven_screenshot'], "- riven 브라우저를 직접 운전할 수 있습니다: riven_browser_open(url, new_tab?), riven_browser_state(), riven_browser_read(selector?, html?), riven_browser_click/fill/wait/scroll, riven_browser_go(action), riven_screenshot(url?). 페이지는 쿠키·세션을 유지합니다."],

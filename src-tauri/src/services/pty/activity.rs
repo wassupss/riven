@@ -1,5 +1,4 @@
-// What an agent in a terminal is doing, as a small state machine (port of
-// src/main/terminal/activity.ts).
+// What an agent in a terminal is doing, as a small state machine.
 //
 // Two sources feed it. Agent hooks (Claude Code's UserPromptSubmit / Stop /
 // Notification, relayed by Node's hook route) are authoritative. The output

@@ -1,4 +1,4 @@
-// The IPC channels of src/preload, all answered by Rust (src-tauri/src/
+// The IPC channels of web/src/api, all answered by Rust (src-tauri/src/
 // commands): the preload sends invoke/send to Tauri, and main -> page events
 // come from Rust as the Tauri event 'riven:ipc'.
 //
@@ -72,6 +72,8 @@ export const RUST_INVOKE: Record<string, readonly string[]> = {
   'pty:remoteInput': ['id', 'text', 'key'],
   // CLI chat, experimental (services/clichat). Events: 'clichat:event'.
   'clichat:start': ['key', 'opts'],
+  // The model and permission mode the terminal `claude` starts with (its settings).
+  'clichat:defaults': ['cwd'],
   'clichat:send': ['key', 'text', 'images'],
   'clichat:steer': ['key', 'text', 'images'],
   'clichat:keys': ['key', 'data'],
@@ -113,6 +115,10 @@ export const RUST_INVOKE: Record<string, readonly string[]> = {
   // git (services/git/repo.rs). 'git:changed' comes back as an event.
   'git:info': ['folder'],
   'git:repos': ['folder'],
+  'git:mainWorktree': ['folder'],
+  'git:worktrees': ['folder'],
+  'git:worktreeCreate': ['folder', 'branch', 'path', 'base'],
+  'git:clone': ['url', 'dest'],
   'git:log': ['folder', 'limit'],
   'git:showFile': ['folder', 'relPath'],
   'git:blame': ['folder', 'filePath'],

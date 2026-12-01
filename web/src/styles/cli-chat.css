@@ -1,0 +1,525 @@
+/* CLI chat (experimental). Builds on the chat panel's classes (.chat-panel,
+   .chat-scroll, .chat-turn, .chat-composer); only what is new lives here.
+   Tokens only. */
+.cli-chat-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--edge);
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+  min-width: 0;
+}
+.cli-chat-status {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cli-chat-session {
+  font-family: var(--font-mono, monospace);
+  color: var(--fg-dim);
+}
+.cli-chat-spacer {
+  flex: 1 1 auto;
+}
+.cli-chat-term-bar {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.cli-chat-term {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cli-chat-term > * {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.cli-chat-empty {
+  color: var(--fg-dim);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  max-width: 520px;
+}
+.cli-chat-assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.cli-chat-command {
+  font-family: var(--font-mono, monospace);
+}
+.cli-chat-tool,
+.cli-chat-thinking {
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+  min-width: 0;
+}
+.cli-chat-tool-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+  min-width: 0;
+}
+/* A tool row is a shadcn Collapsible: its trigger is a plain button in the row. */
+.cli-chat-tool-trigger {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.cli-chat-tool[data-state='open'] > .cli-chat-tool-trigger > .cli-chat-chev {
+  transform: rotate(180deg);
+}
+.cli-chat-tool-icon {
+  flex: 0 0 auto;
+  color: var(--fg-dim);
+}
+.cli-chat-tool-badge {
+  flex: 0 0 auto;
+  color: var(--fg-dim);
+}
+.cli-chat-tool-badge.running {
+  color: var(--fg);
+}
+.cli-chat-tool-badge.cancelled,
+.cli-chat-tool-badge.denied {
+  color: var(--fg-dim);
+}
+.cli-chat-tool-badge.error {
+  color: var(--danger);
+}
+.cli-chat-chev {
+  flex: 0 0 auto;
+  transition: transform 0.12s;
+}
+.cli-chat-tool-name {
+  color: var(--fg);
+  font-weight: 600;
+  flex: 0 0 auto;
+}
+.cli-chat-tool-arg {
+  font-family: var(--font-mono, monospace);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+/* A tool call is one row: a status edge on the left, a dot for its state, the
+   name, its argument, and how big its result was. */
+.cli-chat-tool {
+  margin: 4px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+}
+
+.cli-chat-tool-dot.running {
+  background: var(--fg);
+  animation: cli-pulse 1.2s ease-in-out infinite;
+}
+.cli-chat-tool-dot.error {
+  background: var(--danger);
+}
+@keyframes cli-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+.cli-chat-tool-lines {
+  margin-left: auto;
+  flex: 0 0 auto;
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+.cli-chat-tool-name {
+  font-family: var(--font-mono, monospace);
+}
+.cli-chat-tool.error .cli-chat-tool-name {
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cli-chat-preview .md > p:last-child::after,
+  .cli-chat-preview .md:empty::after,
+  .cli-chat-tool-dot.running {
+    animation: none;
+  }
+}
+.cli-chat-tool-result {
+  margin: 6px 0 0 18px;
+  padding: 6px 8px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--bg-2);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--fg);
+}
+.cli-chat-perm-input {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--fg);
+}
+.cli-chat-note {
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cli-chat-note.error {
+  color: var(--danger);
+}
+.cli-chat-note.interrupted {
+  font-style: italic;
+}
+.cli-chat-compact {
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+  text-align: center;
+  border-top: 1px dashed var(--edge);
+  padding-top: 6px;
+}
+.cli-chat-usage {
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+  opacity: 0.8;
+}
+.cli-chat-preview {
+  word-break: break-word;
+}
+/* The shared reply width (72ch, for reading a chat pane) leaves a gap on the right of
+   a wide CLI pane: a CLI reply fills the pane, like the pane's own text does. */
+.cli-chat-scroll .chat-assistant-text,
+.cli-chat-preview {
+  max-width: none;
+}
+/* The reply still streaming: a caret at the end of its last paragraph, so it
+   follows the text (a caret after the block would drop to a line of its own). */
+.cli-chat-preview .md > p:last-child::after,
+.cli-chat-preview .md:empty::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  background: var(--fg);
+  vertical-align: text-bottom;
+  animation: cli-caret 1s steps(2, start) infinite;
+}
+@keyframes cli-caret {
+  to {
+    visibility: hidden;
+  }
+}
+.cli-chat-working {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--fg-dim);
+}
+/* An @mention handed to another pane (it is not part of this conversation). */
+.cli-chat-note.mention {
+  border-left: 2px solid var(--fg-dim);
+  padding-left: 8px;
+}
+.cli-chat-blocked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+.cli-chat-title {
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.cli-chat-bar .chat-chip {
+  max-width: 140px;
+}
+/* The bar's controls share one height. The mode and model pickers sit in one
+   bordered group; the history and terminal buttons stand apart from it. */
+.cli-chat-bar {
+  min-height: 38px;
+  padding: 6px 10px;
+  /* A narrow pane wraps the bar's controls to a second row instead of clipping them. */
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.cli-chat-bar > button {
+  height: 26px;
+}
+.cli-chat-group {
+  display: inline-flex;
+  align-items: stretch;
+  height: 28px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.cli-chat-group .chat-chip {
+  height: 100%;
+  max-width: 180px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: var(--text-xs);
+}
+.cli-chat-group .chat-chip + .chat-chip {
+  border-left: 1px solid var(--edge);
+}
+/* The person's message: thumbnails of its images, chips for @-files. */
+.cli-chat-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.cli-chat-thumb {
+  width: 120px;
+  max-height: 120px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--edge);
+  cursor: zoom-in;
+}
+.cli-chat-thumb.empty {
+  display: inline-block;
+  height: 60px;
+  background: var(--bg-3);
+}
+.cli-chat-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  margin: 0 2px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-3);
+  font-family: var(--font-mono, monospace);
+  font-size: var(--text-xs);
+  vertical-align: baseline;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The CLI composer: the shared frame in riven's tokens, the send control a Button. */
+.chat-composer.cli-chat-composer {
+  border: 1px solid var(--edge-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-2);
+  padding: 8px 8px 7px 12px;
+}
+.chat-actions .cli-chat-send {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex: none;
+  border-radius: var(--radius-full);
+}
+.chat-actions .cli-chat-send.stop {
+  color: var(--danger);
+}
+.chat-attachment.cli-chat-file-att {
+  width: auto;
+  max-width: 220px;
+  display: flex;
+  align-items: center;
+  padding-right: 18px;
+}
+.chat-composer.drag-over {
+  outline: 1px dashed var(--accent);
+  outline-offset: -2px;
+}
+/* A subagent's progress under its Agent/Task call. */
+.cli-chat-agent {
+  margin: 4px 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--text-xs);
+}
+.cli-chat-agent-last {
+  font-family: var(--font-mono, monospace);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cli-chat-agent-text {
+  color: var(--fg);
+}
+.cli-chat-note.retry,
+.cli-chat-note.update {
+  color: var(--warning);
+}
+.cli-chat-note.parked {
+  text-align: center;
+  padding: 6px 0;
+}
+/* Questions and TUI menus: the shared Card, with the ask-inline controls in
+   neutral tokens. The accent marks only the option the keyboard is on. */
+.cli-chat-ask .ask-inline-q {
+  margin-bottom: 0;
+  color: var(--fg);
+}
+.cli-chat-ask .ask-inline-opt {
+  background: var(--bg);
+  border-color: var(--edge);
+  color: var(--fg);
+}
+.cli-chat-ask .ask-inline-opt:hover {
+  background: var(--hover);
+  border-color: var(--edge-strong);
+  color: var(--fg);
+}
+.cli-chat-ask .ask-inline-opt.on {
+  background: var(--hover);
+  border-color: var(--accent-border);
+  color: var(--fg);
+}
+.cli-chat-ask .ask-inline-input {
+  background: var(--bg);
+  border-color: var(--edge);
+}
+.cli-chat-ask .ask-inline-input.on {
+  background: var(--bg);
+  border-color: var(--accent-border);
+}
+.cli-chat-ask .ask-inline-note {
+  flex: 1 1 auto;
+  color: var(--fg-dim);
+}
+.cli-chat-ask.expired .ask-inline-q {
+  color: var(--fg-dim);
+}
+/* Questions and TUI menus: a few additions to the shared card. */
+.cli-chat-q + .cli-chat-q {
+  margin-top: 10px;
+}
+.cli-chat-q-header {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-3);
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+}
+.cli-chat-opt-desc {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+}
+.cli-chat-check {
+  margin-right: 6px;
+}
+.cli-chat-plan {
+  max-height: 320px;
+  overflow: auto;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.cli-chat-sessions {
+  margin: 6px 10px 0;
+  max-height: 50%;
+  display: flex;
+  flex-direction: column;
+}
+.cli-chat-current {
+  color: var(--fg);
+  font-weight: 600;
+}
+/* The composer's control row: mode and model, then the history and terminal
+   buttons. Everything here is 28px tall and shares the group's frame, so the row
+   reads as one set; only the send button beside it is different. */
+.cli-chat-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.chat-actions .cli-chat-iconbtn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  flex: none;
+  background: var(--bg-2);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+}
+/* A roomier writing area: the input starts taller and grows to about 14 lines. */
+.chat-composer.cli-chat-composer .chat-input {
+  min-height: 56px;
+}
+/* What a subagent ran, one tool per line, oldest first. Quiet and scrollable so a
+   long run does not push the rest of the turn away. */
+.cli-chat-agent-steps {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+.cli-chat-agent-steps li {
+  padding: 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The folder this chat runs in, beside its pickers. Fixed when the CLI started. */
+.cli-chat-root {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  max-width: 140px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--fg-dim);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

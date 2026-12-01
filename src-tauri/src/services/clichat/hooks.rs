@@ -62,6 +62,9 @@ pub fn settings(base: &str) -> Value {
 pub enum Decision {
   Allow,
   Deny,
+  /// The person dismissed the question in riven. Not a denial and not an error:
+  /// the agent is told so, and the chat view shows the call as cancelled.
+  Cancel,
   /// Allow with a rewritten input: an AskUserQuestion answered from the
   /// chat view (the input plus its `answers`).
   AllowWith(Value),
@@ -75,17 +78,24 @@ impl Decision {
     match s {
       "allow" => Decision::Allow,
       "deny" => Decision::Deny,
+      "cancel" => Decision::Cancel,
       _ => Decision::Terminal,
     }
   }
 }
+
+/// What the agent reads back. The chat view matches these prefixes to show a
+/// denied or cancelled call as such (lib/toolOutcome.ts), so keep them in step.
+pub const DENIED_MESSAGE: &str = "The user denied this in riven.";
+pub const CANCELLED_MESSAGE: &str = "riven: the user cancelled this question.";
 
 /// The hook's answer body, or None for "no opinion" (an empty 204).
 pub fn permission_answer(d: Decision) -> Option<Value> {
   let decision = match d {
     Decision::Allow => json!({ "behavior": "allow" }),
     Decision::AllowWith(input) => json!({ "behavior": "allow", "updatedInput": input }),
-    Decision::Deny => json!({ "behavior": "deny", "message": "The user denied this in riven." }),
+    Decision::Deny => json!({ "behavior": "deny", "message": DENIED_MESSAGE }),
+    Decision::Cancel => json!({ "behavior": "deny", "message": CANCELLED_MESSAGE }),
     Decision::Terminal => return None,
   };
   Some(json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": decision } }))
@@ -153,6 +163,9 @@ mod tests {
     assert_eq!(permission_answer(Decision::parse("allow")).unwrap()["hookSpecificOutput"]["decision"]["behavior"], "allow");
     assert_eq!(permission_answer(Decision::parse("deny")).unwrap()["hookSpecificOutput"]["decision"]["behavior"], "deny");
     assert!(permission_answer(Decision::parse("terminal")).is_none());
+    let cancel = permission_answer(Decision::parse("cancel")).unwrap();
+    assert_eq!(cancel["hookSpecificOutput"]["decision"]["behavior"], "deny");
+    assert_eq!(cancel["hookSpecificOutput"]["decision"]["message"], CANCELLED_MESSAGE);
     assert!(forwarded("Stop") && !forwarded("MessageDisplay"));
   }
 

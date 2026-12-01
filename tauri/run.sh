@@ -15,7 +15,7 @@
 # notifications (UNUserNotificationCenter) need a bundle with an identifier and
 # an icon, or they wear Script Editor's and a click can't come back. The
 # wrapper holds only Info.plist, the binary and the icon. A dev build reads the
-# page from out-tauri/renderer on disk (tauri.conf.json devUrl, see
+# page from dist/renderer on disk (tauri.conf.json devUrl, see
 # src-tauri/src/page.rs), so a renderer rebuild needs no Rust rebuild.
 # RIVEN_TAURI_NO_APP=1 runs the bare binary. Its bundle id is riven-tauri, not
 # tauri.conf.json's (see dev_app below).
@@ -24,16 +24,19 @@ cd "$(dirname "$0")/.."
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 node tauri/build.mjs "$@"
 (cd src-tauri && cargo build)
+# Cargo's target dir is not always src-tauri/target (a shared target can be set
+# for the checkout or its worktrees), so ask cargo where the binary landed.
+TD=$(cd src-tauri && cargo metadata --no-deps --format-version 1 | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>process.stdout.write(JSON.parse(s).target_directory))')
 
-bin=src-tauri/target/debug/riven-tauri
+bin="$TD/debug/riven-tauri"
 if [ "$(uname)" != Darwin ] || [ "${RIVEN_TAURI_NO_APP:-}" = 1 ]; then
   [ "${RIVEN_TAURI_BUILD_ONLY:-}" = 1 ] && { echo "$bin"; exit 0; }
   exec "$bin"
 fi
 
 dev_app() {
-  local app=src-tauri/target/debug/riven-tauri.app
-  local stage=src-tauri/target/debug/.dev-app/riven-tauri.app
+  local app="$TD/debug/riven-tauri.app"
+  local stage="$TD/debug/.dev-app/riven-tauri.app"
   local conf=src-tauri/tauri.conf.json
   local id name version
   # The bundle id is also where WebKit keeps the page's data (localStorage:
@@ -43,7 +46,7 @@ dev_app() {
   # packaged app (tauri.conf.json's identifier). RIVEN_TAURI_DEV_ID overrides.
   id=${RIVEN_TAURI_DEV_ID:-riven-tauri}
   # dev.riven.app is the released app's id: run as it, the app opens the real
-  # Electron data folder and keychain item (src-tauri/src/services/paths.rs).
+  # data folder and keychain item (src-tauri/src/services/paths.rs).
   if [ "$id" = dev.riven.app ]; then
     echo "run.sh: refusing the release bundle id for a dev build" >&2
     return 1

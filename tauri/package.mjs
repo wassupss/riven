@@ -1,19 +1,19 @@
 // Builds a bundled riven-tauri.app: one Rust binary with the page embedded
-// (Tauri's frontendDist, out-tauri/renderer). No Node and no node_modules in
+// (Tauri's frontendDist, dist/renderer). No Node and no node_modules in
 // the bundle: the app never starts Node (language servers and agents a person
 // installed run from their own PATH).
 //
-//   node tauri/package.mjs              build out-tauri, then `tauri build`
-//   node tauri/package.mjs --no-build   bundle the existing out-tauri
+//   node tauri/package.mjs              build dist, then `tauri build`
+//   node tauri/package.mjs --no-build   bundle the existing dist
 //   node tauri/package.mjs --release    the release identity (see below)
 //   node tauri/package.mjs --target universal-apple-darwin
 //                                       one Rust target (CI's release: both arches in one .app)
 //   node tauri/package.mjs --dry-run    print the build step and the tauri command, run nothing
 //
 // Identity: tauri.bundle.json is the release one, riven.app with bundle id
-// dev.riven.app, the id the Electron app shipped with (its data folder and keychain
-// item are kept, so the move to Tauri reads them as they were). Run as that
-// id the app uses Electron's data folder and keychain item
+// dev.riven.app, the id the older Electron build shipped with (its data folder
+// and keychain item are kept, so the move to Tauri reads them as they were). Run as
+// that id the app uses the older build's data folder and keychain item
 // (src-tauri/src/services/paths.rs, safe_storage.rs). A local package is
 // therefore built WITHOUT it by default: tauri.local.json puts back
 // riven-tauri.app / dev.riven.tauri, whose data stays in
@@ -54,8 +54,8 @@ if (dry) {
 if (!argv.includes('--no-build')) {
   execFileSync(process.execPath, [path.join(root, 'tauri/build.mjs')], { cwd: root, stdio: 'inherit' })
 }
-if (!fs.existsSync(path.join(root, 'out-tauri/renderer/__riven/preload.js'))) {
-  throw new Error('out-tauri/renderer is not built (run without --no-build)')
+if (!fs.existsSync(path.join(root, 'dist/renderer/__riven/preload.js'))) {
+  throw new Error('dist/renderer is not built (run without --no-build)')
 }
 // Left over from the Node-bundling packager.
 fs.rmSync(path.join(root, 'src-tauri/target/stage'), { recursive: true, force: true })

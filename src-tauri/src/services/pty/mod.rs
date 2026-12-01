@@ -1,6 +1,5 @@
 // Terminals: the PTYs, their libghostty-vt model, flow control toward the
-// page, and the agent activity of each terminal. Port of src/main/pty.ts and
-// src/main/terminal/* (the Node worker), now in this process.
+// page, and the agent activity of each terminal.
 //
 // Sessions are keyed by a stable sessionKey and are NOT tied to the page's
 // lifetime (they survive reloads; they die only on explicit kill or exit). A
@@ -177,8 +176,7 @@ const F_BELL: u8 = 4;
 const F_TITLE: u8 = 5;
 
 // [kind u8][key len u16][key][kind-specific header][payload], little endian.
-// tauri/shim/pty-stream.ts decodes it back into the ipc events the page has
-// always had.
+// The page decodes it back into the ipc events it has always had (pty-stream.ts).
 fn frame(kind: u8, key: &str, header: &[u8], payload: &[u8]) -> Vec<u8> {
   let mut f = Vec::with_capacity(3 + key.len() + header.len() + payload.len());
   f.push(kind);
@@ -984,7 +982,7 @@ async fn probe_loop(s: Arc<Session>) {
   }
 }
 
-// ---- remote (a paired phone, see src/renderer/src/state/remoteTerms.ts) ---------
+// ---- remote (a paired phone, see web/src/state/remoteTerms.ts) ---------
 //
 // The page decides WHO may look and type (the device's capabilities, the
 // pane's opt-in) and redacts what it sends. These two are the last gate and do

@@ -1,10 +1,10 @@
-// Keep the machine awake while an agent works (src/main/keepAwake.ts), and the
-// per-process CPU sample (src/main/perf.ts).
+// Keep the machine awake while an agent works, and the
+// per-process CPU sample.
 //
 // power:busy (count, enabled) / power:remote (on): the system may not sleep
 // while (enabled && count > 0) || remote. Held with `caffeinate -i -w <our pid>`
 // (prevent idle system sleep; the display may still turn off), the same tool
-// the Node shim used for Electron's powerSaveBlocker 'prevent-app-suspension'.
+// the Node shim it replaced (powerSaveBlocker 'prevent-app-suspension').
 // -w ties it to this process: it ends by itself if riven dies.
 
 use serde_json::{json, Value};

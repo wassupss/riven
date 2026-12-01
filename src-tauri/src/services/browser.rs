@@ -1,10 +1,9 @@
-// The browser panel (src/main/browser.ts), run here.
+// The browser panel, run here.
 //
 // Each panel tab is a child WKWebView of the window its panel is in
 // (crate::browser, the native side: create, bounds, navigate, script, snapshot,
-// and the hooks that report the view's state). This module is what browser.ts
-// did on top of Electron's WebContentsView, plus what tauri/shim/views.ts did
-// to turn WebKit's state into Electron's events:
+// and the hooks that report the view's state). This module turns WebKit's
+// state into the page's events:
 //
 //   - the tabs, their window, their place over the panel (browser:sync), the
 //     modal guard (browser:hideAll), pop-outs;
@@ -12,7 +11,7 @@
 //     favicon, newtab, download, download-done, agent-action, store, resync;
 //     'browser:key'; 'browser:suggestPick'), always to riven's own window;
 //   - bookmarks and history (userData/browser.json, the same file and shape);
-//   - the right-click and toolbar menus (native, as Electron's), the address
+//   - the right-click and toolbar menus (native), the address
 //     bar's suggestion list (its own unfocusable window), the element picker.
 //
 // The native hooks run on the main thread and only queue what they saw
@@ -54,7 +53,7 @@ impl ViewState {
   }
 }
 
-/// What a state change means to the page, in the order Electron raised it
+/// What a state change means to the page, in the order it is raised
 /// (views.ts _state, then browser.ts wireEvents).
 #[derive(Debug, PartialEq)]
 pub enum Out {
@@ -65,7 +64,7 @@ pub enum Out {
   Stopped,
 }
 
-/// views.ts `_state(st, hint)` and the browser:event each Electron event became.
+/// views.ts `_state(st, hint)` and the browser:event each event became.
 pub fn diff(prev: &ViewState, next: &ViewState, hint: &str) -> Vec<Out> {
   let mut out = Vec::new();
   if next.loading && !prev.loading {
@@ -1215,7 +1214,7 @@ mod rt {
 
   // ---- page scripts ----
 
-  /// browser:execJs: the value, or "error: <message>" (as Electron's
+  /// browser:execJs: the value, or "error: <message>" (as the
   /// executeJavaScript rejection was reported). An expression is awaited.
   pub fn exec_js(id: &str, code: &str) -> Value {
     let Some(label) = label_of(id) else { return Value::Null };
@@ -1389,7 +1388,7 @@ mod tests {
   }
 
   #[test]
-  fn diff_follows_electron_events() {
+  fn diff_follows_view_events() {
     let a = st("", "", false);
     let b = st("http://x/", "", true);
     assert_eq!(diff(&a, &b, "start"), vec![Out::Loading(true), Out::Nav]);

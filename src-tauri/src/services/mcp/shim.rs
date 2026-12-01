@@ -1,4 +1,4 @@
-// The zsh startup dir riven owns (was setupShellShim in src/main/pty.ts),
+// The zsh startup dir riven owns,
 // sourced INSTEAD of the user's (it sources theirs first). Its .zshrc defines
 // `claude`/`codex` functions that inject riven's MCP server and agent hooks,
 // so a CLI typed in a riven terminal gets the same tools as a chat pane.
@@ -23,7 +23,7 @@ fn sq(s: &str) -> String {
 const ZPROFILE: &str = r#"[ -r "$RIVEN_USER_ZDOTDIR/.zprofile" ] && source "$RIVEN_USER_ZDOTDIR/.zprofile""#;
 
 const ZSHRC: &str = r#"[ -r "$RIVEN_USER_ZDOTDIR/.zshrc" ] && source "$RIVEN_USER_ZDOTDIR/.zshrc"
-# riven: typing `claude` here gets riven's OWN tools (ask_user / open file /
+# riven: typing `claude` here gets riven's OWN tools (open file /
 # panels / browser / notes) and its lifecycle hooks, like the native chat pane.
 if [ -n "$RIVEN_MCP_CONFIG" ]; then
   claude() {

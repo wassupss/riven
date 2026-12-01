@@ -3,7 +3,7 @@
 // .github/workflows/release-tauri.yml; docs/tauri-rust-main.md, 9-7).
 //
 // The Tauri updater (tauri-plugin-updater, src-tauri/src/services/update.rs)
-// reads them. Electron is gone, so there is no Electron feed any more:
+// reads them. There is no separate Electron feed:
 //     riven-<version>-universal.app.tar.gz (+ .sig)   tauri build's updater bundle, renamed
 //     latest.json   {version, notes, pub_date, platforms: {darwin-aarch64, darwin-x86_64, ...: {url, signature}}}
 //     One universal tarball serves both arches. The plugin looks up

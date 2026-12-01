@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { PermissionCard } from './Cards'
+import { AgentLine } from './AgentLine'
+import { t } from '../../../i18n'
+
+// The permission request keeps its three answers; the subagent row shows its
+// status and last tool.
+describe('PermissionCard', () => {
+  const html = renderToStaticMarkup(
+    <PermissionCard
+      chatKey="k"
+      p={{ id: 'p1', tool: 'Bash', input: { command: 'ls' } } as never}
+      onTerminal={() => {}}
+    />
+  )
+
+  it('offers allow, deny and terminal as buttons', () => {
+    const buttons = html.match(/<button/g) ?? []
+    expect(buttons.length).toBe(3)
+  })
+
+  it('marks the request as waiting for approval', () => {
+    expect(html).toContain('data-state="requested"')
+    expect(html).toContain('var(--warning)')
+  })
+})
+
+describe('AgentLine', () => {
+  const base = { agentId: 'a', toolId: 't', description: 'scan', agentType: 'Explore', tools: 4, lastText: null, steps: [] }
+
+  it('shows a running subagent with its last tool and the badge', () => {
+    const html = renderToStaticMarkup(<AgentLine a={{ ...base, lastTool: 'Grep', done: false }} />)
+    expect(html).toContain('Explore')
+    expect(html).toContain('Grep')
+    expect(html).toContain(t('clichat.agent.running'))
+  })
+
+  it('shows a finished subagent without its last tool', () => {
+    const html = renderToStaticMarkup(<AgentLine a={{ ...base, lastTool: 'Grep', done: true }} />)
+    expect(html).toContain(t('clichat.agent.done'))
+    expect(html).not.toContain('>Grep<')
+    expect(html).toContain('class="cli-chat-agent done"')
+  })
+})

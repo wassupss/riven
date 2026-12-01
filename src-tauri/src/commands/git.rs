@@ -1,5 +1,4 @@
-// git:* (src/main/git.ts) and gh:* (src/main/githubPr.ts, githubPrDetail.ts,
-// githubPrReview.ts). Loosely typed arguments arrive as JSON values and are
+// git:* and gh:* (the GitHub PR channels). Loosely typed arguments arrive as JSON values and are
 // read the way the Node handlers read them (`??`, truthiness, String()).
 // 'git:changed' goes to the page that last called git:watch.
 
@@ -17,6 +16,28 @@ pub async fn git_info(folder: String) -> Value {
 #[tauri::command]
 pub async fn git_repos(folder: String) -> Value {
   repo::repos(&folder).await
+}
+
+/// Clones `url` into `dest` (a folder that does not exist yet).
+#[tauri::command]
+pub async fn git_clone(url: String, dest: String) -> Value {
+  crate::services::git::worktree::clone(&url, &dest).await
+}
+
+/// A new worktree on `branch` at `path`, with the .worktreeinclude files copied in.
+#[tauri::command]
+pub async fn git_worktree_create(folder: String, branch: String, path: String, base: Option<String>) -> Value {
+  crate::services::git::worktree::create(&folder, &branch, &path, base.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn git_worktrees(folder: String) -> Value {
+  repo::worktrees(&folder).await
+}
+
+#[tauri::command]
+pub async fn git_main_worktree(folder: String) -> Value {
+  repo::main_worktree(&folder).await
 }
 
 #[tauri::command]

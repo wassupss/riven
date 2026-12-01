@@ -1,4 +1,4 @@
-// notes:* (src/main/notes.ts). The note_* MCP tools reach these through the
+// notes:*. The note_* MCP tools reach these through the
 // renderer, like the Notes panel.
 
 use super::{blocking, CmdResult};

@@ -1,4 +1,4 @@
-// Scratch markdown notes (src/main/notes.ts): the Notes panel and the note_*
+// Scratch markdown notes: the Notes panel and the note_*
 // MCP tools. Kept out of the repo, per workspace under
 // userData/notes/<sha1(ws)[..16]>/<name>.md. doc_write / note_save_file are the
 // escape hatches that write a real .md into the workspace.

@@ -1,5 +1,4 @@
-// The app's life, formerly src/main/index.ts (with menu.ts, systemResume.ts,
-// focusTrace.ts and appWindow.ts) run by Node: the main window, the menu,
+// The app's life: the main window, the menu,
 // quitting (with the confirmation when agents are working), flushing the
 // page's saves before a window or the app goes, waking from sleep, and the
 // visibility the page cannot see for itself.
@@ -60,7 +59,7 @@ pub fn open_main(app: &AppHandle, carry: Option<serde_json::Map<String, Value>>)
 
 /// win:visibility: WebKit keeps document.visibilityState 'visible' for a
 /// minimized window, so every "stop when nobody is looking" rule in the page
-/// needs to be told (Electron's main did the same).
+/// needs to be told.
 pub fn visibility(app: &AppHandle, label: &str) {
   let Some(w) = app.get_window(label) else { return };
   let hidden = w.is_minimized().unwrap_or(false) || !w.is_visible().unwrap_or(true);
@@ -241,7 +240,7 @@ pub fn on_menu(app: &AppHandle, id: &str) -> bool {
     if what == "quit" {
       return request_quit(&app);
     }
-    // Only the focused window hears the page-level ones (Electron's sendToFocused).
+    // Only the focused window hears the page-level ones.
     let only_focused = || main_windows(&app).into_iter().find(|l| app.get_window(l).and_then(|w| w.is_focused().ok()).unwrap_or(false));
     match what.as_str() {
       "close-tab" | "close-panel" => {

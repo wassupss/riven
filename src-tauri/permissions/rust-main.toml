@@ -55,6 +55,7 @@ permissions = [
   "allow-browser-bar-menu",
   "allow-browser-pick-element",
   "allow-chat-title",
+  "allow-clichat-defaults",
   "allow-clichat-start",
   "allow-clichat-restart",
   "allow-clichat-send",
@@ -171,6 +172,10 @@ permissions = [
   "allow-pet-copy",
   "allow-git-info",
   "allow-git-repos",
+  "allow-git-clone",
+  "allow-git-worktree-create",
+  "allow-git-worktrees",
+  "allow-git-main-worktree",
   "allow-git-log",
   "allow-git-show-file",
   "allow-git-blame",
@@ -522,6 +527,11 @@ commands.allow = ["browser_pick_element"]
 identifier = "allow-chat-title"
 description = "Allows chat_title."
 commands.allow = ["chat_title"]
+
+[[permission]]
+identifier = "allow-clichat-defaults"
+description = "Allows clichat_defaults."
+commands.allow = ["clichat_defaults"]
 
 [[permission]]
 identifier = "allow-clichat-start"
@@ -1102,6 +1112,26 @@ commands.allow = ["git_info"]
 identifier = "allow-git-repos"
 description = "Allows git_repos."
 commands.allow = ["git_repos"]
+
+[[permission]]
+identifier = "allow-git-clone"
+description = "Allows git_clone."
+commands.allow = ["git_clone"]
+
+[[permission]]
+identifier = "allow-git-worktree-create"
+description = "Allows git_worktree_create."
+commands.allow = ["git_worktree_create"]
+
+[[permission]]
+identifier = "allow-git-worktrees"
+description = "Allows git_worktrees."
+commands.allow = ["git_worktrees"]
+
+[[permission]]
+identifier = "allow-git-main-worktree"
+description = "Allows git_main_worktree."
+commands.allow = ["git_main_worktree"]
 
 [[permission]]
 identifier = "allow-git-log"

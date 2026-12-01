@@ -1,4 +1,4 @@
-// PostgreSQL driver (src/main/db/pg.ts). One pool per (connection, database)
+// PostgreSQL driver. One pool per (connection, database)
 // of at most 4 connections; idle ones close after 5 minutes so an unused pool
 // holds no sockets. Reads go through a cursor and stop at limit+1 rows, so
 // `select * from big_table` never lands in memory. A manual-commit console tab

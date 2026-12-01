@@ -1,4 +1,4 @@
-// Find (and replace) in files (src/main/search.ts). Walks the workspace
+// Find (and replace) in files. Walks the workspace
 // skipping a few heavy directories, binary files (a NUL byte) and files over
 // 1MB, and caps the results. Columns and offsets are in UTF-16 units, as the
 // editor (and the JS version) count them.

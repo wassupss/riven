@@ -1,4 +1,4 @@
-// gh:* (src/main/githubPr.ts, githubPrDetail.ts, githubPrReview.ts): pull
+// gh:*: pull
 // requests through the `gh` CLI the user already logged in to. Access is
 // whatever that login has (the user's gh wrapper may pick the account by the
 // working directory, so every call runs with cwd = the repo). Bodies and
@@ -225,7 +225,7 @@ const PR_FIELDS: &str = "number,title,url,state,author,headRefName,baseRefName,i
 // answer for the life of the app, but gh can answer differently by directory
 // (a gh wrapper that picks the account by the working directory, GH_CONFIG_DIR
 // per project), and then every other repo's "mine" / "review requested" was
-// judged against the wrong account. Electron still has the app-wide cache.
+// judged against the wrong account.
 const LOGIN_CACHE_MAX: usize = 64;
 
 fn login_cache() -> &'static Mutex<HashMap<String, String>> {
@@ -860,8 +860,7 @@ mod tests {
 
   use super::*;
 
-  // The cases of src/main/githubPr.test.ts, githubPrDetail.test.ts and
-  // githubPrReview.test.ts that cover pure helpers.
+  // The cases that cover the pure helpers.
   #[test]
   fn checks_both_shapes() {
     let r = summarise_checks(Some(&json!([

@@ -1,6 +1,6 @@
 // An HTTP client that answers like Node's fetch (undici) for what riven uses
-// it for: the API client panel (api:request, src/main/apiclient.ts) and the
-// riven_api_request MCP tool (src/main/apiRequest.ts). HTTP/1.1 over a plain
+// it for: the API client panel and the
+// riven_api_request MCP tool. HTTP/1.1 over a plain
 // or TLS (native-tls, the system's trust store) socket, one request per
 // connection.
 //

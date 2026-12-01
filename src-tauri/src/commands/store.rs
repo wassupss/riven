@@ -1,5 +1,5 @@
 // The renderer's own data as files: userData/store/<name>.json, one JSON value
-// per file (src/main/store.ts, the same folder and format). Saving null
+// per file. Saving null
 // removes the file.
 
 use super::{blocking, CmdResult};

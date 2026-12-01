@@ -20,15 +20,15 @@
     "baseUrl": ".",
     "paths": {
       "@/*": [
-        "src/renderer/src/*"
+        "web/src/*"
       ]
     }
   },
   "include": [
-    "src/renderer/**/*",
-    "src/shared/**/*",
-    "src/preload/index.ts",
-    "src/preload/api.d.ts",
+    "web/**/*",
+    "web/src/shared/**/*",
+    "web/src/api/index.ts",
+    "web/src/api/api.d.ts",
     "tauri/page/**/*"
   ]
 }

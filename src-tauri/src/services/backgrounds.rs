@@ -1,5 +1,4 @@
-// Panel background images (Settings > general, tab menu), src/main/
-// backgrounds.ts in the Electron build.
+// Panel background images (Settings > general, tab menu).
 //
 // The page hands over the picked file's bytes as a data URL; they are copied to
 // userData/backgrounds/bg-<16 hex of sha256>.<ext>, so the original can move or

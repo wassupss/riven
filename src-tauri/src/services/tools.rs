@@ -1,8 +1,8 @@
 // Small main-process features that only read the machine:
-//   cli:list          which dev / AI CLIs are installed (src/main/cli.ts)
-//   ports:list/kill   this workspace's listening ports (src/main/ports.ts)
-//   models:claude     the account's Claude models, from the CLI (src/main/modelCatalog.ts)
-//   diagnostics:run   the workspace's own tsc / eslint (src/main/diagnostics.ts)
+//   cli:list          which dev / AI CLIs are installed
+//   ports:list/kill   this workspace's listening ports
+//   models:claude     the account's Claude models, from the CLI
+//   diagnostics:run   the workspace's own tsc / eslint
 // Same answers as the Node modules; executables come from the login PATH.
 
 use crate::services::git::exec;
@@ -145,8 +145,33 @@ async fn list_ports(folder: &str) -> Vec<(u16, i64, String)> {
   out
 }
 
+/// The dev servers of a workspace, as chips. riven's own listeners (its loopback
+/// servers, the test hook, and any other riven instance) are not dev servers, so
+/// they are left out here; ports_kill refuses them for the same reason.
 pub async fn ports_list(folder: &str) -> Value {
-  Value::Array(list_ports(folder).await.into_iter().map(|(port, pid, name)| json!({ "port": port, "pid": pid, "name": name })).collect())
+  let me = std::process::id() as i64;
+  Value::Array(
+    list_ports(folder)
+      .await
+      .into_iter()
+      .filter(|(_, pid, name)| *pid != me && !is_riven_process(name) && !is_agent_process(name))
+      .map(|(port, pid, name)| json!({ "port": port, "pid": pid, "name": name }))
+      .collect(),
+  )
+}
+
+/// riven's own binaries (riven, riven-tauri, the dev build) by name.
+fn is_riven_process(name: &str) -> bool {
+  let n = name.trim().to_ascii_lowercase();
+  n == "riven" || n.starts_with("riven-")
+}
+
+/// An agent CLI's own process, which listens on loopback for its own reasons:
+/// `claude` by name, or a version string, since Claude Code titles its process
+/// with its version (e.g. "2.1.332"). Neither is a dev server.
+fn is_agent_process(name: &str) -> bool {
+  let n = name.trim();
+  n.eq_ignore_ascii_case("claude") || (!n.is_empty() && n.chars().all(|c| c.is_ascii_digit() || c == '.'))
 }
 
 fn alive(pid: i64) -> bool {
@@ -397,5 +422,33 @@ pub async fn diagnostics_run(root: &str, kind: &str) -> Value {
     run_eslint(root).await
   } else {
     run_tsc(root).await
+  }
+}
+
+#[cfg(test)]
+mod riven_process_tests {
+  use super::{is_agent_process, is_riven_process};
+
+  #[test]
+  fn agent_clis_are_not_dev_servers() {
+    assert!(is_agent_process("claude"));
+    assert!(is_agent_process("2.1.332"));
+    assert!(!is_agent_process("vite"));
+    assert!(!is_agent_process("node"));
+    assert!(!is_agent_process(""));
+  }
+
+  #[test]
+  fn riven_binaries_are_not_dev_servers() {
+    assert!(is_riven_process("riven"));
+    assert!(is_riven_process("riven-tauri"));
+    assert!(is_riven_process("Riven-Tauri"));
+  }
+
+  #[test]
+  fn other_servers_are_dev_servers() {
+    assert!(!is_riven_process("node"));
+    assert!(!is_riven_process("python3"));
+    assert!(!is_riven_process("rivendell-server"));
   }
 }

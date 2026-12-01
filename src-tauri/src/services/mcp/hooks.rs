@@ -1,5 +1,4 @@
-// Agent lifecycle hooks (was src/main/agentHooks.ts, agents.ts, agentEdits.ts
-// and the hook mapping of terminal/activity.ts). Claude Code and Codex tell
+// Agent lifecycle hooks. Claude Code and Codex tell
 // riven when a turn starts, ends and when it waits on the user, which
 // conversation a pane is in, what the agent answered, and which files it
 // wrote.
@@ -98,7 +97,7 @@ pub fn codex_config_overrides(mcp_url: Option<&str>, instructions: Option<&str>,
     out.push(format!("mcp_servers.riven.url={}", toml_string(u)));
     // The token stays out of argv (visible to `ps`); Codex reads it from here.
     out.push("mcp_servers.riven.bearer_token_env_var=\"RIVEN_MCP_TOKEN\"".into());
-    // ask_user waits on a person; riven's own ceiling is the one that applies.
+    // a confirm prompt waits on a person; riven's own ceiling is the one that applies.
     out.push(format!("mcp_servers.riven.tool_timeout_sec={tool_timeout_sec}"));
   }
   for ev in CODEX_HOOK_EVENTS {

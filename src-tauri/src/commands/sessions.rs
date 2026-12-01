@@ -1,5 +1,4 @@
 // The multi-workspace session snapshot, userData/sessions.json.
-// src/main/sessions.ts.
 
 use super::{blocking, CmdResult};
 use crate::services::{atomic, fsx, paths};

@@ -3,8 +3,8 @@
 // It owns the native side (windows, menus, the tray, dialogs, the screen), the
 // app's pages (served on riven://localhost, page.rs), and every feature the
 // page calls with Tauri invoke (commands/ over services/; the channel list is
-// tauri/page/rust-owned.ts). lifecycle.rs is what src/main/index.ts did for
-// Electron: the main window, the menu, quitting, flushing the page's saves.
+// tauri/page/rust-owned.ts). lifecycle.rs owns the app's life:
+// The main window, the menu, quitting, flushing the page's saves.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -103,7 +103,7 @@ fn base64_encode(data: &[u8]) -> String {
   out
 }
 
-// #RGB, #ARGB, #RRGGBB, #AARRGGBB (Electron's forms).
+// #RGB, #ARGB, #RRGGBB, #AARRGGBB.
 fn color(hex: &str) -> Option<Color> {
   let h = hex.trim().trim_start_matches('#');
   let n = |i: usize, w: usize| u8::from_str_radix(&h[i..i + w], 16).ok();
@@ -396,7 +396,7 @@ pub(crate) fn navigate(app: &AppHandle, a: &Value) -> Res {
   let (tx, rx) = mpsc::channel();
   sh.loading.lock().unwrap().entry(label).or_default().push(tx);
   w.v.navigate(parsed).map_err(|e| e.to_string())?;
-  // Electron's loadURL resolves when the page has loaded; a page that never
+  // A load resolves when the page has loaded; a page that never
   // finishes should not hold the caller forever.
   let _ = rx.recv_timeout(Duration::from_secs(30));
   Ok(Value::Null)
@@ -621,7 +621,7 @@ pub(crate) fn dialog_message(app: &AppHandle, a: &Value) -> Res {
 
 // ---- screen ------------------------------------------------------------------
 
-// Electron's screen always has a display; callers (the pet's placement, the
+// The screen always reports a display; callers (the pet's placement, the
 // window restore) read .workArea of the first without checking. macOS can
 // report none for a moment (displays asleep, lid closed, a display being
 // reconfigured), and then that read threw. Answer with the last list seen,
@@ -1128,7 +1128,7 @@ fn main() {
         let _ = tokio::time::timeout(std::time::Duration::from_millis(1000), services::db::close_all()).await;
       });
     }
-    // The Dock icon with no window left: a new one (Electron's 'activate').
+    // The Dock icon with no window left: a new one.
     #[cfg(target_os = "macos")]
     RunEvent::Reopen { .. } => {
       if lifecycle::main_windows(app).is_empty() {

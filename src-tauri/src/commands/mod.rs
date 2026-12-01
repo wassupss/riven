@@ -1,5 +1,5 @@
 // Commands the page calls with Tauri invoke. One per ipcMain channel a group
-// had: 'workspace:readFile' -> workspace_read_file (tauri/shim/rust-owned.ts
+// has a name here: 'workspace:readFile' -> workspace_read_file (tauri/page/rust-owned.ts
 // holds the channel list the preload routes here, with the argument names).
 //
 // Every #[tauri::command] in this directory is allowed for the app's own
@@ -9,7 +9,7 @@
 //
 // Main -> page events: emit_ipc() sends {ch, args} as the Tauri event
 // 'riven:ipc' to one window; the preload hands it to ipcRenderer.on
-// listeners exactly like Electron's webContents.send.
+// listeners, like a webContents.send.
 
 pub mod app;
 pub mod browser;
@@ -198,6 +198,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
     pty::pty_remote_text,
     pty::pty_remote_input,
     clichat::clichat_start,
+    clichat::clichat_defaults,
     clichat::clichat_send,
     clichat::clichat_steer,
     clichat::clichat_keys,
@@ -243,6 +244,10 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
     git::git_info,
     git::git_repos,
     git::git_log,
+    git::git_worktree_create,
+    git::git_clone,
+    git::git_main_worktree,
+    git::git_worktrees,
     git::git_show_file,
     git::git_blame,
     git::git_status,

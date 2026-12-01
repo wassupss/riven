@@ -1,4 +1,4 @@
-// The Node.js debugger (was src/main/debugger.ts): runs the user's `node`
+// The Node.js debugger: runs the user's `node`
 // (login PATH; nothing bundled) with --inspect-brk and drives the V8
 // inspector over CDP on its loopback WebSocket. One session at a time.
 // Breakpoints, stepping, call stack, the top frame's scopes, properties and

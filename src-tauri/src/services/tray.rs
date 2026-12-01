@@ -1,11 +1,10 @@
-// tray:feed / tray:diag (src/main/tray.ts): riven in the macOS menu bar, the
+// tray:feed / tray:diag: riven in the macOS menu bar, the
 // agents that want you from anywhere. The page reports the whole list whenever
 // it changes; this only draws: the count beside the icon (template image, so
 // macOS colours it) and a menu that lands on each pane the way a notification
 // click does. Never drawn in the background test mode (only `diag` is kept).
 //
-// One deliberate difference from Electron: a row reads "title · workspace" and
-// the tooltip "riven · N" (Electron joins them with an em dash).
+// A row reads "title · workspace" and the tooltip "riven · N".
 
 use serde_json::{json, Value};
 use std::sync::{Mutex, OnceLock};

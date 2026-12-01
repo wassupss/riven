@@ -1,4 +1,4 @@
-// The browser panel's channels (src/main/browser.ts), run by services/browser.rs.
+// The browser panel's channels, run by services/browser.rs.
 // Each takes the one object (or value) the preload sends. All are async and
 // run off the main thread: they wait on WKWebView calls that run there.
 

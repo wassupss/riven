@@ -1,4 +1,4 @@
-// git:* (src/main/git.ts): the git panel, the explorer's badges, the status
+// git:*: the git panel, the explorer's badges, the status
 // bar, the commit graph, inline blame. Same git commands, arguments, limits and
 // answers as the Node module.
 
@@ -316,7 +316,7 @@ pub async fn pull(folder: &str) -> Value {
 /// Tracked files go back to HEAD; an untracked file or folder is deleted.
 /// git.ts used rm without recursive, which refuses a folder (git status shows
 /// a new folder as one `dir/` entry), and answered ok anyway: nothing went and
-/// the panel said it had. Electron still does that.
+/// the panel said it had.
 pub async fn discard(folder: &str, rel: &str, untracked: Option<&Value>) -> Value {
   bump();
   if truthy(untracked) {
@@ -414,8 +414,7 @@ pub async fn stash_pop(folder: &str) -> Value {
 
 pub async fn stash_list(folder: &str) -> Value {
   // %x00: git log's pretty format has no %00 (that is for-each-ref's), so
-  // git.ts got "stash@{0}%00" with no subject and every title was empty.
-  // Electron still sends %00.
+  // the earlier code got "stash@{0}%00" with no subject and every title was empty.
   let r = git(args(folder, &["stash", "list", "--format=%gd%x00%s"]), DEFAULT_MAX_BUFFER).await;
   if !r.ok {
     return json!([]);
@@ -476,5 +475,74 @@ mod tests {
     assert_eq!(super::parse_int("1731500000"), 1731500000);
     assert_eq!(super::parse_int("12abc"), 12);
     assert_eq!(super::parse_int("x"), 0);
+  }
+}
+
+/// Every checkout of the repo `folder` belongs to, main first, from
+/// `git worktree list --porcelain`. `branch` is null when detached.
+pub async fn worktrees(folder: &str) -> Value {
+  let r = git(args(folder, &["worktree", "list", "--porcelain"]), DEFAULT_MAX_BUFFER).await;
+  if !r.ok {
+    return json!({ "items": [] });
+  }
+  json!({ "items": parse_worktrees(&r.stdout) })
+}
+
+/// The porcelain blocks: `worktree <path>`, then `branch refs/heads/<name>` or
+/// `detached`, blank-line separated. Bare checkouts have no working tree: skipped.
+pub fn parse_worktrees(out: &str) -> Vec<Value> {
+  let mut items = Vec::new();
+  for block in out.split("\n\n") {
+    let mut path = None;
+    let mut branch = None;
+    let mut bare = false;
+    for line in block.lines() {
+      if let Some(p) = line.strip_prefix("worktree ") {
+        path = Some(p.to_string());
+      } else if let Some(b) = line.strip_prefix("branch ") {
+        branch = Some(b.strip_prefix("refs/heads/").unwrap_or(b).to_string());
+      } else if line == "bare" {
+        bare = true;
+      }
+    }
+    if let (Some(path), false) = (path, bare) {
+      items.push(json!({ "path": path, "branch": branch }));
+    }
+  }
+  items
+}
+
+/// The main checkout of the repo `folder` belongs to (the first entry of
+/// `git worktree list`). Linked worktrees of one repo share it, so the sidebar
+/// groups them by it. `path` is null outside a git repo.
+pub async fn main_worktree(folder: &str) -> Value {
+  let r = git(args(folder, &["worktree", "list", "--porcelain"]), DEFAULT_MAX_BUFFER).await;
+  let main = r
+    .ok
+    .then(|| {
+      r.stdout
+        .lines()
+        .find_map(|l| l.strip_prefix("worktree ").map(|p| p.to_string()))
+    })
+    .flatten();
+  json!({ "path": main })
+}
+
+#[cfg(test)]
+mod worktree_list_tests {
+  use super::parse_worktrees;
+
+  #[test]
+  fn lists_main_then_linked_and_skips_bare() {
+    let out = "worktree /repo\nHEAD 1\nbranch refs/heads/main\n\n\
+worktree /repo/.claude/worktrees/a\nHEAD 2\nbranch refs/heads/feat/a\n\n\
+worktree /repo/.claude/worktrees/b\nHEAD 3\ndetached\n\n\
+worktree /bare.git\nbare\n";
+    let items = parse_worktrees(out);
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[0]["path"], "/repo");
+    assert_eq!(items[0]["branch"], "main");
+    assert_eq!(items[1]["branch"], "feat/a");
+    assert!(items[2]["branch"].is_null());
   }
 }

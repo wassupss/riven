@@ -1,4 +1,4 @@
-// debug:* (was src/main/debugger.ts). services/debug owns the session.
+// debug:*. services/debug owns the session.
 
 use crate::services::debug;
 use serde_json::Value;

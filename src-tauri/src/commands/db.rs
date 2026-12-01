@@ -25,7 +25,7 @@ async fn pick(win: Window, d: Dialog) -> Option<String> {
   let fl = match &d {
     Dialog::Open { filters, .. } | Dialog::Save { filters, .. } => filters.clone(),
   };
-  // Electron's "All files" (*) lifts the filter; macOS panels take no wildcard.
+  // An "All files" (*) entry lifts the filter; macOS panels take no wildcard.
   if !fl.iter().any(|(_, e)| e.iter().any(|x| x == "*")) {
     for (name, exts) in &fl {
       let e: Vec<&str> = exts.iter().map(String::as_str).collect();

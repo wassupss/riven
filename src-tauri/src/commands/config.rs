@@ -1,5 +1,4 @@
 // Generic JSON config store in userData (settings.json, keybindings.json, ...).
-// src/main/config.ts.
 
 use super::{blocking, CmdResult};
 use crate::services::{atomic, fsx, paths};
@@ -25,7 +24,7 @@ pub fn config_reveal(name: String) {
 }
 
 // ---- background:import / background:remove ----------------------------------
-// Panel background images (services/backgrounds.rs, src/main/backgrounds.ts).
+// Panel background images.
 
 #[tauri::command]
 pub async fn background_import(data_url: String) -> CmdResult<String> {

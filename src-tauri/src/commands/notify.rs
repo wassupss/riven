@@ -1,5 +1,5 @@
 // notify:show, notify:presence (sends) and notify:diag (services/notify).
-// The sender's window label stands in for Electron's webContents id.
+// The sender's window label stands in for a webContents id.
 
 use crate::services::notify;
 use serde_json::Value;

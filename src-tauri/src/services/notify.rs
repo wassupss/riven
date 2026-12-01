@@ -1,4 +1,4 @@
-// Desktop notifications (src/main/notify.ts), decided and posted here.
+// Desktop notifications, decided and posted here.
 //
 // The plan is notify.ts's, unchanged: each app window reports its presence
 // (visible, focused, active pane, last touched); a notification is
@@ -6,7 +6,7 @@
 //   2. otherwise aimed at the most recently active present window,
 //   3. still shown when nobody is present (a desktop app has no other channel),
 // with a 5s per-target cooldown. A click lands on the chosen window and tells
-// its page which pane (the 'notify:click' event), exactly as Electron did.
+// its page which pane (the 'notify:click' event).
 //
 // Posting is UNUserNotificationCenter (mac.rs below), so the banner carries the
 // app's own icon and name and a click comes back through the center's
@@ -370,7 +370,7 @@ mod mac {
     unsafe impl NSObjectProtocol for Delegate {}
 
     unsafe impl UNUserNotificationCenterDelegate for Delegate {
-      // Electron shows banners while the app is frontmost too; the plan has
+      // Banners show while the app is frontmost too; the plan has
       // already dropped the ones about the pane the user is looking at.
       #[unsafe(method(userNotificationCenter:willPresentNotification:withCompletionHandler:))]
       fn will_present(

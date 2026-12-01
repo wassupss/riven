@@ -1,4 +1,4 @@
-// Terminals (was src/main/pty.ts + the terminal worker). services/pty has
+// Terminals. services/pty has
 // the sessions; these only route. Everything but open just enqueues to the
 // pty control thread, so these sync commands cost the main thread nothing and
 // keep the page's order (a keystroke never overtakes the one before it).

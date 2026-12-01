@@ -8,7 +8,7 @@
 -- These policies let a signed-in user receive and send (broadcast and presence)
 -- on their own topics only. Anyone else, signed in or not, is refused by
 -- Realtime before a single message reaches them. What travels is end-to-end
--- encrypted anyway (see src/renderer/src/lib/remote/core.ts); this is what keeps
+-- encrypted anyway (see web/src/lib/remote/core.ts); this is what keeps
 -- strangers off the relay altogether.
 --
 -- While remote control is being tried out, only accounts listed in
