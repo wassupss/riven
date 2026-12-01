@@ -524,7 +524,7 @@ select {
 }
 /* Focus lives on the card that has it: its border takes the accent, the rest stay quiet. */
 .workbench .dv-groupview.dv-active-group .dv-content-container {
-  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+  border-color: var(--accent);
 }
 .workbench .dv-groupview {
   position: relative;
