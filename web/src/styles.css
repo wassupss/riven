@@ -471,14 +471,15 @@ select {
   position: relative;
   color: var(--fg);
   background: var(--bg-3);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  box-shadow: inset 0 0 0 1px var(--edge-strong);
 }
 /* Only the FOCUSED group shows the hot ember marker; elsewhere the active tab
    still reads as active, just not as the place you are typing. Native parity —
    DockTabBar.swift fades the same underline to 25% for an unfocused group. */
 .dv-groupview:not(.dv-active-group) .dv-tab.dv-active-tab {
-  color: var(--fg-dim);
-  box-shadow: inset 0 0 0 1px var(--edge);
+  color: var(--fg);
+  background: var(--bg-2);
+  box-shadow: inset 0 0 0 1px var(--edge-strong);
 }
 /* The focused group is marked by its active tab's underline (full accent above),
    not by a line along the strip or a box round the panel: a second mark read as noise. */
