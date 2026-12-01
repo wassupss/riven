@@ -594,8 +594,9 @@ function WorkspaceCard({
       )}
       <WorkspaceRoots ws={ws} roots={roots} open={rootsOpen} />
       {agents.length > 0 && (
-        // Chats sit deeper than the roots (8px): their rows start 10px in.
-        <div className="mt-1 flex flex-col gap-0.5 pl-[10px]">
+        // Chats sit just deeper than the roots: the list starts 6px in, and each row
+        // puts its glyph 10px further, so the glyph lands 2px past a root's picture.
+        <div className="mt-1 flex flex-col gap-0.5 pl-[6px]">
           {/* A team reads as a team. Flat, five members of one group sat among
               whatever else was open and the only thing explaining them — the
               group they were made as — lived inside the group panel. */}
