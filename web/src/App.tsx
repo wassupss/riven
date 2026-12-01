@@ -5,7 +5,7 @@ import Workbench from './dock/Workbench'
 import './state/workspaceCleanup'
 import { isPageHidden } from './lib/windowVisibility'
 import WorkspaceTabs from './components/WorkspaceTabs'
-import { Folder, Settings as SettingsIcon } from 'lucide-react'
+import { Folder, PanelLeft, Settings as SettingsIcon } from 'lucide-react'
 import ImageLightbox from './components/ImageLightbox'
 import PortsWidget from './components/PortsWidget'
 import ScriptRunner from './components/ScriptRunner'
@@ -359,6 +359,16 @@ export default function App(): JSX.Element {
               hidden its traffic-light drag zone is gone, so this bar reserves that
               space itself (else the macOS window buttons cover the workspace name). */}
           <div className={`dock-topbar${showSidebar ? '' : ' no-sidebar'}`}>
+            {/* Hides the sidebar for more room to the dock; the same switch as the palette's. */}
+            <button
+              className={`dock-topbar-icon${showSidebar ? ' on' : ''}`}
+              title={t('toolbar.toggleSidebar')}
+              aria-label={t('toolbar.toggleSidebar')}
+              aria-pressed={showSidebar}
+              onClick={() => useUI.getState().toggleSidebar()}
+            >
+              <PanelLeft size={14} />
+            </button>
             {activeWorkspace && (
               <span className="dock-topbar-ws">
                 <Folder size={13} />
