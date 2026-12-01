@@ -469,19 +469,20 @@ select {
 /* The active tab rises out of the body: a hairline outline on its top and sides,
    open at the bottom where it meets the panel. Without the outline, an unfocused
    group's active tab was the same colour as its body and read as part of it. */
+/* The active tab is a soft fill, no outline: it reads as selected without shouting. */
 .dv-tab.dv-active-tab {
   position: relative;
   color: var(--fg);
-  background: var(--bg-3);
-  box-shadow: inset 0 0 0 1px var(--edge-strong);
+  background: var(--hover-strong);
+  box-shadow: none;
 }
 /* Only the FOCUSED group shows the hot ember marker; elsewhere the active tab
    still reads as active, just not as the place you are typing. Native parity —
    DockTabBar.swift fades the same underline to 25% for an unfocused group. */
 .dv-groupview:not(.dv-active-group) .dv-tab.dv-active-tab {
-  color: var(--fg);
-  background: var(--bg-2);
-  box-shadow: inset 0 0 0 1px var(--edge-strong);
+  color: var(--fg-dim);
+  background: var(--hover);
+  box-shadow: none;
 }
 /* The focused group is marked by its active tab's underline (full accent above),
    not by a line along the strip or a box round the panel: a second mark read as noise. */
@@ -501,7 +502,7 @@ select {
   z-index: var(--z-panel);
   pointer-events: none;
   border-radius: 10px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: none;
 }
 /* Each group is a rounded card with air around it. dockview lays a group in its
    own view box and the sash sits between boxes; the view's inset adds the space on
@@ -518,7 +519,11 @@ select {
 .workbench .dv-groupview .dv-content-container > * {
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid var(--edge);
+  border: 1px solid var(--edge-strong);
+}
+/* Focus lives on the card that has it: its border takes the accent, the rest stay quiet. */
+.workbench .dv-groupview.dv-active-group .dv-content-container > * {
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
 }
 .workbench .dv-groupview {
   position: relative;
