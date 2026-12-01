@@ -39,6 +39,18 @@ interface Status {
   files: GitFile[]
 }
 
+// git reports an untracked folder as "docs/": the name is the folder, with its slash,
+// not the empty text after the last one.
+function fileName(path: string): string {
+  const dir = path.endsWith('/')
+  const parts = path.replace(/\/+$/, '').split('/')
+  return (parts.pop() ?? path) + (dir ? '/' : '')
+}
+function dirName(path: string): string {
+  const p = path.replace(/\/+$/, '')
+  return p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''
+}
+
 export default function GitPanel({
   workspace: wid,
   params
@@ -150,7 +162,7 @@ export default function GitPanel({
   }
 
   const discard = async (f: GitFile): Promise<void> => {
-    if (!window.confirm(t('git.discardConfirm', { name: f.path.split('/').pop() ?? f.path }))) return
+    if (!window.confirm(t('git.discardConfirm', { name: fileName(f.path) }))) return
     const r = await window.api.git.discard(workspace, f.path, f.untracked)
     if (!r.ok) window.alert(r.error ?? 'discard failed')
     refresh()
@@ -240,8 +252,8 @@ export default function GitPanel({
       <div key={kind + f.path} className="git-row">
         <span className={`git-badge s-${ch === '?' ? 'U' : ch}`}>{statusLabel(ch)}</span>
         <span className="git-file" title={f.path} onClick={() => openDiff(f.path)}>
-          {f.path.split('/').pop()}
-          <span className="git-dir">{f.path.includes('/') ? ' · ' + f.path.slice(0, f.path.lastIndexOf('/')) : ''}</span>
+          {fileName(f.path)}
+          <span className="git-dir">{dirName(f.path) ? ' · ' + dirName(f.path) : ''}</span>
         </span>
         {kind === 'staged' ? (
           <button className="git-act" title={t('git.unstage')} onClick={() => unstage(f.path)}>

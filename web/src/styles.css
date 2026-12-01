@@ -3170,6 +3170,9 @@ select.ui-select {
   position: relative;
   width: 100%;
   height: 100%;
+  /* Room between the grid and the card's rounded edge. */
+  padding: 6px 4px 4px 10px;
+  box-sizing: border-box;
 }
 .term-search {
   position: absolute;
