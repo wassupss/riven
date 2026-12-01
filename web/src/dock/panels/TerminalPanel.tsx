@@ -8,8 +8,8 @@ import { claudeConfigDirFor, getSettings } from '../../state/settings'
 import { useTabBadge } from '../../state/tabBadge'
 import { markPaneSeen } from '../../state/roster'
 import { t as staticT, useT } from '../../i18n'
-import { Smartphone, SquareTerminal, X } from 'lucide-react'
-import { lastTwo } from '../../lib/rootLabel'
+import { Smartphone, SquareTerminal } from 'lucide-react'
+import { PaneHead } from '../../components/PaneHead'
 import { stopAllRemoteTerminals, useRemoteTerms } from '../../state/remoteTerms'
 import '../../styles/remote-terms.css'
 import { resumeCommand, type TerminalCli } from '../../lib/agentResume'
@@ -268,21 +268,7 @@ export default function TerminalPanel({
     >
       {/* The pane's own head: where it runs and a close. The tab already names it, so
           the title is not repeated here. */}
-      <div className="pane-head">
-        <SquareTerminal size={12} className="pane-head-icon" aria-hidden />
-        <span className="pane-head-path" title={cwdRoot}>
-          {lastTwo(cwdRoot)}
-        </span>
-        <span className="pane-head-spacer" />
-        <button
-          className="pane-head-close"
-          title={tr('common.close')}
-          aria-label={tr('common.close')}
-          onClick={() => api?.close()}
-        >
-          <X size={12} />
-        </button>
-      </div>
+      <PaneHead icon={SquareTerminal} path={cwdRoot} onClose={() => api?.close()} />
       {/* A finished turn, or a CLI waiting on you, wears the same travelling
           ember ring as a chat pane, until someone looks — the native rule: the
           ring means "done or needs you", the tab dot says which. (A finished
