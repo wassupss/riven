@@ -505,8 +505,15 @@ select {
   border-radius: 10px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
 }
-/* The group is a rounded card: tab row and body share its corners. */
+/* Each group is a rounded card with air around it. dockview lays a group in its
+   own view box and the sash sits between boxes; the view's inset adds the space on
+   each side, so two cards read as apart rather than touching. */
+.workbench .dv-view {
+  padding: 4px;
+  box-sizing: border-box;
+}
 .workbench .dv-groupview {
+  position: relative;
   border-radius: 10px;
   overflow: hidden;
 }
