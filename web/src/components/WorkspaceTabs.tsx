@@ -572,12 +572,16 @@ function WorkspaceCard({
             {roots.length}
           </button>
         )}
-        <StatusIcon kind={cardStatus} />
-        {index < 9 && metaHeld && (
-          <span className="flex-none animate-[pop-in_var(--dur-fast)_ease] text-[10px] tabular-nums text-[var(--fg-dim)]">
-            ⌘{index + 1}
-          </span>
-        )}
+        {/* The status and the shortcut hold the row's right edge, so the name and its
+            count stay together on the left instead of floating apart. */}
+        <span className="ml-auto flex flex-none items-center gap-1.5">
+          <StatusIcon kind={cardStatus} />
+          {index < 9 && metaHeld && (
+            <span className="flex-none animate-[pop-in_var(--dur-fast)_ease] text-[10px] tabular-nums text-[var(--fg-dim)]">
+              ⌘{index + 1}
+            </span>
+          )}
+        </span>
       </div>
       {single && git && (
         // A single folder's branch, under its name, indented to the name's column.
