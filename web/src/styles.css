@@ -1327,6 +1327,60 @@ select {
     display: none; /* the rule is repeated in the meta line below */
   }
 }
+/* A panel's own head, above its content: icon, title, where it runs, close. One
+   quiet line in the body's own surface, with a hairline under it. */
+.pane-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  flex: none;
+  padding: 0 6px 0 10px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--bg);
+  color: var(--fg-dim);
+  font-size: var(--text-xs);
+  min-width: 0;
+}
+.pane-head-icon {
+  flex: none;
+}
+.pane-head-title {
+  color: var(--fg);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.pane-head-path {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--text-2xs);
+}
+.pane-head-spacer {
+  flex: 1 1 auto;
+}
+.pane-head-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.pane-head-close:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
 .ws-list {
   flex: 1 1 auto;
   min-height: 0;

@@ -8,7 +8,8 @@ import { claudeConfigDirFor, getSettings } from '../../state/settings'
 import { useTabBadge } from '../../state/tabBadge'
 import { markPaneSeen } from '../../state/roster'
 import { t as staticT, useT } from '../../i18n'
-import { Smartphone } from 'lucide-react'
+import { Smartphone, SquareTerminal, X } from 'lucide-react'
+import { lastTwo } from '../../lib/rootLabel'
 import { stopAllRemoteTerminals, useRemoteTerms } from '../../state/remoteTerms'
 import '../../styles/remote-terms.css'
 import { resumeCommand, type TerminalCli } from '../../lib/agentResume'
@@ -61,6 +62,13 @@ export default function TerminalPanel({
   // Auto-title state: remember the title we set so a manual rename disables it.
   const autoSetRef = useRef<string | null>(null)
   const manualRef = useRef(false)
+  // The pane head shows the panel's title; it follows renames and the CLI's title.
+  const [headTitle, setHeadTitle] = useState(api?.title ?? '')
+  useEffect(() => {
+    if (!api) return
+    const d = api.onDidTitleChange(() => setHeadTitle(api.title ?? ''))
+    return () => d.dispose()
+  }, [api])
   const defaultTitleRef = useRef(api?.title ?? '❯')
 
   // Reflect activity on the dockview tab (dot) + per-workspace rollup (rail cards).
@@ -265,6 +273,24 @@ export default function TerminalPanel({
       onMouseDown={() => markPaneSeen(sessionKey)}
       onKeyDownCapture={() => markPaneSeen(sessionKey)}
     >
+      {/* The pane's own header: what it is, where it runs, and a close. Like herdr's
+          pane heads, it sits above the terminal rather than in the tab strip. */}
+      <div className="pane-head">
+        <SquareTerminal size={12} className="pane-head-icon" aria-hidden />
+        <span className="pane-head-title">{headTitle}</span>
+        <span className="pane-head-path" title={cwdRoot}>
+          {lastTwo(cwdRoot)}
+        </span>
+        <span className="pane-head-spacer" />
+        <button
+          className="pane-head-close"
+          title={tr('common.close')}
+          aria-label={tr('common.close')}
+          onClick={() => api?.close()}
+        >
+          <X size={12} />
+        </button>
+      </div>
       {/* A finished turn, or a CLI waiting on you, wears the same travelling
           ember ring as a chat pane, until someone looks — the native rule: the
           ring means "done or needs you", the tab dot says which. (A finished
