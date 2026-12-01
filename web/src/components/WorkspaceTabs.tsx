@@ -549,7 +549,7 @@ function WorkspaceCard({
           />
         ) : (
           <span
-            className="min-w-0 flex-[1_1_auto] truncate text-[length:var(--text-md)] font-[550] text-[var(--fg)]"
+            className="min-w-0 flex-[0_1_auto] truncate text-[length:var(--text-md)] font-[550] text-[var(--fg)]"
             title={t('ws.renameHint')}
             onDoubleClick={(e) => {
               e.stopPropagation()
