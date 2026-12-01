@@ -332,6 +332,16 @@ export default function App(): JSX.Element {
                 now, where the thing it adds a panel TO already is. */}
             <div className="sidebar-head">
               <div className="sidebar-head-spacer" />
+              {/* Hides the sidebar for more room to the dock; the same switch as the palette's. */}
+              <button
+                className="dock-topbar-icon"
+                title={t('toolbar.toggleSidebar')}
+                aria-label={t('toolbar.toggleSidebar')}
+                aria-pressed
+                onClick={() => useUI.getState().toggleSidebar()}
+              >
+                <PanelLeft size={14} />
+              </button>
             </div>
             <PanelGroup direction="vertical" className="sidebar-stack" autoSaveId="riven:sidebar-stack">
               <Panel id="ws" order={1} defaultSize={34} minSize={12} className="sidebar-region">
@@ -359,16 +369,19 @@ export default function App(): JSX.Element {
               hidden its traffic-light drag zone is gone, so this bar reserves that
               space itself (else the macOS window buttons cover the workspace name). */}
           <div className={`dock-topbar${showSidebar ? '' : ' no-sidebar'}`}>
-            {/* Hides the sidebar for more room to the dock; the same switch as the palette's. */}
-            <button
-              className={`dock-topbar-icon${showSidebar ? ' on' : ''}`}
-              title={t('toolbar.toggleSidebar')}
-              aria-label={t('toolbar.toggleSidebar')}
-              aria-pressed={showSidebar}
-              onClick={() => useUI.getState().toggleSidebar()}
-            >
-              <PanelLeft size={14} />
-            </button>
+            {/* The sidebar's switch is in the sidebar's own head. With the sidebar
+                hidden there is no such head, so the way back is here. */}
+            {!showSidebar && (
+              <button
+                className="dock-topbar-icon"
+                title={t('toolbar.toggleSidebar')}
+                aria-label={t('toolbar.toggleSidebar')}
+                aria-pressed={false}
+                onClick={() => useUI.getState().toggleSidebar()}
+              >
+                <PanelLeft size={14} />
+              </button>
+            )}
             {activeWorkspace && (
               <span className="dock-topbar-ws">
                 <Folder size={13} />

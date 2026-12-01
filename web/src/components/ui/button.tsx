@@ -23,6 +23,8 @@ export const buttonVariants = cva(
       }
     },
     compoundVariants: [
+      // No fill, so no lift: the shadow alone drew a faint box round the label.
+      { size: 'sm', variant: 'ghost', class: 'shadow-none' },
       {
         size: 'sm',
         variant: 'default',

@@ -602,6 +602,18 @@ function WorkspaceCard({
           )}
         </div>
       )}
+      {!single && !rootsOpen && (
+        // Several roots, folded: their names as badges, where a single folder shows its
+        // branch. The count badge by the name opens the full list (branch, actions).
+        <div className="ws-root-chips">
+          {roots.slice(0, 3).map((r) => (
+            <span key={r} className="ws-root-chip" title={r}>
+              {r.replace(/\/+$/, '').split('/').pop() || r}
+            </span>
+          ))}
+          {roots.length > 3 && <span className="ws-root-chip more">+{roots.length - 3}</span>}
+        </div>
+      )}
       <WorkspaceRoots ws={ws} roots={roots} open={rootsOpen} />
       {agents.length > 0 && (
         // Chats sit just deeper than the roots: the list starts 6px in, and each row

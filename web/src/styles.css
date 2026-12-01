@@ -563,6 +563,32 @@ select {
 .group-meta > svg {
   flex: none;
 }
+/* A workspace of several roots: the pane's root as a badge, the same pill the rail
+   uses for the root count. */
+.group-root-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 18px;
+  padding: 0 7px 0 5px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-full);
+  background: var(--bg-3);
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: var(--text-2xs);
+}
+.group-root-badge > svg {
+  flex: none;
+  color: var(--fg-dim);
+}
+.group-root-badge > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
 /* Window dragging now lives in the full-width TopHeader, so the dock tab strip
    is fully interactive (no drag region here). */
 .dv-tab,
@@ -1460,6 +1486,32 @@ select {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: var(--text-2xs);
 }
+/* A folded multi-root workspace: its roots as badges, in the same column. */
+.ws-root-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 8px 4px 23px;
+}
+.ws-root-chip {
+  max-width: 100%;
+  height: 16px;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-full);
+  color: var(--fg-dim);
+  font-size: var(--text-2xs);
+  line-height: 14px;
+}
+.ws-root-chip.more {
+  border-color: transparent;
+  padding: 0 2px;
+}
+
 /* The count on the name row that folds a grouped workspace's roots. Like the worktree
    count it replaced: a small pill, quiet until hovered. */
 .ws-roots-badge {
