@@ -417,122 +417,52 @@ select {
   --dv-background-color: var(--bg);
 }
 /* tab strip: flat, quiet chrome — no machined gradient */
-/* A hairline under the whole tab strip, so the tabs read as a row above the body.
-   The active tab overlaps it (below), which is what opens it into the body. */
-/* herdr's arrangement: the tab row is bare chrome on the workspace surface, and each
-   panel is its own bordered card below it, set apart by a gap. */
+/* ---- dock chrome -------------------------------------------------------------
+   One system, top to bottom. The tab row is bare chrome on the workspace surface.
+   Each group is a column: its tabs above, then ONE rounded card holding the panel
+   body. The card is dockview's own content container, so every panel gets it
+   whatever it renders. The focused group's card takes the accent border. */
 .dv-tabs-and-actions-container {
   background: transparent;
   box-shadow: none;
 }
-/* The focused group's strip is one step lighter, so the group you are typing in
-   reads at a glance (the active tab's underline alone was too faint to find). */
-.workbench .dv-groupview.dv-active-group > .dv-tabs-and-actions-container {
-  background: transparent;
-}
-/* tab: soft ghost at rest, fuses with the canvas + a slim ember seam when active */
 .dv-tab {
-  padding: 0 10px;
-  /* Tabs are pills inside the strip, as in herdr: rounded on all corners, with a
-     little air above and below. The active one is raised, not underlined. */
   margin: 3px 2px;
+  padding: 0 10px;
   border-radius: 8px;
   font-weight: 450;
-  transition:
-    background var(--dur-fast) ease,
-    color var(--dur-fast) ease;
   color: var(--fg-dim);
+  background: transparent;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 .dv-tab:hover {
   color: var(--fg);
   background: var(--hover);
 }
-/* Seam between tabs — the native strip draws a hairline down every tab's edge
-   (Dock/DockTabBar.swift: "right divider hairline"). Without it a row of
-   identically named panes ("❯ 터미널" ×7) reads as one continuous bar with no
-   sign of where a tab ends. dockview ships the same rule but scopes it to
-   .dv-tabs-container.dv-horizontal, a class this version never sets, so it
-   never renders. Drawn above the tab's content on purpose: an agent-tinted tab
-   paints its colour across the full tab and would otherwise swallow the seam. */
-.dv-tab:not(:first-child)::before {
-  display: none;
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 100%;
-  background: var(--tab-seam);
-  pointer-events: none;
-  z-index: var(--z-panel);
-}
-/* The active tab rises out of the body: a hairline outline on its top and sides,
-   open at the bottom where it meets the panel. Without the outline, an unfocused
-   group's active tab was the same colour as its body and read as part of it. */
-/* The active tab is a soft fill, no outline: it reads as selected without shouting. */
 .dv-tab.dv-active-tab {
   position: relative;
   color: var(--fg);
   background: color-mix(in srgb, var(--fg) 13%, transparent);
-  box-shadow: none;
 }
-/* Only the FOCUSED group shows the hot ember marker; elsewhere the active tab
-   still reads as active, just not as the place you are typing. Native parity —
-   DockTabBar.swift fades the same underline to 25% for an unfocused group. */
 .dv-groupview:not(.dv-active-group) .dv-tab.dv-active-tab {
   color: var(--fg-dim);
-  background: var(--hover);
-  box-shadow: none;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
 }
-/* The focused group is marked by its active tab's underline (full accent above),
-   not by a line along the strip or a box round the panel: a second mark read as noise. */
-.dv-sash.dv-active,
-.dv-sash:hover {
-  background: var(--accent) !important;
-}
-/* The focused group gets one plain rectangle round its outside edge: tab row and body
-   together. No inner lines, so nothing to open or cut. An agent's own ring replaces it. */
-.workbench .dv-groupview.dv-active-group {
-  position: relative;
-}
-.workbench .dv-groupview.dv-active-group::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-panel);
-  pointer-events: none;
-  border-radius: 10px;
-  box-shadow: none;
-}
-/* Each group is a rounded card with air around it. dockview lays a group in its
-   own view box and the sash sits between boxes; the view's inset adds the space on
-   each side, so two cards read as apart rather than touching. */
 .workbench .dv-view {
   padding: 5px;
   box-sizing: border-box;
 }
-/* The panel's body is a bordered card with a gap under the tab row. The card is the
-   content container itself (dockview's own element, always present), so the border
-   does not depend on what a panel renders inside it. */
 .workbench .dv-content-container {
   margin: 0 6px 6px;
-  border: 1px solid var(--edge-strong);
+  border: 0;
   border-radius: 8px;
   overflow: hidden;
   background: var(--bg);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent);
   box-sizing: border-box;
 }
-/* Focus lives on the card that has it: its border takes the accent, the rest stay quiet. */
 .workbench .dv-groupview.dv-active-group .dv-content-container {
-  border-color: var(--accent);
-}
-.workbench .dv-groupview {
-  position: relative;
-  border-radius: 10px;
-  overflow: hidden;
-}
-.workbench .dv-groupview:has(.chat-ring)::after {
-  content: none;
+  box-shadow: 0 0 0 1px var(--accent);
 }
 /* Window dragging now lives in the full-width TopHeader, so the dock tab strip
    is fully interactive (no drag region here). */
