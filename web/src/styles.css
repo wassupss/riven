@@ -473,7 +473,7 @@ select {
 .dv-tab.dv-active-tab {
   position: relative;
   color: var(--fg);
-  background: var(--hover-strong);
+  background: color-mix(in srgb, var(--fg) 13%, transparent);
   box-shadow: none;
 }
 /* Only the FOCUSED group shows the hot ember marker; elsewhere the active tab
@@ -511,18 +511,19 @@ select {
   padding: 5px;
   box-sizing: border-box;
 }
-/* The panel's body is a bordered card with a gap under the tab row. */
+/* The panel's body is a bordered card with a gap under the tab row. The card is the
+   content container itself (dockview's own element, always present), so the border
+   does not depend on what a panel renders inside it. */
 .workbench .dv-groupview .dv-content-container {
-  padding: 6px 6px 6px;
-  box-sizing: border-box;
-}
-.workbench .dv-groupview .dv-content-container > * {
+  margin: 0 6px 6px;
+  border: 1px solid var(--edge-strong);
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid var(--edge-strong);
+  background: var(--bg);
+  box-sizing: border-box;
 }
 /* Focus lives on the card that has it: its border takes the accent, the rest stay quiet. */
-.workbench .dv-groupview.dv-active-group .dv-content-container > * {
+.workbench .dv-groupview.dv-active-group .dv-content-container {
   border-color: color-mix(in srgb, var(--accent) 65%, transparent);
 }
 .workbench .dv-groupview {
