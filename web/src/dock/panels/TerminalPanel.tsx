@@ -62,13 +62,6 @@ export default function TerminalPanel({
   // Auto-title state: remember the title we set so a manual rename disables it.
   const autoSetRef = useRef<string | null>(null)
   const manualRef = useRef(false)
-  // The pane head shows the panel's title; it follows renames and the CLI's title.
-  const [headTitle, setHeadTitle] = useState(api?.title ?? '')
-  useEffect(() => {
-    if (!api) return
-    const d = api.onDidTitleChange(() => setHeadTitle(api.title ?? ''))
-    return () => d.dispose()
-  }, [api])
   const defaultTitleRef = useRef(api?.title ?? '❯')
 
   // Reflect activity on the dockview tab (dot) + per-workspace rollup (rail cards).
@@ -273,11 +266,10 @@ export default function TerminalPanel({
       onMouseDown={() => markPaneSeen(sessionKey)}
       onKeyDownCapture={() => markPaneSeen(sessionKey)}
     >
-      {/* The pane's own header: what it is, where it runs, and a close. Like herdr's
-          pane heads, it sits above the terminal rather than in the tab strip. */}
+      {/* The pane's own head: where it runs and a close. The tab already names it, so
+          the title is not repeated here. */}
       <div className="pane-head">
         <SquareTerminal size={12} className="pane-head-icon" aria-hidden />
-        <span className="pane-head-title">{headTitle}</span>
         <span className="pane-head-path" title={cwdRoot}>
           {lastTwo(cwdRoot)}
         </span>
