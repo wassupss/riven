@@ -47,17 +47,7 @@ function RepoPic({ repo }: { repo: RepoRef | null }): JSX.Element {
 }
 
 // One root folder: its name, and when it is a repo, its picture, branch and changes.
-function RootRow({
-  ws,
-  path,
-  selected,
-  onPick
-}: {
-  ws: string
-  path: string
-  selected: boolean
-  onPick: () => void
-}): JSX.Element {
+function RootRow({ ws, path }: { ws: string; path: string }): JSX.Element {
   const [git, setGit] = useState<{ branch: string | null; dirty: number; repo: RepoRef | null } | null>(null)
   useEffect(() => {
     let alive = true
@@ -75,12 +65,11 @@ function RootRow({
     <button
       className="ws-root"
       title={path}
-      aria-pressed={selected}
       onClick={(e) => {
-        // A root is a place to work in: picking it selects it and opens an empty
-        // launcher set to that folder, so the next panel lands there.
+        // A root is a place to work in: the click opens an empty launcher set to
+        // that folder, so the next panel lands there. It is an action, not a
+        // selection, so the row does not stay highlighted afterwards.
         e.stopPropagation()
-        onPick()
         openLauncherIn(ws, path)
       }}
     >
@@ -107,13 +96,11 @@ function RootRow({
 // the name row is open. Indented less than the chats, so they read as the card's own
 // detail, not as one more agent.
 function WorkspaceRoots({ ws, roots, open }: { ws: string; roots: string[]; open: boolean }): JSX.Element | null {
-  // The root last picked stays selected while its launcher or panels are about.
-  const [selected, setSelected] = useState<string | null>(null)
   if (roots.length <= 1 || !open) return null
   return (
     <div className="ws-roots">
       {roots.map((r) => (
-        <RootRow key={r} ws={ws} path={r} selected={selected === r} onPick={() => setSelected(r)} />
+        <RootRow key={r} ws={ws} path={r} />
       ))}
     </div>
   )

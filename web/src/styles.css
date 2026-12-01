@@ -1352,16 +1352,12 @@ select {
   flex-direction: column;
   gap: 0;
   min-width: 0;
-  padding: 2px 4px 2px 0;
+  padding: 5px 8px 5px 6px;
   border-radius: var(--radius-sm);
   font-size: var(--text-2xs);
 }
 .ws-root:hover {
   background: var(--hover);
-  color: var(--fg);
-}
-.ws-root[aria-pressed="true"] {
-  background: var(--accent-muted);
   color: var(--fg);
 }
 .ws-root-line {
