@@ -432,7 +432,7 @@ select {
 .dv-tab {
   padding: 0 12px;
   /* Tabs are rounded at the top, so a tab reads as a card that the body hangs from. */
-  border-radius: 12px 12px 0 0;
+  border-radius: 9px 9px 0 0;
   font-weight: 450;
   transition:
     background var(--dur-fast) ease,
@@ -502,12 +502,12 @@ select {
   inset: 0;
   z-index: var(--z-panel);
   pointer-events: none;
-  border-radius: 14px;
+  border-radius: 10px;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 /* The group is a rounded card: tab row and body share its corners. */
 .workbench .dv-groupview {
-  border-radius: 14px;
+  border-radius: 10px;
   overflow: hidden;
 }
 .workbench .dv-groupview:has(.chat-ring)::after {
