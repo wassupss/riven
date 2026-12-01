@@ -440,11 +440,17 @@ select {
 }
 .workbench .dv-groupview {
   position: relative;
-  /* One pixel rounder than the edge drawn on it (::after). The card clips its
-     children, and with the same radius the clip's soft corner ate half of the
-     line's own, so the corners looked thin and broken. */
-  border-radius: calc(var(--radius-lg) + 1px);
-  overflow: hidden;
+  /* The card is square, and so is its clip (dockview sets overflow: hidden on the
+     element itself). Its edge (::after) is drawn inside it, and a rounded clip,
+     whatever its radius, shaved the line where it turns: the corners measured a
+     tenth to a quarter lighter than the straight runs. The roundness is the
+     line's and the body's: the head is the colour of what is behind the card, and
+     the body rounds its own lower corners. */
+  border-radius: 0;
+  background: transparent;
+}
+.workbench .dv-groupview > .dv-content-container {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   background: var(--bg);
 }
 .workbench .dv-groupview::after {
@@ -475,9 +481,11 @@ select {
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   overflow: hidden;
 }
-/* A finished pane's ring runs round the body, so it follows the card's lower corners. */
-.workbench .chat-ring {
-  --ring-radius: 0 0 var(--radius-lg) var(--radius-lg);
+/* A finished pane's ring runs round the whole card (components/DoneRing puts it in
+   the group), over the edge line, and turns the card's corners. */
+.workbench .dv-groupview > .chat-ring {
+  --ring-radius: var(--radius-lg);
+  z-index: calc(var(--z-panel) + 1);
 }
 /* The head is chrome (--bg-2) with a hairline under it, whatever the body is: a
    terminal or an editor (--bg) sits under it as content, and a tool panel that is
