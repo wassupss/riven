@@ -570,7 +570,6 @@ function WorkspaceCard({
             }}
           >
             <Folder size={9} aria-hidden />
-            {roots.length}
           </button>
         )}
         <StatusIcon kind={cardStatus} />
