@@ -144,9 +144,6 @@
   /* ---- hairlines & edges (white-alpha reads crisper than solid gray on
          dark; the light block below flips the whole family to black-alpha) ---- */
   --hairline: rgb(255 255 255 / 0.06); /* structural dividers */
-  /* The seam between dock tabs. Stronger than a structural hairline on purpose:
-     it runs only 30px and has to separate two same-coloured tabs at a glance. */
-  --tab-seam: rgb(255 255 255 / 0.12);
   --border-soft: rgb(255 255 255 / 0.07); /* legacy alias, kept */
   --edge: rgb(255 255 255 / 0.09); /* control borders */
   --edge-strong: rgb(255 255 255 / 0.14);
@@ -175,6 +172,9 @@
   --radius-lg: var(--radius); /* 10px */
   --radius-xl: calc(var(--radius) * 1.4); /* 14px */
   --radius-full: 999px;
+  /* The space round every dock card. Workbench.tsx passes the same number to
+     dockview as the gap between two cards; change both together. */
+  --dock-gap: 8px;
 
   /* ---- motion vocabulary ---- */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -220,7 +220,6 @@
 
   /* structure: black-alpha hairlines on a light canvas */
   --hairline: rgb(0 0 0 / 0.08);
-  --tab-seam: rgb(0 0 0 / 0.14);
   --border-soft: rgb(0 0 0 / 0.09);
   --edge: rgb(0 0 0 / 0.12);
   --edge-strong: rgb(0 0 0 / 0.18);
@@ -392,21 +391,21 @@ select {
   height: 100%;
   width: 100%;
   --dv-group-view-background-color: var(--bg);
-  --dv-tabs-and-actions-container-background-color: var(--bg-2);
-  --dv-tabs-and-actions-container-height: 30px; /* native dock tab strip = 30px (was a chunky 36) */
+  --dv-tabs-and-actions-container-background-color: var(--bg);
+  --dv-tabs-and-actions-container-height: 32px; /* 24px tab pills with 4px of head above and below */
   --dv-tabs-and-actions-container-font-size: var(--text-sm);
-  --dv-activegroup-visiblepanel-tab-background-color: var(--bg);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--bg-3);
   --dv-activegroup-hiddenpanel-tab-background-color: transparent;
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--bg);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--hover);
   --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
   --dv-activegroup-visiblepanel-tab-color: var(--fg);
   --dv-activegroup-hiddenpanel-tab-color: var(--fg-dim);
-  --dv-inactivegroup-visiblepanel-tab-color: var(--fg-dim);
+  --dv-inactivegroup-visiblepanel-tab-color: color-mix(in srgb, var(--fg) 70%, var(--fg-dim));
   --dv-inactivegroup-hiddenpanel-tab-color: var(--fg-dim);
   /* Left transparent: this variable also paints dockview's focus outline and
-     context-menu borders. The seam between tabs is drawn by .dv-tab::before. */
+     context-menu borders. Tabs are separate pills, so there is no seam to draw. */
   --dv-tab-divider-color: transparent;
-  --dv-separator-border: var(--hairline);
+  --dv-separator-border: transparent; /* cards are apart; no line in the gap */
   --dv-paneview-header-border-color: var(--hairline);
   --dv-icon-hover-background-color: var(--hover-strong);
   --dv-drag-over-background-color: var(--accent-muted);
@@ -416,53 +415,126 @@ select {
   --dv-tabs-container-scrollbar-color: var(--scrollbar-thumb-hover);
   --dv-background-color: var(--bg);
 }
-/* tab strip: flat, quiet chrome — no machined gradient */
 /* ---- dock chrome -------------------------------------------------------------
-   One system, top to bottom. The tab row is bare chrome on the workspace surface.
-   Each group is a column: its tabs above, then ONE rounded card holding the panel
-   body. The card is dockview's own content container, so every panel gets it
-   whatever it renders. The focused group's card takes the accent border. */
-.dv-tabs-and-actions-container {
-  background: transparent;
-  box-shadow: none;
+   Each group is ONE rounded card: its tab row is the card's head, the panel body
+   sits under it. Cards are spaced by --dock-gap on every side (the gap between
+   two cards is dockview's own `gap`, set from the same number in Workbench.tsx, so
+   nested splits never add up). Corners step down from the outside in: card
+   --radius-lg, tab --radius-sm, close button --radius-xs.
+   The card's edge is an overlay, so it also draws over a terminal's canvas and
+   takes no room from the panel. Focus changes that one line's colour, nothing else. */
+/* A margin, not a padding: Workbench sizes the dock from this element's own box. */
+.workbench-wrap {
+  margin: var(--dock-gap);
+  width: calc(100% - 2 * var(--dock-gap));
+  height: calc(100% - 2 * var(--dock-gap));
 }
+/* The space between cards is chrome, the same surface as the sidebar and top bar,
+   so each card reads as a well set into it. */
+.workbench,
+.workbench .dv-grid-view,
+.workbench .dv-branch-node {
+  background: var(--bg-2);
+}
+.workbench .dv-groupview {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--bg);
+}
+.workbench .dv-groupview::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-panel);
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  transition: box-shadow var(--dur-fast) ease;
+}
+.workbench .dv-groupview.dv-active-group::after {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+/* A panel body is drawn in dockview's overlay layer, outside its group, so the
+   group cannot clip it: the body takes the card's lower corners itself. */
+.workbench-wrap .dv-render-overlay {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  overflow: hidden;
+}
+/* A finished pane's ring runs round the body, so it follows the card's lower corners. */
+.workbench .chat-ring {
+  --ring-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+/* The head: the body's own surface with a hairline under it. */
+.dv-tabs-and-actions-container {
+  padding: 0 4px;
+  background: var(--bg);
+  box-shadow: inset 0 -1px 0 var(--hairline);
+}
+/* A tab is a pill in the head. The active one is raised a step and outlined; in a
+   group without focus it keeps the fill and loses the outline. */
 .dv-tab {
-  margin: 3px 2px;
-  padding: 0 10px;
-  border-radius: 8px;
+  align-self: center;
+  height: calc(var(--dv-tabs-and-actions-container-height) - 8px);
+  min-height: 0;
+  margin: 0 1px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
   font-weight: 450;
   color: var(--fg-dim);
   background: transparent;
-  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
 }
-.dv-tab:hover {
+.dv-tab:not(.dv-active-tab):hover {
   color: var(--fg);
-  background: var(--hover);
+  background: var(--hover-strong);
 }
 .dv-tab.dv-active-tab {
-  position: relative;
   color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 13%, transparent);
+  background: var(--bg-3);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 .dv-groupview:not(.dv-active-group) .dv-tab.dv-active-tab {
+  color: color-mix(in srgb, var(--fg) 70%, var(--fg-dim));
+  background: var(--hover);
+  box-shadow: inset 0 0 0 1px transparent;
+}
+/* The handle between two cards: nothing at rest, a short accent line in the gap
+   while it is hovered or dragged. */
+.workbench .dv-sash {
+  border-radius: var(--radius-full);
+  transition: background var(--dur-fast) ease;
+}
+.workbench .dv-sash:hover,
+.workbench .dv-sash.dv-active {
+  background: var(--accent-border) !important;
+}
+/* Where the active pane runs, at the right end of the head. */
+.group-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  max-width: 180px;
+  padding: 0 8px 0 6px;
   color: var(--fg-dim);
-  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  min-width: 0;
 }
-.workbench .dv-view {
-  padding: 5px;
-  box-sizing: border-box;
-}
-.workbench .dv-content-container {
-  margin: 0 6px 6px;
-  border: 0;
-  border-radius: 8px;
+.group-meta > span {
+  white-space: nowrap;
   overflow: hidden;
-  background: var(--bg);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent);
-  box-sizing: border-box;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
-.workbench .dv-groupview.dv-active-group .dv-content-container {
-  box-shadow: 0 0 0 2px var(--accent);
+.group-meta > svg {
+  flex: none;
 }
 /* Window dragging now lives in the full-width TopHeader, so the dock tab strip
    is fully interactive (no drag region here). */
@@ -1274,60 +1346,6 @@ select {
   .sched-when {
     display: none; /* the rule is repeated in the meta line below */
   }
-}
-/* A panel's own head, above its content: icon, title, where it runs, close. One
-   quiet line in the body's own surface, with a hairline under it. */
-.pane-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  flex: none;
-  padding: 0 6px 0 10px;
-  border-bottom: 1px solid var(--hairline);
-  background: var(--bg);
-  color: var(--fg-dim);
-  font-size: var(--text-xs);
-  min-width: 0;
-}
-.pane-head-icon {
-  flex: none;
-}
-.pane-head-title {
-  color: var(--fg);
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-.pane-head-path {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: var(--text-2xs);
-}
-.pane-head-spacer {
-  flex: 1 1 auto;
-}
-.pane-head-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--fg-dim);
-  cursor: pointer;
-}
-.pane-head-close:hover {
-  background: var(--hover);
-  color: var(--fg);
 }
 .ws-list {
   flex: 1 1 auto;
@@ -2469,11 +2487,11 @@ select.ui-select {
   color: #fff;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14);
 }
-/* Agent colour fills the WHOLE tab: bleed into .dv-tab's 0 12px padding so the
-   tint reaches every edge (was a small inset pill before). */
+/* Agent colour fills the WHOLE tab: bleed into .dv-tab's 0 9px padding so the
+   tint reaches every edge of the pill (the tab clips it to its own corners). */
 .riven-tab.tinted {
-  margin: 0 -12px;
-  padding: 0 12px;
+  margin: 0 -9px;
+  padding: 0 9px;
 }
 /* The active tab already paints --bg; let the tint show through on top. */
 .dv-tab.dv-active-tab .riven-tab.tinted {
@@ -2935,11 +2953,7 @@ select.ui-select {
 .dv-tab.dv-active-tab .riven-tab-close {
   opacity: 0.55;
 }
-/* Hover on a tab: the surface lifts a step and the title brightens, so the tab
-   reads as the thing you can act on (the close button is already there). */
-.dv-tab:hover {
-  background: var(--hover-strong);
-}
+/* Hover on a tab brightens its title (the fill is in the dock chrome block). */
 .dv-tab:hover .riven-tab-label {
   color: var(--fg);
 }

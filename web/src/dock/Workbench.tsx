@@ -1,7 +1,8 @@
 import { useAgentGroups } from '../state/agentGroups'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DockviewReact, type DockviewReadyEvent, type IDockviewPanelProps } from 'dockview-react'
-import { themeAbyss, type DockviewApi } from 'dockview-core'
+import { themeAbyss, type DockviewApi, type DockviewTheme } from 'dockview-core'
+import GroupMeta from './GroupMeta'
 import 'dockview-core/dist/styles/dockview.css'
 import EditorPanel from './panels/EditorPanel'
 import PreviewPanel from './panels/PreviewPanel'
@@ -138,6 +139,10 @@ function isTeamMember(wid: string, chatKey: string): boolean {
     g.members.some((m) => m.chatKey === chatKey)
   )
 }
+
+// dockview's abyss theme with room between groups. The number is --dock-gap in
+// styles.css: the space between two cards equals the space round the dock.
+const rivenTheme: DockviewTheme = { ...themeAbyss, gap: 8 }
 
 export default function Workbench({ workspace }: { workspace: string }): JSX.Element {
   const t = useT()
@@ -582,7 +587,8 @@ export default function Workbench({ workspace }: { workspace: string }): JSX.Ele
         // points at the filesystem root under the packaged app's file:// origin
         // — the pop-out window then opens on a url that cannot load.
         popoutUrl={popoutUrl}
-        theme={themeAbyss}
+        theme={rivenTheme}
+        rightHeaderActionsComponent={GroupMeta}
         defaultRenderer="always"
         defaultTabComponent={RivenTab}
         components={components}

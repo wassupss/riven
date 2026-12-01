@@ -8,8 +8,7 @@ import { claudeConfigDirFor, getSettings } from '../../state/settings'
 import { useTabBadge } from '../../state/tabBadge'
 import { markPaneSeen } from '../../state/roster'
 import { t as staticT, useT } from '../../i18n'
-import { Smartphone, SquareTerminal } from 'lucide-react'
-import { PaneHead } from '../../components/PaneHead'
+import { Smartphone } from 'lucide-react'
 import { stopAllRemoteTerminals, useRemoteTerms } from '../../state/remoteTerms'
 import '../../styles/remote-terms.css'
 import { resumeCommand, type TerminalCli } from '../../lib/agentResume'
@@ -266,9 +265,6 @@ export default function TerminalPanel({
       onMouseDown={() => markPaneSeen(sessionKey)}
       onKeyDownCapture={() => markPaneSeen(sessionKey)}
     >
-      {/* The pane's own head: where it runs and a close. The tab already names it, so
-          the title is not repeated here. */}
-      <PaneHead icon={SquareTerminal} path={cwdRoot} onClose={() => api?.close()} />
       {/* A finished turn, or a CLI waiting on you, wears the same travelling
           ember ring as a chat pane, until someone looks — the native rule: the
           ring means "done or needs you", the tab dot says which. (A finished
