@@ -514,7 +514,7 @@ select {
 /* The panel's body is a bordered card with a gap under the tab row. The card is the
    content container itself (dockview's own element, always present), so the border
    does not depend on what a panel renders inside it. */
-.workbench .dv-groupview .dv-content-container {
+.workbench .dv-content-container {
   margin: 0 6px 6px;
   border: 1px solid var(--edge-strong);
   border-radius: 8px;
