@@ -1560,9 +1560,9 @@ select {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-left: 5px;
-  padding-left: 7px;
-  border-left: 1px solid var(--edge);
+  margin-left: 2px;
+  padding-left: 6px;
+  border-left: 1px solid var(--hairline);
 }
 .ws-agent {
   display: flex;
@@ -1608,6 +1608,28 @@ select {
   100% {
     background-position: -200% 0;
   }
+}
+
+/* ---- agent glyph: the panel's kind, tinted by its state ---- */
+.ws-glyph {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg-dim);
+}
+.ws-glyph.busy {
+  color: var(--accent-2);
+  animation: ws-breath 1.6s ease-in-out infinite;
+}
+.ws-glyph.waiting {
+  color: var(--warning);
+  animation: ws-breath 1.1s ease-in-out infinite;
+}
+.ws-glyph.done {
+  color: var(--success);
 }
 
 /* ---- agent status indicator (native StatusIndicator parity) ---- */

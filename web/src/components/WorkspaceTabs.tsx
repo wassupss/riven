@@ -276,6 +276,17 @@ function StatusDot({
   )
 }
 
+// An open panel's kind, with its state carried by the glyph's colour and pulse.
+// Replaces the bare dot, which said the state but not what the row was.
+function AgentGlyph({ kind, activity }: { kind: string; activity: DotActivity }): JSX.Element {
+  const Icon = kind === 'terminal' ? SquareTerminal : MessageSquare
+  return (
+    <span className={`ws-glyph ${activity}`} aria-hidden>
+      <Icon size={12} />
+    </span>
+  )
+}
+
 // Stable per-workspace identity color (like native cardColors) so cards are
 // distinguishable at a glance. Derived from the path so it's consistent.
 function colorFor(ws: string, override?: string): string {
@@ -467,7 +478,7 @@ function WorkspaceCard({
           setTimeout(() => getActiveApi()?.getPanel(a.id)?.api.setActive(), 60)
         }}
       >
-        <StatusDot activity={a.status} />
+        <AgentGlyph kind={a.kind} activity={a.status} />
         <span
           className={`ws-agent-title${a.status === 'busy' ? ' shimmer' : ''}`}
           style={tint && a.status !== 'busy' ? { color: tint.color } : undefined}
@@ -596,8 +607,8 @@ function WorkspaceCard({
       )}
       <WorkspaceRoots ws={ws} roots={roots} open={rootsOpen} />
       {agents.length > 0 && (
-        // Chats sit deeper than the roots (8px): their rows start 14px in.
-        <div className="mt-1 flex flex-col gap-0.5 pl-[14px]">
+        // Chats sit deeper than the roots (8px): their rows start 10px in.
+        <div className="mt-1 flex flex-col gap-0.5 pl-[10px]">
           {/* A team reads as a team. Flat, five members of one group sat among
               whatever else was open and the only thing explaining them — the
               group they were made as — lived inside the group panel. */}
