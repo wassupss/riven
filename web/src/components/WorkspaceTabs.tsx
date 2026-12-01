@@ -449,7 +449,7 @@ function WorkspaceCard({
 
   // One agent row, wherever it is listed — inside a group or on its own.
   const renderAgent = (a: (typeof agents)[number], inGroup?: string): JSX.Element => {
-    // The agent's colour tints the whole row + colours the name text.
+    // The agent's colour sets its edge bar and the name text, not a row fill.
     const tint = tintStyle(a.title.split(' · ')[0] || a.title, loadPaneState(ws, a.id).avatar)
     const label = inGroup ? stripGroup(a.title, inGroup) : a.title
     return (
@@ -457,7 +457,7 @@ function WorkspaceCard({
         key={a.id}
         className="ws-agent"
         title={a.title}
-        style={tint ? { background: tint.background } : undefined}
+        style={tint ? ({ '--agent': tint.color } as React.CSSProperties) : undefined}
         onClick={(e) => {
           e.stopPropagation()
           setActiveWorkspace(ws)

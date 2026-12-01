@@ -1556,22 +1556,33 @@ select {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-left: 2px;
-  padding-left: 6px;
-  border-left: 1px solid var(--hairline);
 }
+/* A panel row: a thin edge bar in the panel's colour (or a hairline when it has
+   none), the kind glyph, then the name. The bar carries the colour, so the row
+   itself stays quiet. */
 .ws-agent {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 6px;
+  gap: 7px;
+  height: 26px;
+  padding: 0 8px 0 11px;
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   color: var(--fg-dim);
   cursor: pointer;
   min-width: 0;
   transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+.ws-agent::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--agent, var(--edge-strong));
 }
 .ws-agent:hover {
   color: var(--fg);
