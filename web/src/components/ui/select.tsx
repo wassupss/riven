@@ -71,10 +71,10 @@ export type SelectProps = {
 }
 
 const TRIGGER =
-  'ui-select relative box-border inline-flex h-[var(--ctl-h)] max-w-full min-w-0 cursor-pointer items-center justify-between gap-2 appearance-none rounded-[var(--radius-sm)] border border-[var(--edge)] bg-[var(--bg-2)] py-0 pr-[26px] pl-2.5 text-left font-[inherit] text-[length:var(--text-sm)] whitespace-nowrap text-[var(--fg)] transition-[border-color,box-shadow,background] duration-[var(--dur-fast)] ease-[ease] focus:border-[var(--accent-border)] focus:shadow-[0_0_0_3px_var(--accent-muted)] focus:outline-none disabled:cursor-default disabled:opacity-50 data-[placeholder]:text-[var(--fg-dim)]'
+  'ui-select relative box-border inline-flex h-[var(--ctl-h)] max-w-full min-w-0 cursor-pointer items-center justify-between gap-2 appearance-none rounded-[var(--radius-sm)] border border-[var(--edge)] bg-[var(--bg-2)] py-0 pr-[26px] pl-2.5 text-left font-[inherit] text-[length:var(--text-sm)] whitespace-nowrap text-[var(--fg)] transition-[border-color,box-shadow,background] duration-[var(--dur-fast)] ease-[ease] focus:border-[var(--accent-border)] focus:shadow-[0_0_0_3px_var(--accent-muted)] focus:outline-none disabled:cursor-default disabled:opacity-50 data-[placeholder]:text-[var(--fg-dim)] [&>span:first-child]:block [&>span:first-child]:min-w-0 [&>span:first-child]:truncate'
 
 const CONTENT =
-  'z-[var(--z-menu)] max-h-[min(340px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[min(360px,90vw)] overflow-hidden rounded-[var(--radius-md)] border border-[var(--edge)] bg-[var(--bg-2)] text-[var(--fg)] shadow-[var(--shadow-pill)]'
+  'z-[var(--z-menu)] max-h-[min(340px,var(--radix-select-content-available-height))] min-w-[var(--radix-select-trigger-width)] max-w-[min(360px,90vw)] overflow-hidden rounded-[var(--radius-lg)] border border-[var(--edge)] bg-[var(--bg-2)] text-[var(--fg)] shadow-[var(--elevation-float)]'
 
 const ITEM =
   'relative flex w-full cursor-pointer items-center rounded-[var(--radius-sm)] py-1.5 pr-7 pl-2.5 text-[length:var(--text-sm)] text-[var(--fg)] outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-[var(--hover)]'

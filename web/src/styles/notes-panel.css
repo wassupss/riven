@@ -98,9 +98,9 @@
   color: var(--fg);
 }
 .notes-obsidian .no-tag.active {
-  background: var(--accent-muted);
-  border-color: var(--accent-border);
-  color: var(--accent);
+  background: var(--bg-3);
+  border-color: var(--edge-strong);
+  color: var(--fg);
 }
 .notes-obsidian .no-tag-count {
   opacity: 0.6;
@@ -129,7 +129,7 @@
   background: var(--hover);
 }
 .notes-obsidian .no-item.active {
-  background: var(--accent-muted);
+  background: var(--bg-3);
   border-left-color: var(--accent);
   color: var(--fg);
 }
@@ -208,8 +208,8 @@
   color: var(--fg);
 }
 .notes-obsidian .no-btn.active {
-  background: var(--accent-muted);
-  color: var(--accent);
+  background: var(--bg-3);
+  color: var(--fg);
 }
 .notes-obsidian .no-seg {
   display: inline-flex;

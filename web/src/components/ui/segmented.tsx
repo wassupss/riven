@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-// shadcn/ui-style segmented control: one option is on (riven's values; was
-// .ui-seg / .ui-seg-btn).
+// shadcn/ui-style segmented control (its Tabs list): one option is on, raised a step
+// and outlined like an active dock tab. Selection is neutral; the accent is for focus.
 export function Segmented<T extends string>({
   value,
   options,
@@ -13,7 +13,7 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void
 }): JSX.Element {
   return (
-    <div className="inline-flex h-[var(--ctl-h)] box-border gap-0.5 rounded-[var(--radius-sm)] border border-[var(--edge)] bg-[var(--bg-2)] p-0.5">
+    <div className="inline-flex h-[var(--ctl-h)] box-border gap-0.5 rounded-[var(--radius-md)] border border-[var(--edge)] bg-[var(--bg-2)] p-0.5">
       {options.map((o) => {
         const on = value === o.value
         return (
@@ -23,9 +23,9 @@ export function Segmented<T extends string>({
             aria-pressed={on}
             onClick={() => onChange(o.value)}
             className={cn(
-              'min-w-[34px] cursor-pointer rounded-[calc(var(--radius-sm)_-_1px)] border-none px-3 font-[inherit] text-[length:var(--text-sm)] text-[var(--fg-dim)] transition-[background,color] duration-[var(--dur-fast)] ease-[ease]',
+              'min-w-[34px] cursor-pointer rounded-[var(--radius-sm)] border-none px-3 font-[inherit] text-[length:var(--text-sm)] text-[var(--fg-dim)] transition-[background,color] duration-[var(--dur-fast)] ease-[ease]',
               on
-                ? 'bg-[color-mix(in_srgb,var(--accent)_20%,var(--bg-2))] font-medium text-[var(--accent)]'
+                ? 'bg-[var(--bg-3)] font-medium text-[var(--fg)] shadow-[inset_0_0_0_1px_var(--edge)]'
                 : 'bg-transparent hover:bg-[var(--hover)] hover:text-[var(--fg)]'
             )}
           >

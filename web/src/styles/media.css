@@ -157,6 +157,6 @@
   color: var(--fg);
 }
 .file-tabs-act.on {
-  background: var(--accent-muted);
+  background: var(--bg-3);
   color: var(--fg);
 }

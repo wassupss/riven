@@ -7,7 +7,7 @@ export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>): JS
   return (
     <div
       className={cn(
-        'my-1.5 overflow-hidden rounded-[var(--radius-md)] border border-[var(--edge)] bg-[var(--bg-2)]',
+        'my-1.5 overflow-hidden rounded-[var(--radius-lg)] border border-[var(--edge)] bg-[var(--bg-2)]',
         className
       )}
       {...rest}

@@ -28,7 +28,7 @@ import ScheduleMenu from './ScheduleMenu'
 import AddWorkspaceDialog from './AddWorkspaceDialog'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Plus, GitBranch, Users, SquareTerminal, MessageSquare, Folder, ChevronDown, ChevronRight } from 'lucide-react'
+import { Plus, GitBranch, Users, SquareTerminal, MessageSquare, Folder, FolderOpen, ChevronDown, ChevronRight } from 'lucide-react'
 import { StatusIcon, type StatusKind } from '@/components/ui/status-icon'
 
 // Vertical workspace rail — cmux-style cards. Workspaces are the primary
@@ -136,18 +136,12 @@ export default function WorkspaceTabs(): JSX.Element {
         setRailMenu({ x: Math.min(e.clientX, window.innerWidth - 200), y: e.clientY })
       }}
     >
-      {/* Above the workspaces, on its own line. It fits now because the row
-          that used to be here — "패널 추가" — moved to the right-click menu on
-          a workspace, which is what it acts on anyway. */}
-      <nav className="rail-menu" aria-label={t('ws.title')}>
-        <button className="rail-add" onClick={() => setAddOpen(true)}>
-          <Plus size={14} />
-          <span>{t('ws.add')}</span>
-        </button>
-        <ScheduleMenu />
-      </nav>
+      {/* The list's own head: its name, and the one thing you do to a list, add to it. */}
       <div className="rail-label">
         <span>{t('ws.title')}</span>
+        <button className="rail-label-btn" title={t('ws.add')} aria-label={t('ws.add')} onClick={() => setAddOpen(true)}>
+          <Plus size={14} />
+        </button>
       </div>
 
       <div className="ws-list">
@@ -166,8 +160,21 @@ export default function WorkspaceTabs(): JSX.Element {
             />
           </div>
         ))}
-        {openWorkspaces.length === 0 && <div className="ws-empty">{t('ws.empty')}</div>}
+        {openWorkspaces.length === 0 && (
+          <div className="ws-empty">
+            <FolderOpen size={18} aria-hidden />
+            <span>{t('ws.empty')}</span>
+            <Button size="sm" onClick={() => setAddOpen(true)}>
+              <Plus size={13} />
+              {t('ws.add')}
+            </Button>
+          </div>
+        )}
       </div>
+      {/* App-level destinations sit under the list, pinned to the bottom of the rail. */}
+      <nav className="rail-foot" aria-label={t('ws.scheduler')}>
+        <ScheduleMenu />
+      </nav>
       <AddWorkspaceDialog open={addOpen} onClose={() => setAddOpen(false)} />
       {railMenu &&
         createPortal(
@@ -293,11 +300,11 @@ const NO_GROUPS: AgentGroup[] = []
 const CARD_BASE =
   'relative mb-0.5 flex cursor-pointer flex-col gap-0.5 rounded-[var(--radius-md)] border px-2 pt-[5px] pb-1.5 transition-[background,border-color] duration-[var(--dur-fast)] ease-[ease]'
 export function cardSurface(state: { active: boolean; dragging: boolean; dropTarget: boolean }): string {
-  // The open workspace is the one "current state" in the rail, so it takes the
-  // accent wash and edge (the design's rule for selection), not a grey that the
-  // tray behind it can match.
+  // The open workspace is selected, not focused: it is raised a step and outlined,
+  // the same way an active dock tab is. The accent is left to the focused dock card,
+  // so the screen has one hot line and it says where the keyboard is.
   const surface = state.active
-    ? 'border-[var(--accent-border)] bg-[var(--accent-muted)] [box-shadow:var(--lift)]'
+    ? 'border-[var(--edge)] bg-[var(--bg-3)] [box-shadow:var(--lift)]'
     : `border-transparent hover:bg-[var(--hover)]${
         state.dropTarget ? ' border-t-[var(--accent)] [box-shadow:inset_0_2px_0_-1px_var(--accent)]' : ''
       }`

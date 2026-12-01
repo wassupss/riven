@@ -78,7 +78,20 @@ export default function ScheduleMenu(): JSX.Element {
               </DialogHeader>
 
               <div className="addws-body">
-                {groups.length === 0 && <div className="addws-empty">{t('sched.menuEmpty')}</div>}
+                {groups.length === 0 && (
+                  // Nothing scheduled: the dialog is its own invitation, with the one action in it.
+                  <div className="dlg-empty">
+                    <span className="dlg-empty-icon">
+                      <Clock size={18} aria-hidden />
+                    </span>
+                    <span className="dlg-empty-title">{t('sched.menuEmpty')}</span>
+                    <span className="dlg-empty-desc">{t('sched.emptyHint')}</span>
+                    <Button variant="primary" disabled={openWorkspaces.length === 0} onClick={() => setStep('new')}>
+                      <Plus size={14} />
+                      {t('sched.createHere')}
+                    </Button>
+                  </div>
+                )}
                 {groups.map(({ ws, jobs }) => (
                   <div key={ws} className="sched-group">
                     <div className="addws-label">{workspaceName(ws, names)}</div>
@@ -112,25 +125,27 @@ export default function ScheduleMenu(): JSX.Element {
                 ))}
               </div>
 
-              <DialogFooter>
-                {all.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      close()
-                      togglePanel('scheduler')
-                    }}
-                  >
-                    <ListChecks size={13} />
-                    {t('sched.manage')}
+              {groups.length > 0 && (
+                <DialogFooter>
+                  {all.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        close()
+                        togglePanel('scheduler')
+                      }}
+                    >
+                      <ListChecks size={13} />
+                      {t('sched.manage')}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="primary" disabled={openWorkspaces.length === 0} onClick={() => setStep('new')}>
+                    <Plus size={13} />
+                    {t('sched.createHere')}
                   </Button>
-                )}
-                <Button size="sm" variant="primary" disabled={openWorkspaces.length === 0} onClick={() => setStep('new')}>
-                  <Plus size={13} />
-                  {t('sched.createHere')}
-                </Button>
-              </DialogFooter>
+                </DialogFooter>
+              )}
             </>
           ) : step === 'edit' && editing ? (
             <>

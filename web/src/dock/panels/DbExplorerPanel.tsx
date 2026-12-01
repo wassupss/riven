@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import {
   ChevronDown,
   ChevronRight,
@@ -665,9 +666,9 @@ export default function DbExplorerPanel(): JSX.Element {
           <div className="dbx-empty-state">
             <Database size={28} />
             <div>{t('db.noConnections')}</div>
-            <button className="dbx-link" onClick={() => setForm({})}>
+            <Button size="sm" onClick={() => setForm({})}>
               {t('db.newConnection')}
-            </button>
+            </Button>
           </div>
         )}
         <div style={{ height: rows.length * ROW_H, position: 'relative' }}>
