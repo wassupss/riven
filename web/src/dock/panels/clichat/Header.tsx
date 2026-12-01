@@ -29,36 +29,6 @@ export const MODE_KEY: Record<string, string> = {
  */
 export const CODEX_MODES = ['acceptEdits', 'plan', 'bypassPermissions'] as const
 
-export default function Header({
-  state,
-  title,
-  onRestart
-}: {
-  state: CliState
-  title: string | null
-  onRestart: () => void
-}): JSX.Element | null {
-  const t = useT()
-  const showId = !title && !!state.sessionId
-  // The bar only exists when it has something to say; the history and terminal
-  // buttons live in the composer beside the mode and model.
-  if (!showId && !state.restartPending && !state.dead) return null
-  return (
-    <div className="cli-chat-bar">
-      {/* The session's title is the pane's tab title; repeating it here doubled the
-          same words in one panel. The short id stands in only while there is no title. */}
-      {showId && <span className="cli-chat-session">{state.sessionId!.slice(0, 8)}</span>}
-      {state.restartPending && <Badge variant="warning">{t('clichat.restartPending')}</Badge>}
-      <span className="cli-chat-spacer" />
-      {state.dead && (
-        <Button size="sm" onClick={onRestart}>
-          <RotateCcw size={13} /> {t('clichat.restart')}
-        </Button>
-      )}
-    </div>
-  )
-}
-
 /**
  * Mode and model of the CLI, as two quiet selects that sit in the composer, the way
  * a chat's model picker does. They are flags of the CLI process (see the note above).
@@ -74,6 +44,7 @@ export function CliControls({
   sessionsOpen,
   onSessions,
   onTerminal,
+  onRestart,
   onMode,
   onModel
 }: {
@@ -92,6 +63,8 @@ export function CliControls({
   sessionsOpen: boolean
   onSessions: () => void
   onTerminal: () => void
+  /** Starts the CLI again when it has stopped. */
+  onRestart: () => void
 }): JSX.Element {
   const t = useT()
   const codex = cli === 'codex'
@@ -147,6 +120,14 @@ export function CliControls({
           aria-label={state.terminal ? t('clichat.showChat') : t('clichat.showTerminal')}
         >
           {state.terminal ? <MessageSquare size={13} /> : <SquareTerminal size={13} />}
+        </Button>
+      )}
+      {/* The bar that used to hold these is gone: a restart pending or a stopped CLI
+          shows here, beside the other controls. */}
+      {state.restartPending && <Badge variant="warning">{t('clichat.restartPending')}</Badge>}
+      {state.dead && (
+        <Button size="sm" onClick={onRestart}>
+          <RotateCcw size={13} /> {t('clichat.restart')}
         </Button>
       )}
     </div>
