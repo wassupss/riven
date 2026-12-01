@@ -462,7 +462,7 @@ select {
   box-sizing: border-box;
 }
 .workbench .dv-groupview.dv-active-group .dv-content-container {
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
 }
 /* Window dragging now lives in the full-width TopHeader, so the dock tab strip
    is fully interactive (no drag region here). */
