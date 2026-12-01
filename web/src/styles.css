@@ -430,9 +430,11 @@ select {
 }
 /* tab: soft ghost at rest, fuses with the canvas + a slim ember seam when active */
 .dv-tab {
-  padding: 0 12px;
-  /* Tabs are rounded at the top, so a tab reads as a card that the body hangs from. */
-  border-radius: 9px 9px 0 0;
+  padding: 0 10px;
+  /* Tabs are pills inside the strip, as in herdr: rounded on all corners, with a
+     little air above and below. The active one is raised, not underlined. */
+  margin: 3px 2px;
+  border-radius: 8px;
   font-weight: 450;
   transition:
     background var(--dur-fast) ease,
@@ -451,6 +453,7 @@ select {
    never renders. Drawn above the tab's content on purpose: an agent-tinted tab
    paints its colour across the full tab and would otherwise swallow the seam. */
 .dv-tab:not(:first-child)::before {
+  display: none;
   content: '';
   position: absolute;
   top: 0;
@@ -466,24 +469,16 @@ select {
    group's active tab was the same colour as its body and read as part of it. */
 .dv-tab.dv-active-tab {
   position: relative;
-  margin-bottom: -1px;
   color: var(--fg);
-  background: var(--bg);
-  box-shadow:
-    inset 0 -2px 0 0 var(--accent),
-    inset 1px 0 0 0 var(--edge),
-    inset -1px 0 0 0 var(--edge),
-    inset 0 1px 0 0 var(--edge);
+  background: var(--bg-3);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 /* Only the FOCUSED group shows the hot ember marker; elsewhere the active tab
    still reads as active, just not as the place you are typing. Native parity —
    DockTabBar.swift fades the same underline to 25% for an unfocused group. */
 .dv-groupview:not(.dv-active-group) .dv-tab.dv-active-tab {
-  box-shadow:
-    inset 0 -2px 0 0 color-mix(in srgb, var(--accent) 50%, transparent),
-    inset 1px 0 0 0 var(--edge),
-    inset -1px 0 0 0 var(--edge),
-    inset 0 1px 0 0 var(--edge);
+  color: var(--fg-dim);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 /* The focused group is marked by its active tab's underline (full accent above),
    not by a line along the strip or a box round the panel: a second mark read as noise. */
