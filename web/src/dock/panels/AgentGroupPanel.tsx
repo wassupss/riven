@@ -40,10 +40,11 @@ import { usePipelines, type PipelineDef } from '../../state/pipelines'
 import { useT, type TFn } from '../../i18n'
 import { useUI } from '../../state/ui'
 import '../../styles/team.css'
-import { tintStyle, hueColor } from '../../lib/avatar'
+import { tintStyle } from '../../lib/avatar'
 import '../../styles/agent-group.css'
 import { scrollWithin } from '../../lib/scrollWithin'
 import { Button } from '@/components/ui/button'
+import { teamColor } from '../../lib/teamColor'
 
 // A member pane's tab title: "name · group" so the tab shows who it is and which
 // team it belongs to.
@@ -171,7 +172,7 @@ function TeamRow({ node, depth, closedLabel, onPick }: {
         onClick={() => onPick(node)}
         title={node.sub || undefined}
       >
-        <span className="agp-row-face" style={{ background: tint ? tint.color : 'var(--accent)' }} aria-hidden />
+        <span className="agp-row-face" style={tint ? { background: tint.color } : undefined} aria-hidden />
         <span className="agp-row-main">
           <span className="agp-row-top">
             <span className="agp-row-name">{node.name || '?'}</span>
@@ -643,7 +644,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
               setActiveTab(g.group)
             }}
           >
-            <span className="team-dot" style={{ background: hueColor(g.color ?? 0) }} aria-hidden />
+            <span className="team-dot" style={{ background: teamColor(g.color) }} aria-hidden />
             {g.group}
             <span className="agp-tab-count">{g.members.length}</span>
           </button>
@@ -813,7 +814,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
       {shown && (
         <div className="agp-team">
           <div className="agp-team-bar">
-            <span className="team-dot" style={{ background: hueColor(shown.color ?? 0) }} aria-hidden />
+            <span className="team-dot" style={{ background: teamColor(shown.color) }} aria-hidden />
             <input
               className="agp-team-title"
               defaultValue={shown.group}
@@ -1180,7 +1181,7 @@ function GroupTalk({ workspace, group }: { workspace: string; group: string }): 
                   {!me && (
                     <span
                       className="agp-row-face"
-                      style={{ background: tint ? tint.color : 'var(--accent)' }}
+                      style={{ background: tint ? tint.color : teamColor(roster?.color) }}
                       aria-hidden
                     />
                   )}

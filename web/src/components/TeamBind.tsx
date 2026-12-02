@@ -5,12 +5,12 @@ import { useUI } from '../state/ui'
 import { useSession, rootsOfWid } from '../state/session'
 import { useAgentGroups } from '../state/agentGroups'
 import { useRoster } from '../state/roster'
-import { openAgentPanes, bindTeam, addToTeam, spawnInRoot, folderName, type OpenPane } from '../state/teamOps'
-import { hueColor } from '../lib/avatar'
+import { openAgentPanes, bindTeam, addToTeam, spawnInRoot, folderName, nextTeamColor, type OpenPane } from '../state/teamOps'
 import { keymap } from '../keybindings/keys'
 import { useT } from '../i18n'
 import '../styles/agent-group.css'
 import '../styles/team.css'
+import { teamColor } from '../lib/teamColor'
 
 // Tie open agent panes into a team. There is no form: a pane already has its
 // CLI, its model and its folder, so the only things to say are which panes, what
@@ -58,7 +58,7 @@ export default function TeamBind(): JSX.Element | null {
   const adding = !!bind.group
   const count = picked.length + newRoots.length
   const enough = adding ? count >= 1 : count >= 2
-  const color = hueColor(adding ? (groups?.find((g) => g.group === bind.group)?.color ?? 0) : (groups?.length ?? 0))
+  const color = teamColor(adding ? groups?.find((g) => g.group === bind.group)?.color : nextTeamColor(groups ?? []))
 
   const toggle = (id: string): void => {
     const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]

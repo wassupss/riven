@@ -1,8 +1,8 @@
-import { useAgentGroups, type GroupMember } from './agentGroups'
+import { useAgentGroups, type GroupMember, type AgentGroup } from './agentGroups'
 import { useSession, loadPaneState, rootsOfWid } from './session'
 import { rosterFor, rootOfPane } from './roster'
 import { addChat } from '../dock/registry'
-import { AVATAR_COLOR_COUNT } from '../lib/avatar'
+import { TEAM_COLOR_COUNT } from '../lib/teamColor'
 
 // Making and changing a team. A team is made FROM panes: each pane keeps its
 // conversation, its CLI and its folder, and the team adds a name, a colour and
@@ -71,11 +71,7 @@ export function bindTeam(ws: string, name: string, panes: OpenPane[], leadId: st
     group,
     ordered.map((p, i) => memberOf(p, primary, i === 0 ? null : 0))
   )
-  // The first colour no other team here is using.
-  const used = new Set(groups.map((g) => g.color))
-  let color = 0
-  while (used.has(color) && color < AVATAR_COLOR_COUNT - 1) color++
-  st.patchGroup(ws, group, { color })
+  st.patchGroup(ws, group, { color: nextTeamColor(groups) })
   return group
 }
 
@@ -94,4 +90,12 @@ export function leaveTeam(ws: string, chatKey: string): void {
   if (!g) return
   if (g.members.length <= 2) st.deleteGroup(ws, g.group)
   else st.removeMember(ws, g.group, chatKey)
+}
+
+/** The first colour no team here is using yet. */
+export function nextTeamColor(groups: AgentGroup[]): number {
+  const used = new Set(groups.map((g) => g.color ?? 0))
+  let color = 0
+  while (used.has(color) && color < TEAM_COLOR_COUNT - 1) color++
+  return color
 }

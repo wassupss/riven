@@ -16,132 +16,151 @@
   font-weight: 600;
   line-height: 16px;
 }
-/* The team's colour along the top of each of its tabs. */
-.riven-tab {
-  position: relative;
-}
+/* The team's colour as a dot before each of its tabs' titles. */
 .riven-tab-team {
-  position: absolute;
-  left: -6px;
-  right: -6px;
-  top: 0;
-  height: 2px;
-  border-radius: 0 0 2px 2px;
-  pointer-events: auto;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: -2px;
+  border-radius: 50%;
 }
 
-/* ---- the bar above the composer ---- */
+/* ---- the line above the composer ---- */
 .team-bar {
   flex: 0 0 auto;
-  margin: 0 12px 6px;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  overflow: hidden;
-}
-.team-bar-head {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
-  padding: 4px 4px 4px 10px;
+  margin: 0 14px 5px;
   font-size: var(--text-2xs);
   color: var(--fg-dim);
 }
-.team-bar-name {
+.team-bar-team {
   flex: 0 0 auto;
-  max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-  color: var(--fg);
-}
-.team-bar-sum {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.team-bar-btn {
-  flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  gap: 6px;
+  max-width: 35%;
+  padding: 2px 6px 2px 2px;
   border: none;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--fg-dim);
-  cursor: pointer;
-}
-.team-bar-btn:hover {
-  background: var(--hover-strong);
-  color: var(--fg);
-}
-.team-bar-btn[aria-expanded='false'] svg {
-  transform: rotate(180deg);
-}
-.team-bar-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  padding-right: 4px;
-  border-top: 1px solid var(--edge);
-}
-.team-bar-row.s-closed {
-  opacity: 0.55;
-}
-.team-bar-go {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 4px 5px 10px;
-  border: none;
-  background: none;
   color: var(--fg);
   font-family: inherit;
-  font-size: var(--text-xs);
-  text-align: left;
+  font-size: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
-.team-bar-go:hover {
+.team-bar-team:hover {
   background: var(--hover);
 }
-.team-bar-who {
-  flex: 0 0 auto;
-  max-width: 45%;
+.team-bar-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 600;
 }
-.team-bar-doing {
-  flex: 1 1 auto;
+.team-bar-goal {
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--fg-dim);
 }
-.team-bar-state {
-  flex: 0 0 auto;
-  font-size: var(--text-2xs);
+.team-bar-chips {
+  flex: 0 1 auto;
+  margin-left: auto;
+  min-width: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  overflow: hidden;
+}
+.team-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+.team-chip.s-closed {
+  opacity: 0.5;
+}
+.team-chip-go,
+.team-chip-at {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  border: none;
+  background: none;
   color: var(--fg-dim);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+.team-chip-go {
+  min-width: 0;
+  padding: 0 4px 0 8px;
+}
+.team-chip-at {
+  flex: 0 0 auto;
+  padding: 0 7px 0 3px;
+}
+.team-chip-go:hover,
+.team-chip-at:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.team-chip-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--edge-strong);
+}
+.team-chip.s-busy .team-chip-dot {
+  background: var(--accent);
+  animation: team-pulse 1.2s ease-in-out infinite;
+}
+.team-chip.s-attention .team-chip-dot {
+  background: var(--warning, var(--accent));
+}
+.team-chip.s-done .team-chip-dot {
+  background: var(--success);
+}
+@keyframes team-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+body.win-hidden .team-chip-dot,
+body.browser-active .team-chip-dot {
+  animation-play-state: paused;
+}
+.team-chip-name {
+  color: var(--fg);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team-chip-folder {
   white-space: nowrap;
 }
-.team-bar-state.s-busy {
+.team-chip.s-busy .team-chip-state {
   color: var(--accent);
 }
-.team-bar-state.s-attention {
+.team-chip.s-attention .team-chip-state {
   color: var(--warning, var(--accent));
 }
-.team-bar-state.s-done {
+.team-chip.s-done .team-chip-state {
   color: var(--success);
+}
+.team-chip-state {
+  white-space: nowrap;
 }
 
 /* ---- tying panes together ---- */

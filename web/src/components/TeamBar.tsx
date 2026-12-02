@@ -1,5 +1,4 @@
-import { useState } from 'react'
-import { AtSign, ChevronDown, Folder, LayoutList } from 'lucide-react'
+import { AtSign } from 'lucide-react'
 import { useAgentGroups } from '../state/agentGroups'
 import { useRoster, rosterFor, rootOfPane } from '../state/roster'
 import { useAgents } from '../state/agents'
@@ -7,9 +6,9 @@ import { useGroupLog } from '../state/groupLog'
 import { useSession, rootsOfWid } from '../state/session'
 import { getApiFor, openNamedPanel } from '../dock/registry'
 import { folderName } from '../state/teamOps'
-import { hueColor } from '../lib/avatar'
 import { useT } from '../i18n'
 import '../styles/team.css'
+import { teamColor } from '../lib/teamColor'
 
 // The team, above the composer of each of its panes: who else is on it, what
 // each is doing right now, and the goal they share. A team is talked to through
@@ -31,7 +30,6 @@ export default function TeamBar({
   useAgents((s) => s.version)
   const events = useGroupLog((s) => s.byWorkspace[workspace])
   const sessions = useSession((s) => s.sessions)
-  const [open, setOpen] = useState(true)
   if (!team) return null
   const roots = rootsOfWid(workspace, sessions)
   const multi = roots.length > 1
@@ -46,60 +44,47 @@ export default function TeamBar({
     const asked = [...(events ?? [])].reverse().find((x) => x.group === team.group && x.kind === 'ask' && x.to === m.chatKey)
     return { m, e, state, doing: task ? `#${task.id} ${task.text}` : (asked?.text ?? '') }
   })
-  const working = rows.filter((r) => r.state === 'busy').length
-  const needs = rows.filter((r) => r.state === 'attention').length
   const openTasks = (team.tasks ?? []).filter((x) => x.status !== 'done').length
   const label = (s: string): string =>
     s === 'closed' ? t('team.closed') : s === 'attention' ? t('team.needsYou') : s === 'busy' ? t('team.busy') : s === 'done' ? t('team.answered') : t('team.idle')
+  // One quiet line: the team, then a chip a teammate. It sits over the composer
+  // of every member, so it has to cost one row and no box.
   return (
     <div className="team-bar">
-      <div className="team-bar-head">
-        <span className="team-dot" style={{ background: hueColor(team.color ?? 0) }} aria-hidden />
+      <button className="team-bar-team" title={t('team.openBoard')} onClick={() => openNamedPanel('agentgroup')}>
+        <span className="team-dot" style={{ background: teamColor(team.color) }} aria-hidden />
         <span className="team-bar-name">{team.group}</span>
-        {lead.chatKey === chatKey && <span className="team-lead">{t('team.lead')}</span>}
-        <span className="team-bar-sum">
-          {team.goal?.trim()
-            ? team.goal.trim()
-            : [
-                t('team.members', { n: team.members.length }),
-                working ? t('team.nWorking', { n: working }) : '',
-                needs ? t('team.nNeeds', { n: needs }) : '',
-                openTasks ? t('team.nTasks', { n: openTasks }) : ''
-              ]
-                .filter(Boolean)
-                .join(' · ')}
+      </button>
+      {team.goal?.trim() ? (
+        <span className="team-bar-goal" title={team.goal}>
+          {team.goal.trim()}
         </span>
-        <button className="team-bar-btn" title={t('team.openBoard')} onClick={() => openNamedPanel('agentgroup')}>
-          <LayoutList size={12} />
-        </button>
-        <button className="team-bar-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          <ChevronDown size={12} />
-        </button>
-      </div>
-      {open &&
-        rows.map(({ m, state, doing }) => (
-          <div className={`team-bar-row s-${state}`} key={m.chatKey}>
+      ) : (
+        openTasks > 0 && <span className="team-bar-goal">{t('team.nTasks', { n: openTasks })}</span>
+      )}
+      <span className="team-bar-chips">
+        {rows.map(({ m, state, doing }) => (
+          <span className={`team-chip s-${state}`} key={m.chatKey}>
             <button
-              className="team-bar-go"
-              title={doing || undefined}
+              className="team-chip-go"
+              title={[m.chatKey === lead.chatKey ? t('team.lead') : '', label(state), doing].filter(Boolean).join(' · ')}
               onClick={() => getApiFor(workspace)?.getPanel(m.chatKey)?.api.setActive()}
             >
-              <span className="team-bar-who">{m.name}</span>
-              {m.chatKey === lead.chatKey && <span className="team-lead">{t('team.lead')}</span>}
-              {multi && (
-                <span className="agp-tag">
-                  <Folder size={9} /> {folderName(rootOfPane(m.chatKey) ?? roots[0])}
-                </span>
-              )}
-              <span className="team-bar-doing">{doing}</span>
-              <span className={`team-bar-state s-${state}`}>{label(state)}</span>
+              <span className="team-chip-dot" aria-hidden />
+              <span className="team-chip-name">{m.name}</span>
+              {multi && <span className="team-chip-folder">{folderName(rootOfPane(m.chatKey) ?? roots[0])}</span>}
+              {state !== 'idle' && <span className="team-chip-state">{label(state)}</span>}
             </button>
-            <button className="team-bar-btn" title={t('team.mention', { name: m.name })} onClick={() => onMention(roster.find((r) => r.id === m.chatKey)?.title ?? m.name)}>
-              <AtSign size={11} />
+            <button
+              className="team-chip-at"
+              title={t('team.mention', { name: m.name })}
+              onClick={() => onMention(roster.find((r) => r.id === m.chatKey)?.title ?? m.name)}
+            >
+              <AtSign size={10} />
             </button>
-            {state === 'busy' && <span className="agp-row-run" aria-hidden />}
-          </div>
+          </span>
         ))}
+      </span>
     </div>
   )
 }

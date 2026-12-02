@@ -20,6 +20,7 @@ import { isBgKind } from '../state/panelBackground'
 import { StatusIcon, type StatusKind } from '../components/ui/status-icon'
 import PanelBgDialog from './PanelBgDialog'
 import '../styles/team.css'
+import { teamColor } from '../lib/teamColor'
 
 // Custom dockview tab: double-click the title to rename the panel. The name is
 // persisted with the layout (dockview serializes the title). Chat panes also show
@@ -146,7 +147,7 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
       {team && (
         <span
           className="riven-tab-team"
-          style={{ background: hueColor(team.color ?? 0) }}
+          style={{ background: teamColor(team.color) }}
           title={`${team.group}${team.members[0]?.chatKey === api.id ? ` · ${t('team.lead')}` : ''}`}
         />
       )}

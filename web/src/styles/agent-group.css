@@ -784,3 +784,25 @@
   font-size: var(--text-xs);
   line-height: 1.55;
 }
+
+/* A member's dot says what it is doing, unless the person gave it a colour. */
+.agp-row-face {
+  background: var(--edge-strong);
+}
+.agp-row.s-busy .agp-row-face {
+  background: var(--accent);
+}
+.agp-row.s-attention .agp-row-face {
+  background: var(--warning, var(--accent));
+}
+.agp-row.s-done .agp-row-face {
+  background: var(--success);
+}
+/* In a wide pane the board stays a readable column instead of stretching. */
+.agp-team {
+  align-items: center;
+}
+.agp-team > * {
+  width: 100%;
+  max-width: 820px;
+}
