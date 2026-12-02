@@ -99,7 +99,7 @@
 }
 .ebd-tab.on {
   color: var(--fg);
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--fg);
 }
 .ebd-badge {
   min-width: 15px;

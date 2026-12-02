@@ -291,12 +291,20 @@
 }
 .cli-chat-group .chat-chip {
   height: 100%;
+  min-width: 0;
   max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 0 8px;
   border: 0;
   border-radius: 0;
   background: transparent;
   font-size: var(--text-xs);
+}
+/* Room for the dropdown's chevron, which sits over the right padding: without it
+   a shortened value ran its ellipsis under the arrow. */
+.cli-chat-group .chat-chip.ui-select {
+  padding-right: 24px;
 }
 .cli-chat-group .chat-chip + .chat-chip {
   border-left: 1px solid var(--edge);
@@ -468,11 +476,39 @@
 /* The composer's control row: mode and model, then the history and terminal
    buttons. Everything here is 28px tall and shares the group's frame, so the row
    reads as one set; only the send button beside it is different. */
+/* The composer's row is one line. In a narrow pane the controls give way from the
+   inside: the folder name and the mode and model text shrink with an ellipsis, while
+   the icon buttons and send keep their size. */
+.cli-chat-composer {
+  container-type: inline-size;
+}
 .cli-chat-controls {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  flex: 0 1 auto;
+}
+.cli-chat-controls .cli-chat-root {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.cli-chat-group {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.chat-actions > .cli-chat-controls {
+  min-width: 0;
+}
+.chat-actions > button,
+.chat-actions .cli-chat-iconbtn {
+  flex: none;
+}
+/* Very narrow: the folder name goes first. */
+@container (max-width: 300px) {
+  .cli-chat-controls .cli-chat-root {
+    display: none;
+  }
 }
 .chat-actions .cli-chat-iconbtn {
   width: 28px;

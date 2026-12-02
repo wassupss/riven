@@ -7,6 +7,7 @@ import { highlightCode } from '../../components/highlight'
 import { promptInput } from '../../components/promptInput'
 import { storeGet, storeSet, type StoreName } from '../../lib/fileStore'
 import { Button } from '@/components/ui/button'
+import { ChevronRight } from 'lucide-react'
 
 // =============================================================================
 // APIClientPanel — a Postman-like HTTP client.
@@ -510,7 +511,7 @@ export default function ApiClientPanel(): JSX.Element {
               className={`apc-section-head${open.history ? ' open' : ''}`}
               onClick={() => setOpen((o) => ({ ...o, history: !o.history }))}
             >
-              <span className="apc-caret">▶</span>
+              <ChevronRight size={12} className="apc-caret" aria-hidden />
               {t('api.history', 'History')}
               <span className="apc-section-count">{history.length}</span>
             </button>
@@ -565,7 +566,7 @@ export default function ApiClientPanel(): JSX.Element {
               className={`apc-section-head${open.saved ? ' open' : ''}`}
               onClick={() => setOpen((o) => ({ ...o, saved: !o.saved }))}
             >
-              <span className="apc-caret">▶</span>
+              <ChevronRight size={12} className="apc-caret" aria-hidden />
               {t('api.collections', 'Collections')}
               <span className="apc-section-count">{saved.length}</span>
             </button>
@@ -620,7 +621,7 @@ export default function ApiClientPanel(): JSX.Element {
               className={`apc-section-head${open.env ? ' open' : ''}`}
               onClick={() => setOpen((o) => ({ ...o, env: !o.env }))}
             >
-              <span className="apc-caret">▶</span>
+              <ChevronRight size={12} className="apc-caret" aria-hidden />
               {t('api.env', 'Environment')}
               <span className="apc-section-count">{envVars.filter((v) => v.key.trim()).length}</span>
             </button>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Clock, Play, Plus, Pencil, Trash2, X as XIcon, AlertTriangle } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { useT } from '../../i18n'
 import { useJobs, nextRunOf, type Job, type RunStatus } from '../../state/jobs'
 import { runJob } from '../../state/jobRunner'
@@ -136,7 +137,20 @@ export default function SchedulerPanel({ workspace }: { workspace: string }): JS
       )}
 
       <div className="sched-list">
-        {jobs.length === 0 && !editing && <div className="sched-empty">{t('sched.empty')}</div>}
+        {jobs.length === 0 && !editing && (
+          // The same empty state as the rail's dialog: what is missing, what it is for, the one action.
+          <div className="dlg-empty sched-empty">
+            <span className="dlg-empty-icon">
+              <Clock size={18} aria-hidden />
+            </span>
+            <span className="dlg-empty-title">{t('sched.menuEmpty')}</span>
+            <span className="dlg-empty-desc">{t('sched.emptyHint')}</span>
+            <Button variant="primary" onClick={() => setEditing('new')}>
+              <Plus size={14} />
+              {t('sched.createHere')}
+            </Button>
+          </div>
+        )}
         {jobs.map((job) => (
           <JobRow key={job.id} job={job} ws={workspace} now={now} onEdit={setEditing} />
         ))}

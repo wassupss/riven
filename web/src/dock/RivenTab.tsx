@@ -5,7 +5,8 @@ import { confirmPaneClose, confirmPanesClose, setChatTitle, setTabColor, widForA
 import { useAgents, getAgentStatus } from '../state/agents'
 import { useRoster } from '../state/roster'
 import { activityOf } from '../state/rosterActivity'
-import { loadPaneState, useSession } from '../state/session'
+import { loadPaneState, pathOf, rootsOfWid, useSession } from '../state/session'
+import { lastTwo } from '../lib/rootLabel'
 import { tintStyle, hueColor, encodeAvatar, AVATAR_COLOR_COUNT, AVATAR_NONE } from '../lib/avatar'
 import { useT } from '../i18n'
 import { Check, Smartphone, X } from 'lucide-react'
@@ -101,6 +102,25 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
   // Tint only when a colour was explicitly chosen (tintStyle returns null for no
   // override / "none"). No auto colour on new chats.
   const tint = tintStyle(nameKey, override)
+  // A terminal's stored title opens with a prompt mark ("❯ 터미널"): the mark is how
+  // the rail tells a generic title from a named one, and it is not shown.
+  const shown = title.replace(/^❯\s*/, '')
+  // In a workspace of several roots, a pane that runs somewhere says where: its
+  // root's name as a badge beside the title.
+  const runs = isTerm || isChat || api.id.startsWith('clichat-')
+  const roots = useSession((s) => (runs && workspace ? rootsOfWid(workspace, s.sessions).join('\n') : ''))
+  const rootList = roots ? roots.split('\n') : []
+  const paneRoot =
+    rootList.length > 1
+      ? ((containerApi.getPanel(api.id)?.params as { root?: string } | undefined)?.root ?? pathOf(workspace))
+      : null
+  const baseOf = (p: string): string => p.replace(/\/+$/, '').split('/').pop() || p
+  // Two roots of one name (a repo and its worktree) are told apart by their parent.
+  const rootName = paneRoot
+    ? rootList.some((r) => r !== paneRoot && baseOf(r) === baseOf(paneRoot))
+      ? lastTwo(paneRoot)
+      : baseOf(paneRoot)
+    : null
 
   return (
     <div
@@ -118,7 +138,7 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
         <input
           className="riven-tab-input"
           autoFocus
-          defaultValue={title}
+          defaultValue={shown}
           onClick={(e) => e.stopPropagation()}
           onBlur={(e) => commit(e.currentTarget.value)}
           onKeyDown={(e) => {
@@ -134,7 +154,12 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
               <Smartphone size={10} />
             </span>
           )}
-          <span className={`riven-tab-label${status === 'busy' ? ' shimmer' : ''}`}>{title}</span>
+          <span className={`riven-tab-label${status === 'busy' ? ' shimmer' : ''}`}>{shown}</span>
+          {rootName && (
+            <span className="riven-tab-root" title={paneRoot ?? undefined}>
+              {rootName}
+            </span>
+          )}
         </span>
       )}
       <span

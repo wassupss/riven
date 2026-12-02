@@ -218,7 +218,7 @@ export default function ScheduleForm({
 
       <div className="flex justify-end gap-2">
         {onCancel && (
-          <Button size="sm" variant="ghost" onClick={onCancel}>
+          <Button size="sm" onClick={onCancel}>
             <XIcon size={12} /> {t('sched.cancel')}
           </Button>
         )}

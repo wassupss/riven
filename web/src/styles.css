@@ -144,9 +144,6 @@
   /* ---- hairlines & edges (white-alpha reads crisper than solid gray on
          dark; the light block below flips the whole family to black-alpha) ---- */
   --hairline: rgb(255 255 255 / 0.06); /* structural dividers */
-  /* The seam between dock tabs. Stronger than a structural hairline on purpose:
-     it runs only 30px and has to separate two same-coloured tabs at a glance. */
-  --tab-seam: rgb(255 255 255 / 0.12);
   --border-soft: rgb(255 255 255 / 0.07); /* legacy alias, kept */
   --edge: rgb(255 255 255 / 0.09); /* control borders */
   --edge-strong: rgb(255 255 255 / 0.14);
@@ -168,13 +165,16 @@
   --track-caps-wide: calc(var(--track-caps) + 0.035em); /* title strips breathe wider */
 
   /* ---- radius scale — one knob retunes the whole app ---- */
-  --radius: 8px; /* thin, crisp corners: the neutral direction */
+  --radius: 10px; /* soft, not bubbly. The steps below are exact at 10 */
   --radius-xs: calc(var(--radius) * 0.4); /* 4px */
   --radius-sm: calc(var(--radius) * 0.6); /* 6px */
   --radius-md: calc(var(--radius) * 0.8); /* 8px */
   --radius-lg: var(--radius); /* 10px */
   --radius-xl: calc(var(--radius) * 1.4); /* 14px */
   --radius-full: 999px;
+  /* The space round every dock card. Workbench.tsx passes the same number to
+     dockview as the gap between two cards; change both together. */
+  --dock-gap: 8px;
 
   /* ---- motion vocabulary ---- */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
@@ -220,7 +220,6 @@
 
   /* structure: black-alpha hairlines on a light canvas */
   --hairline: rgb(0 0 0 / 0.08);
-  --tab-seam: rgb(0 0 0 / 0.14);
   --border-soft: rgb(0 0 0 / 0.09);
   --edge: rgb(0 0 0 / 0.12);
   --edge-strong: rgb(0 0 0 / 0.18);
@@ -393,20 +392,20 @@ select {
   width: 100%;
   --dv-group-view-background-color: var(--bg);
   --dv-tabs-and-actions-container-background-color: var(--bg-2);
-  --dv-tabs-and-actions-container-height: 30px; /* native dock tab strip = 30px (was a chunky 36) */
+  --dv-tabs-and-actions-container-height: 32px; /* 24px tab pills with 4px of head above and below */
   --dv-tabs-and-actions-container-font-size: var(--text-sm);
-  --dv-activegroup-visiblepanel-tab-background-color: var(--bg);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--bg-3);
   --dv-activegroup-hiddenpanel-tab-background-color: transparent;
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--bg);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--hover);
   --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
   --dv-activegroup-visiblepanel-tab-color: var(--fg);
   --dv-activegroup-hiddenpanel-tab-color: var(--fg-dim);
-  --dv-inactivegroup-visiblepanel-tab-color: var(--fg-dim);
+  --dv-inactivegroup-visiblepanel-tab-color: color-mix(in srgb, var(--fg) 70%, var(--fg-dim));
   --dv-inactivegroup-hiddenpanel-tab-color: var(--fg-dim);
   /* Left transparent: this variable also paints dockview's focus outline and
-     context-menu borders. The seam between tabs is drawn by .dv-tab::before. */
+     context-menu borders. Tabs are separate pills, so there is no seam to draw. */
   --dv-tab-divider-color: transparent;
-  --dv-separator-border: var(--hairline);
+  --dv-separator-border: transparent; /* cards are apart; no line in the gap */
   --dv-paneview-header-border-color: var(--hairline);
   --dv-icon-hover-background-color: var(--hover-strong);
   --dv-drag-over-background-color: var(--accent-muted);
@@ -416,78 +415,171 @@ select {
   --dv-tabs-container-scrollbar-color: var(--scrollbar-thumb-hover);
   --dv-background-color: var(--bg);
 }
-/* tab strip: flat, quiet chrome — no machined gradient */
-.dv-tabs-and-actions-container {
+/* ---- dock chrome -------------------------------------------------------------
+   Each group is ONE rounded card: its tab row is the card's head, the panel body
+   sits under it. Cards are spaced by --dock-gap on every side (the gap between
+   two cards is dockview's own `gap`, set from the same number in Workbench.tsx, so
+   nested splits never add up). Corners step down from the outside in: card
+   --radius-lg, tab --radius-sm, close button --radius-xs.
+   The card's edge is an overlay, so it also draws over a terminal's canvas and
+   takes no room from the panel. Focus changes that one line's colour, nothing else. */
+/* A margin, not a padding: Workbench sizes the dock from this element's own box.
+   --dock-snap-* (set by Workbench) nudge the dock onto a whole pixel. */
+.workbench-wrap {
+  margin: calc(var(--dock-gap) + var(--dock-snap-y, 0px)) var(--dock-gap) var(--dock-gap)
+    calc(var(--dock-gap) + var(--dock-snap-x, 0px));
+  width: calc(100% - 2 * var(--dock-gap) - var(--dock-snap-x, 0px));
+  height: calc(100% - 2 * var(--dock-gap) - var(--dock-snap-y, 0px));
+}
+/* The space between cards is chrome, the same surface as the sidebar and top bar,
+   so each card reads as a well set into it. */
+.workbench,
+.workbench .dv-grid-view,
+.workbench .dv-branch-node {
   background: var(--bg-2);
 }
-/* The focused group's strip is one step lighter, so the group you are typing in
-   reads at a glance (the active tab's underline alone was too faint to find). */
-.workbench .dv-groupview.dv-active-group > .dv-tabs-and-actions-container {
-  background: var(--bg-3);
-}
-/* tab: soft ghost at rest, fuses with the canvas + a slim ember seam when active */
-.dv-tab {
-  padding: 0 12px;
-  font-weight: 450;
-  transition:
-    background var(--dur-fast) ease,
-    color var(--dur-fast) ease;
-  color: var(--fg-dim);
-}
-.dv-tab:hover {
-  color: var(--fg);
-  background: var(--hover);
-}
-/* Seam between tabs — the native strip draws a hairline down every tab's edge
-   (Dock/DockTabBar.swift: "right divider hairline"). Without it a row of
-   identically named panes ("❯ 터미널" ×7) reads as one continuous bar with no
-   sign of where a tab ends. dockview ships the same rule but scopes it to
-   .dv-tabs-container.dv-horizontal, a class this version never sets, so it
-   never renders. Drawn above the tab's content on purpose: an agent-tinted tab
-   paints its colour across the full tab and would otherwise swallow the seam. */
-.dv-tab:not(:first-child)::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1px;
-  height: 100%;
-  background: var(--tab-seam);
-  pointer-events: none;
-  z-index: var(--z-panel);
-}
-.dv-tab.dv-active-tab {
-  color: var(--fg);
-  background: var(--bg);
-  box-shadow: inset 0 -2px 0 0 var(--accent);
-}
-/* Only the FOCUSED group shows the hot ember marker; elsewhere the active tab
-   still reads as active, just not as the place you are typing. Native parity —
-   DockTabBar.swift fades the same underline to 25% for an unfocused group. */
-.dv-groupview:not(.dv-active-group) .dv-tab.dv-active-tab {
-  box-shadow: inset 0 -2px 0 0 color-mix(in srgb, var(--accent) 25%, transparent);
-}
-/* The focused group is marked by its active tab's underline (full accent above),
-   not by a line along the strip or a box round the panel: a second mark read as noise. */
-.dv-sash.dv-active,
-.dv-sash:hover {
-  background: var(--accent) !important;
-}
-/* The focused group gets one plain rectangle round its outside edge: tab row and body
-   together. No inner lines, so nothing to open or cut. An agent's own ring replaces it. */
-.workbench .dv-groupview.dv-active-group {
+.workbench .dv-groupview {
   position: relative;
+  /* The card is square, and so is its clip (dockview sets overflow: hidden on the
+     element itself). Its edge (::after) is drawn inside it, and a rounded clip,
+     whatever its radius, shaved the line where it turns: the corners measured a
+     tenth to a quarter lighter than the straight runs. The roundness is the
+     line's and the body's: the head is the colour of what is behind the card, and
+     the body rounds its own lower corners. */
+  border-radius: 0;
+  background: transparent;
 }
-.workbench .dv-groupview.dv-active-group::after {
+.workbench .dv-groupview > .dv-content-container {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background: var(--bg);
+}
+.workbench .dv-groupview::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: var(--z-panel);
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  border-radius: var(--radius-lg);
+  /* The dock sits on whole pixels (Workbench's snap), so this 1px line is the same
+     on every side; as a shadow its corners join the straight runs without a notch. */
+  box-shadow: inset 0 0 0 1px var(--edge);
+  transition: box-shadow var(--dur-fast) ease;
 }
-.workbench .dv-groupview:has(.chat-ring)::after {
-  content: none;
+/* Focus is the accent at a little over half strength: enough to find the card you
+   are typing in, not so much that it competes with what the panels are saying. */
+.workbench .dv-groupview.dv-active-group::after {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 58%, transparent);
+}
+/* A pane wearing its done ring (components/DoneRing) keeps a plain edge, focused or
+   not: the ring runs along the same sides and must be the line that is read. */
+.workbench .dv-groupview[data-rings]::after {
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+/* A panel body is drawn in dockview's overlay layer, outside its group, so the
+   group cannot clip it: the body takes the card's lower corners itself. */
+.workbench-wrap .dv-render-overlay {
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  overflow: hidden;
+}
+/* A finished pane's ring runs round the whole card (components/DoneRing puts it in
+   the group), over the edge line, and turns the card's corners. */
+.workbench .dv-groupview > .chat-ring {
+  --ring-radius: var(--radius-lg);
+  z-index: calc(var(--z-panel) + 1);
+}
+/* The head is chrome (--bg-2) with a hairline under it, whatever the body is: a
+   terminal or an editor (--bg) sits under it as content, and a tool panel that is
+   itself --bg-2 runs into it without a step in colour. */
+.dv-tabs-and-actions-container {
+  padding: 0 4px;
+  background: var(--bg-2);
+  box-shadow: inset 0 -1px 0 var(--hairline);
+}
+/* A tab is a pill in the head. The active one is raised a step and outlined; in a
+   group without focus it keeps the fill and loses the outline. */
+.dv-tab {
+  align-self: center;
+  height: calc(var(--dv-tabs-and-actions-container-height) - 8px);
+  min-height: 0;
+  margin: 0 1px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  /* Outlines here are borders, never inset shadows: a border is snapped to whole
+     pixels, a shadow is not, and these sit on fractional positions. */
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  font-weight: 450;
+  color: var(--fg-dim);
+  background: transparent;
+  transition:
+    background var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+.dv-tab:not(.dv-active-tab):hover {
+  color: var(--fg);
+  background: var(--hover-strong);
+}
+.dv-tab.dv-active-tab {
+  color: var(--fg);
+  background: var(--bg-3);
+  border-color: var(--edge);
+}
+.dv-groupview:not(.dv-active-group) .dv-tab.dv-active-tab {
+  color: color-mix(in srgb, var(--fg) 70%, var(--fg-dim));
+  background: var(--hover);
+  border-color: transparent;
+}
+/* The handle between two cards: nothing at rest, a short accent line in the gap
+   while it is hovered or dragged. */
+.workbench .dv-sash {
+  border-radius: var(--radius-full);
+  transition: background var(--dur-fast) ease;
+}
+.workbench .dv-sash:hover,
+.workbench .dv-sash.dv-active {
+  background: var(--accent-border) !important;
+}
+/* Where the active pane runs, at the right end of the head. */
+.group-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  max-width: 180px;
+  padding: 0 8px 0 6px;
+  color: var(--fg-dim);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  min-width: 0;
+}
+.group-meta > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.group-meta > svg {
+  flex: none;
+}
+/* A workspace of several roots: the pane's root as a badge on its tab, the same
+   pill the rail uses for its roots. */
+.riven-tab-root {
+  flex: none;
+  max-width: 110px;
+  height: 16px;
+  padding: 0 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-full);
+  color: var(--fg-dim);
+  font-family: var(--font-ui);
+  font-size: var(--text-2xs);
+  font-weight: 400;
+  line-height: 14px;
 }
 /* Window dragging now lives in the full-width TopHeader, so the dock tab strip
    is fully interactive (no drag region here). */
@@ -676,14 +768,15 @@ select {
   flex-direction: column;
   min-height: 0;
 }
-/* The left column, shaped like a shadcn sidebar: a menu on top (the schedule and
-   adding a workspace), then a labelled list of the open workspaces. */
-.rail-menu {
+/* The left column, shaped like a shadcn sidebar: a labelled list of the open
+   workspaces (its add button in the label row), and app-level rows pinned under it. */
+.rail-foot {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 8px 8px 4px;
+  padding: 6px 8px 8px;
+  border-top: 1px solid var(--hairline);
 }
 .ws-sched-row {
   flex: 0 0 auto;
@@ -711,36 +804,82 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 14px 4px;
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: var(--track-caps);
+  height: 36px;
+  padding: 4px 8px 0 14px;
+  font-size: var(--text-xs);
+  font-weight: 500;
   color: var(--fg-dim);
 }
-.rail-count {
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.rail-add {
-  display: flex;
+.rail-label-btn {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: var(--ctl-h);
-  padding: 0 8px;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--fg-dim);
-  font-family: inherit;
-  font-size: var(--text-sm);
   cursor: pointer;
   transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
 }
-.rail-add:hover {
-  background: var(--hover);
+.rail-label-btn:hover {
+  background: var(--hover-strong);
   color: var(--fg);
+}
+/* The rail's status counts, each one a filter. Quiet until picked: picked is the
+   neutral selection (--bg-3 and an edge), as everywhere. */
+.rail-filter {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 6px 12px;
+}
+.rail-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--hover);
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: var(--text-2xs);
+  cursor: pointer;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+.rail-filter-chip:hover {
+  background: var(--hover-strong);
+  color: var(--fg);
+}
+.rail-filter-chip.on {
+  background: var(--bg-3);
+  border-color: var(--edge);
+  color: var(--fg);
+}
+.rail-filter-n {
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.rail-filter-clear {
+  margin-left: auto;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: var(--text-2xs);
+  cursor: pointer;
+}
+.rail-filter-clear:hover {
+  color: var(--fg);
+  background: var(--hover);
 }
 /* sidebar vertical stack — each region resizable */
 .sidebar-stack {
@@ -919,8 +1058,8 @@ select {
 }
 .sf-chip.on {
   color: var(--fg);
-  background: var(--accent-muted);
-  border-color: var(--accent-border);
+  background: var(--bg-3);
+  border-color: var(--edge-strong);
 }
 .sf-days {
   display: inline-flex;
@@ -938,8 +1077,8 @@ select {
 }
 .sf-day.on {
   color: var(--fg);
-  background: var(--accent-muted);
-  border-color: var(--accent-border);
+  background: var(--bg-3);
+  border-color: var(--edge-strong);
 }
 .sf-num {
   width: 64px;
@@ -1151,10 +1290,7 @@ select {
   padding: 6px;
 }
 .sched-empty {
-  padding: 18px 12px;
-  font-size: var(--text-xs);
-  color: var(--fg-dim);
-  text-align: center;
+  margin: 12px;
 }
 .sched-item {
   display: flex;
@@ -1318,7 +1454,7 @@ select {
   gap: 1px;
   /* Indented a little under the workspace icon: less than the chats below, which
      sit deeper, so the roots read as the card's detail. */
-  padding: 0 0 4px 8px;
+  padding: 0 0 4px 14px;
 }
 /* Folds the root list in the card. It reads as a quiet label, not a control. */
 /* The picture sits in the same 16px column as the workspace's own icon, so the two
@@ -1396,27 +1532,47 @@ select {
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: var(--text-2xs);
 }
-/* The count on the name row that folds a grouped workspace's roots. Like the worktree
-   count it replaced: a small pill, quiet until hovered. */
-.ws-roots-badge {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 2px;
-  height: 16px;
-  padding: 0 5px 0 3px;
+/* A folded multi-root workspace: its roots as badges, in the same column. */
+.ws-root-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 8px 4px 23px;
+}
+.ws-root-chip {
+  max-width: 100%;
+  height: 18px;
+  padding: 0 7px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border: 1px solid var(--edge);
   border-radius: var(--radius-full);
-  background: transparent;
   color: var(--fg-dim);
   font-size: var(--text-2xs);
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
+  line-height: 16px;
 }
-.ws-roots-badge:hover {
+.ws-root-chip:hover {
   color: var(--fg);
   border-color: var(--edge-strong);
 }
+.ws-root-chip.on {
+  background: var(--bg-3);
+  color: var(--fg);
+  border-color: var(--edge-strong);
+}
+.ws-root-chip.more {
+  border-color: transparent;
+  padding: 0 2px;
+}
+
+/* The count on the name row that folds a grouped workspace's roots. Like the worktree
+   count it replaced: a small pill, quiet until hovered. */
 .ws-root-acts {
   display: flex;
   flex: none;
@@ -1500,8 +1656,8 @@ select {
 }
 .ws-glyph.on {
   color: var(--fg);
-  border-color: var(--accent-border);
-  background: var(--accent-muted);
+  border-color: var(--edge-strong);
+  background: var(--bg-3);
 }
 
 /* A photograph brings its own edges; a glyph tile needs one, or the two sit at
@@ -1532,10 +1688,19 @@ select {
 
 
 
+/* No workspace yet: say so, and offer the one thing to do about it. */
 .ws-empty {
-  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 2px 0;
+  padding: 20px 12px;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius-md);
   font-size: var(--text-xs);
   color: var(--fg-dim);
+  text-align: center;
 }
 /* Per-workspace agent roster (chat panes running in this workspace). */
 
@@ -1563,7 +1728,7 @@ select {
   align-items: center;
   gap: 7px;
   height: 26px;
-  padding: 0 8px;
+  padding: 0 8px 0 10px;
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
   color: var(--fg-dim);
@@ -2334,7 +2499,7 @@ select.ui-select {
   height: var(--ctl-h);
   box-sizing: border-box;
   border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--bg-2);
   padding: 2px;
   gap: 2px;
@@ -2346,7 +2511,7 @@ select.ui-select {
   font-size: var(--text-sm);
   font-family: inherit;
   padding: 0 12px;
-  border-radius: calc(var(--radius-sm) - 1px);
+  border-radius: var(--radius-sm);
   cursor: pointer;
   min-width: 34px;
   transition:
@@ -2357,12 +2522,13 @@ select.ui-select {
   color: var(--fg);
   background: var(--hover);
 }
-/* Selected = an opaque accent tint + accent-colored text. Theme-safe: the accent
-   is always chosen to contrast the background, so this reads on every theme
-   (including light-accent ones like Void/Gold where white-on-accent fails). */
+/* Selected is neutral, the same as the shared Segmented and an active dock tab:
+   raised a step and outlined. It reads on every theme without leaning on the accent. */
 .ui-seg-btn.on {
-  background: color-mix(in srgb, var(--accent) 20%, var(--bg-2));
-  color: var(--accent);
+  background: var(--bg-3);
+  outline: 1px solid var(--edge);
+  outline-offset: -1px;
+  color: var(--fg);
   font-weight: 500;
 }
 /* Font picker: a select + import button (+ custom field when needed). */
@@ -2440,11 +2606,11 @@ select.ui-select {
   color: #fff;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14);
 }
-/* Agent colour fills the WHOLE tab: bleed into .dv-tab's 0 12px padding so the
-   tint reaches every edge (was a small inset pill before). */
+/* Agent colour fills the WHOLE tab: bleed into .dv-tab's 0 8px padding so the
+   tint reaches every edge of the pill (the tab clips it to its own corners). */
 .riven-tab.tinted {
-  margin: 0 -12px;
-  padding: 0 12px;
+  margin: 0 -8px;
+  padding: 0 8px;
 }
 /* The active tab already paints --bg; let the tint show through on top. */
 .dv-tab.dv-active-tab .riven-tab.tinted {
@@ -2906,11 +3072,7 @@ select.ui-select {
 .dv-tab.dv-active-tab .riven-tab-close {
   opacity: 0.55;
 }
-/* Hover on a tab: the surface lifts a step and the title brightens, so the tab
-   reads as the thing you can act on (the close button is already there). */
-.dv-tab:hover {
-  background: var(--hover-strong);
-}
+/* Hover on a tab brightens its title (the fill is in the dock chrome block). */
 .dv-tab:hover .riven-tab-label {
   color: var(--fg);
 }
@@ -3119,6 +3281,9 @@ select.ui-select {
   position: relative;
   width: 100%;
   height: 100%;
+  /* Room between the grid and the card's rounded edge. */
+  padding: 6px 4px 4px 10px;
+  box-sizing: border-box;
 }
 .term-search {
   position: absolute;
@@ -3231,7 +3396,7 @@ select.ui-select {
   background: var(--hover);
 }
 .ex-row.active {
-  background: var(--accent-muted);
+  background: var(--bg-3);
   color: var(--fg);
 }
 .ex-row.selected {
@@ -3248,7 +3413,7 @@ select.ui-select {
   outline-offset: -4px;
 }
 .ex-row.active.selected {
-  background: var(--accent-muted);
+  background: var(--bg-3);
 }
 .ex-guide {
   flex: 0 0 8px;
@@ -3360,7 +3525,7 @@ select.ui-select {
   background: var(--hover);
 }
 .tree-row.active {
-  background: var(--accent-muted);
+  background: var(--bg-3);
   color: var(--fg);
 }
 .tree-caret {
@@ -3392,7 +3557,7 @@ select.ui-select {
   background: var(--hover);
 }
 .saved-row.active {
-  background: var(--accent-muted);
+  background: var(--bg-3);
   color: var(--fg);
 }
 .saved-name {
@@ -3553,7 +3718,7 @@ select.ui-select {
 .group-tab.active {
   background: var(--bg);
   color: var(--fg);
-  box-shadow: inset 0 -2px 0 0 var(--accent);
+  box-shadow: inset 0 -2px 0 0 var(--fg);
 }
 .group-tab-close {
   font-size: 10px;
@@ -3594,34 +3759,45 @@ select.ui-select {
 /* --------------------------------------------------------------------------
    editor file tabs
    -------------------------------------------------------------------------- */
+/* The editor's file tabs follow the dock's: pills in a --bg-2 strip, the open one
+   raised a step and outlined. No underline and no dividers between them. */
 .file-tabs {
   flex: 0 0 auto;
   display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 4px;
   overflow-x: auto;
   background: var(--bg-2);
   border-bottom: 1px solid var(--hairline);
 }
 .file-tab {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px 6px 12px;
-  border-right: 1px solid var(--hairline);
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 6px 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
   color: var(--fg-dim);
   font-size: var(--text-sm);
   max-width: 180px;
-  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 .file-tab:hover {
   color: var(--fg);
   background: var(--hover);
 }
 .file-tab.active {
-  background: var(--bg);
+  background: var(--bg-3);
+  border-color: var(--edge);
   color: var(--fg);
-  box-shadow: inset 0 -2px 0 0 var(--accent);
 }
 /* Drop indicator while dragging a tab to reorder it. */
 .file-tab.drag-over {
@@ -5208,7 +5384,7 @@ select.ui-select {
 }
 .git-tab.active {
   color: var(--fg);
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--fg);
 }
 
 /* --------------------------------------------------------------------------
@@ -5679,7 +5855,7 @@ select.ui-select {
 }
 .pr-view-tab.active {
   color: var(--fg);
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--fg);
 }
 .pr-view-count {
   font-family: var(--font-mono);
@@ -6359,7 +6535,7 @@ select.ui-select {
 .dock-tab.active {
   background: var(--bg);
   color: var(--fg);
-  box-shadow: inset 0 -2px 0 0 var(--accent);
+  box-shadow: inset 0 -2px 0 0 var(--fg);
 }
 .dock-body {
   flex: 1 1 auto;
@@ -6821,7 +6997,7 @@ select.ui-select {
   cursor: pointer;
 }
 .palette-item.sel {
-  background: var(--accent-muted);
+  background: var(--bg-3);
 }
 .palette-icon {
   flex: 0 0 auto;
@@ -6899,7 +7075,7 @@ select.ui-select {
 }
 .kb-tab.active {
   color: var(--fg);
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--fg);
 }
 .keymap-presets {
   display: flex;
@@ -6924,9 +7100,9 @@ select.ui-select {
   border-color: var(--edge-strong);
 }
 .keymap-chip.active {
-  background: var(--accent-muted);
-  border-color: var(--accent-border);
-  color: var(--accent);
+  background: var(--bg-3);
+  border-color: var(--edge-strong);
+  color: var(--fg);
 }
 .kb-reset {
   background: none;
@@ -6984,16 +7160,18 @@ select.ui-select {
   cursor: pointer;
   border-radius: var(--radius-sm);
 }
-.settings-nav-item:hover {
+.settings-nav-item:not(.active):hover {
   background: var(--hover);
   color: var(--fg);
 }
 .settings-nav-item.active {
-  background: var(--accent-2-muted);
+  background: var(--bg-3);
+  outline: 1px solid var(--edge);
+  outline-offset: -1px;
   color: var(--fg);
 }
 .settings-nav-item.active .settings-nav-icon {
-  color: var(--accent-2);
+  color: var(--fg);
 }
 .settings-nav-icon {
   display: inline-flex;
@@ -7409,11 +7587,16 @@ select.ui-select {
   height: 100%;
   min-height: 0;
 }
+/* The browser's tabs follow the dock's too: pills, the open one raised and outlined.
+   The address row under them is the same chrome, so no line between the two. */
 .browser-tabs {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 2px;
-  padding: 4px 6px 0;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 4px;
   background: var(--bg-2);
   overflow-x: auto;
 }
@@ -7422,17 +7605,26 @@ select.ui-select {
   align-items: center;
   gap: 6px;
   max-width: 180px;
-  padding: 5px 8px;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 6px 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
   color: var(--fg-dim);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   cursor: pointer;
   flex: 0 1 auto;
   min-width: 0;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 .browser-tab.active {
-  background: var(--bg);
+  background: var(--bg-3);
+  border-color: var(--edge);
+  color: var(--fg);
+}
+.browser-tab:hover:not(.active) {
+  background: var(--hover);
   color: var(--fg);
 }
 .browser-tab-title {
@@ -8202,7 +8394,7 @@ select.ui-select {
   font-size: var(--text-md);
 }
 .qp-item.active {
-  background: var(--accent-muted);
+  background: var(--bg-3);
 }
 .qp-icon {
   flex: 0 0 auto;
@@ -8254,9 +8446,9 @@ select.ui-select {
   min-width: 190px;
   padding: 4px;
   background: var(--bg-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-float);
   display: flex;
   flex-direction: column;
 }
@@ -8267,9 +8459,9 @@ select.ui-select {
   text-align: left;
   color: var(--fg);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   padding: 6px 10px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -8284,7 +8476,7 @@ select.ui-select {
 .ctx-sep {
   height: 1px;
   margin: 4px 6px;
-  background: var(--border);
+  background: var(--hairline);
 }
 
 /* ---- Explorer git working-tree decorations (VSCode-style) ---- */
@@ -9134,9 +9326,9 @@ body.win-hidden *::after {
   border-color: var(--accent-border);
 }
 .agp-chip.on {
-  border-color: var(--accent-border);
-  background: var(--accent-muted);
-  color: var(--accent);
+  border-color: var(--edge-strong);
+  background: var(--bg-3);
+  color: var(--fg);
 }
 
 /* "무응답 3분" — a turn that has sent nothing for a long while. Quiet enough not
@@ -9495,6 +9687,42 @@ body.win-hidden *::after {
 
 /* Add a workspace. Two plain choices, then a list of folders. Tokens only; the
    dialog's own surface and title come from the Dialog component. */
+/* An empty list inside a dialog: an icon, what is missing, what it is for, and the
+   one action. Used wherever a dialog opens on nothing. */
+.dlg-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 16px 20px;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+.dlg-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 4px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-3);
+  color: var(--fg-dim);
+}
+.dlg-empty-title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--fg);
+}
+.dlg-empty-desc {
+  max-width: 320px;
+  margin-bottom: 10px;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--fg-dim);
+}
 .addws {
   display: flex;
   flex-direction: column;

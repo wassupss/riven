@@ -123,7 +123,7 @@ export function DialogContent({
         onEscapeKeyDown={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
         className={cn(
-          'fixed top-1/2 left-1/2 z-[var(--z-modal)] flex max-h-[80vh] w-[560px] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--edge)] bg-[var(--bg-2)] text-[var(--fg)] shadow-[var(--elevation-float)] animate-[pop-in_var(--dur-med)_var(--ease-out-expo)] focus:outline-none',
+          'fixed top-1/2 left-1/2 z-[var(--z-modal)] flex max-h-[80vh] w-[560px] max-w-[90vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[var(--radius-xl)] border border-[var(--edge)] bg-[var(--bg-2)] text-[var(--fg)] shadow-[var(--elevation-float)] animate-[pop-in_var(--dur-med)_var(--ease-out-expo)] focus:outline-none',
           className
         )}
         {...stop}

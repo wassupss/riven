@@ -9,6 +9,7 @@ import { useTabBadge } from '../../state/tabBadge'
 import { markPaneSeen } from '../../state/roster'
 import { t as staticT, useT } from '../../i18n'
 import { Smartphone } from 'lucide-react'
+import { DoneRing } from '../../components/DoneRing'
 import { stopAllRemoteTerminals, useRemoteTerms } from '../../state/remoteTerms'
 import '../../styles/remote-terms.css'
 import { resumeCommand, type TerminalCli } from '../../lib/agentResume'
@@ -270,7 +271,7 @@ export default function TerminalPanel({
           ring means "done or needs you", the tab dot says which. (A finished
           terminal had no ring at all, and "needs you" had its own ring that
           repainted every frame.) */}
-      {(attention === 'finished' || attention === 'needs_input') && <span className="chat-ring" aria-hidden />}
+      {(attention === 'finished' || attention === 'needs_input') && <DoneRing api={api} />}
       {/* A phone has this terminal open: say so, and offer the off switch. */}
       {remoteViewers && remoteViewers.length > 0 && (
         <div className="term-remote-badge" role="status">

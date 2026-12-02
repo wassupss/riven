@@ -275,7 +275,7 @@
 .dbx-tab.on {
   background: var(--bg-2);
   color: var(--fg);
-  box-shadow: inset 0 -2px 0 var(--accent);
+  box-shadow: inset 0 -2px 0 var(--fg);
 }
 .dbx-tab-ico {
   flex: 0 0 auto;

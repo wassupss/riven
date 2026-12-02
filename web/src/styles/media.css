@@ -140,23 +140,24 @@
   position: sticky;
   right: 0;
   flex: 0 0 auto;
-  align-self: stretch;
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  border: none;
-  border-left: 1px solid var(--hairline);
+  width: 24px;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   background: var(--bg-2);
   color: var(--fg-dim);
   cursor: pointer;
 }
 .file-tabs-act:hover {
-  background: var(--hover);
+  background: var(--bg-3);
   color: var(--fg);
 }
 .file-tabs-act.on {
-  background: var(--accent-muted);
+  background: var(--bg-3);
+  border-color: var(--edge);
   color: var(--fg);
 }

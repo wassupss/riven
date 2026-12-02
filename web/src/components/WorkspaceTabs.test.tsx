@@ -20,10 +20,10 @@ describe('cardSurface', () => {
     expect(c).not.toContain('opacity-40')
   })
 
-  it('marks the active card with the accent wash, its accent edge and the lift shadow only', () => {
+  it('marks the active card with a raised fill, an edge and the lift shadow only', () => {
     const c = cardSurface({ ...idle, active: true })
-    expect(c).toContain('border-[var(--accent-border)]')
-    expect(c).toContain('bg-[var(--accent-muted)]')
+    expect(c).toContain('border-[var(--edge)]')
+    expect(c).toContain('bg-[var(--bg-3)]')
     expect(c).toContain('[box-shadow:var(--lift)]')
     expect(c).not.toContain('border-transparent')
     expect(c).not.toContain('hover:bg-')

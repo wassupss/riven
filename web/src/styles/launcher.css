@@ -172,8 +172,8 @@
 }
 .launcher-panel.on {
   color: var(--fg);
-  border-color: var(--accent-border);
-  background: var(--accent-muted);
+  border-color: var(--edge-strong);
+  background: var(--bg-3);
 }
 .launcher-panel:disabled,
 .launcher-card:disabled,
