@@ -248,10 +248,10 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
   },
   {
     name: 'riven_group_add_agent',
-    ko: '그룹에 에이전트 추가',
-    en: 'Add agent to group',
+    ko: '팀에 에이전트 추가',
+    en: 'Add agent to team',
     description:
-      "Open a new agent pane and record it in `group` (created if new). `agent` claude|codex (teams may mix), `model`, `persona`, `name` = nickname, `parent` = the member it reports to. To add an agent that is already open (incl. a CLI in a riven terminal) instead of spawning one, pass `pane` (id from riven_agents); it keeps its conversation.",
+      "Open a new agent pane and put it on the team `group` (made if new; its first member leads). `agent` claude|codex (teams may mix), `model`, `persona`, `name` = nickname, `parent` = the member it reports to. To add an agent that is already open (incl. a CLI in a riven terminal) instead of spawning one, pass `pane` (id from riven_agents); it keeps its conversation.",
     inputSchema: obj(
       { group: str, name: str, persona: str, model: str, parent: str, agent: str, pane: str },
       ['group']
@@ -260,31 +260,28 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
   },
   {
     name: 'riven_group_remove_agent',
-    ko: '그룹에서 에이전트 제거',
-    en: 'Remove agent from group',
+    ko: '팀에서 에이전트 빼기',
+    en: 'Take agent off team',
     description:
-      "Close one of the group's agent panes and drop it from that group's roster (the group is " +
-      'searched first, so two groups may both have a "reviewer"). Asks the user to confirm first ' +
-      '(destructive).',
-    inputSchema: obj({ group: str, name: str }, ['group', 'name']),
+      'Take a member off its team. Its pane stays open and keeps its conversation; only the team tie goes (a team left with one member is disbanded). `name` = member name or pane id; `group` narrows it to one team (two teams may both have a "reviewer"). `close: true` also closes the pane, and asks the user to confirm first (destructive).',
+    inputSchema: obj({ group: str, name: str, close: bool }, ['name']),
     implemented: true
   },
   {
     name: 'riven_group_delete',
-    ko: '그룹 삭제',
-    en: 'Delete group',
+    ko: '팀 해체',
+    en: 'Disband team',
     description:
-      "Close the panes of THIS group's members and remove the group. Other agents and the user's own " +
-      'conversations are left alone. Asks the user to confirm first (destructive).',
-    inputSchema: obj({ group: str }, ['group']),
+      "Disband the team `group`: its goal and task list go, its members' panes stay open with their conversations. `close: true` also closes THIS team's panes (other agents and the user's own conversations are left alone), and asks the user to confirm first (destructive).",
+    inputSchema: obj({ group: str, close: bool }, ['group']),
     implemented: true
   },
   {
     name: 'riven_group_broadcast',
-    ko: '그룹 전체에 전달',
-    en: 'Broadcast to group',
+    ko: '팀 전체에 전달',
+    en: 'Broadcast to team',
     description:
-      "Send one message to every other member of `group` and return all answers together (wait=false: in the background, each answer delivered to you when it lands). Each is asked in its own turn, so nobody is interrupted.",
+      "Send one message to every other member of the team `group` and return all answers together (wait=false: in the background, each answer delivered to you when it lands). Each is asked in its own turn, so nobody is interrupted.",
     inputSchema: obj({ group: str, message: str, wait: bool }, ['group', 'message']),
     implemented: true
   },
@@ -295,6 +292,15 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     description:
       "The shared task list of the team your pane is on: what is left of the team's goal and who has what. action = list (default) | add (text) | claim (id) | done (id, note: one line on how it ended) | goal (text: set what the team is finishing). Every teammate sees the same list, and it is shown to the user. Returns the list.",
     inputSchema: obj({ action: str, text: str, id: str, note: str }),
+    implemented: true
+  },
+  {
+    name: 'riven_team_update',
+    ko: '팀 이름·리드 변경',
+    en: 'Rename team / set lead',
+    description:
+      'Change a team: `name` renames it, `lead` (member name or pane id) makes that member the lead, to whom the others report. `team` picks the team by name; omit it for the team your own pane is on. Give either or both.',
+    inputSchema: obj({ team: str, name: str, lead: str }),
     implemented: true
   },
   {

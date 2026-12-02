@@ -21,6 +21,7 @@ import { rosterFor, rootOfPane, type RosterEntry } from './roster'
 import { terminalReply } from './askAgent'
 import { useAgentGroups, teamOfPane, type TeamTask } from './agentGroups'
 import { taskLine } from './teamContext'
+import { leaveTeam, nextTeamColor } from './teamOps'
 import { useGroupLog } from './groupLog'
 import { useGoals, findGoal, boardText, boardUpdateFor, clipPost, BOARD_CAP, type PostKind } from './goals'
 import { classifyTerminalCommand } from '../lib/terminalCommand'
@@ -68,11 +69,12 @@ export const MCP_TOOL_LABELS: Array<{ name: string; ko: string; en: string }> = 
   { name: 'riven_agents', ko: '에이전트 목록', en: 'List agents' },
   { name: 'riven_ask_agent', ko: '에이전트에 위임', en: 'Delegate to an agent' },
   { name: 'riven_ask_agents', ko: '여러 에이전트에 위임', en: 'Delegate to agents' },
-  { name: 'riven_group_add_agent', ko: '그룹에 에이전트 추가', en: 'Add agent to group' },
-  { name: 'riven_group_remove_agent', ko: '그룹에서 제거', en: 'Remove agent' },
-  { name: 'riven_group_delete', ko: '그룹 삭제', en: 'Delete group' },
-  { name: 'riven_group_broadcast', ko: '그룹 전체에 전달', en: 'Broadcast to group' },
+  { name: 'riven_group_add_agent', ko: '팀에 에이전트 추가', en: 'Add agent to team' },
+  { name: 'riven_group_remove_agent', ko: '팀에서 빼기', en: 'Take agent off team' },
+  { name: 'riven_group_delete', ko: '팀 해체', en: 'Disband team' },
+  { name: 'riven_group_broadcast', ko: '팀 전체에 전달', en: 'Broadcast to team' },
   { name: 'riven_team_tasks', ko: '팀 작업 목록', en: 'Team tasks' },
+  { name: 'riven_team_update', ko: '팀 이름·리드 변경', en: 'Rename team / set lead' },
   { name: 'riven_goal_start', ko: '목표 시작', en: 'Start a goal' },
   { name: 'riven_goal_state', ko: '목표판 읽기', en: 'Read the goal board' },
   { name: 'riven_goal_post', ko: '목표판에 올리기', en: 'Post to the goal board' },
@@ -1151,6 +1153,13 @@ async function goalRound(args: Args, c: Ctx): Promise<string> {
   return `round ${round} (${kind}), ${targets.length} answers, ${after?.turns ?? 0} turns spent on this goal so far.\n\n${answers.join('\n\n')}`
 }
 
+// A team an agent makes gets its own colour, as one tied by hand does.
+function newTeam(ws: string, group: string, member: Parameters<ReturnType<typeof useAgentGroups.getState>['createGroup']>[2][number]): void {
+  const st = useAgentGroups.getState()
+  const color = nextTeamColor(st.byWorkspace[ws] ?? [])
+  st.createGroup(ws, group, [member])
+  st.patchGroup(ws, group, { color })
+}
 function groupAddAgent(args: Args, c: Ctx): string {
   const name = s(args.name)
   // `pane` adopts an agent that is already open — including a CLI running in a
@@ -1173,7 +1182,7 @@ function groupAddAgent(args: Args, c: Ctx): string {
       parent: null as number | null,
       chatKey: entry.id
     }
-    if (!existing) groups.createGroup(c.ws, group, [member])
+    if (!existing) newTeam(c.ws, group, member)
     else groups.addMember(c.ws, group, { ...member, parent: 0 })
     note(c.ws, 'roster', c.chatPane ?? 'agent', `그룹 "${group}"에 기존 에이전트 "${member.name}" 추가`, entry.id)
     return `adopted "${entry.title}" (${entry.kind}) into group "${group}" as "${member.name}"`
@@ -1225,7 +1234,7 @@ function groupAddAgent(args: Args, c: Ctx): string {
   const groups = useAgentGroups.getState()
   const existing = groups.byWorkspace[c.ws]?.find((g) => g.group === group)
   if (!existing) {
-    groups.createGroup(c.ws, group, [member])
+    newTeam(c.ws, group, member)
   } else {
     // "Reports to" is an index into the member list, so resolve the name here.
     const at = parent ? existing.members.findIndex((m) => m.name === parent) : -1
@@ -1247,55 +1256,103 @@ async function confirmAsk(question: string, c: Ctx): Promise<boolean> {
     })
   })
 }
+// Taking a pane off a team leaves the pane open, as it does in the UI: a team
+// is laid over panes, so undoing it must not cost anyone their conversation.
+// `close` is the old behaviour (the pane goes too) and still asks first.
 async function groupRemoveAgent(args: Args, c: Ctx): Promise<string> {
   const name = s(args.name)
   const group = s(args.group)
   if (!c.ws) return unattributed(c)
-  // Within the group when one is named: two groups can both have a "reviewer",
-  // and a workspace-wide search closed whichever pane matched first.
-  const roster = group ? useAgentGroups.getState().byWorkspace[c.ws]?.find((g) => g.group === group) : null
-  if (group && !roster) return `error: no group "${group}" in this workspace`
-  const target = roster
-    ? (() => {
-        const m = roster.members.find((x) => x.name === name || x.chatKey === name)
-        return m ? resolveAgent(m.chatKey, undefined, c.ws) : null
-      })()
-    : resolveAgent(name, undefined, c.ws)
-  if (!target) return `error: no agent matching "${name}"${group ? ` in group "${group}"` : ' in this workspace'}`
-  if (!(await confirmAsk(`"${target.getTitle()}" 에이전트를 닫을까요?`, c)))
-    return 'the user declined'
-  // Resolve the dock from the ctx captured at call time. Reading it here from a
-  // shared "current caller" was the bug: the confirmation above can sit for
-  // minutes, and any other agent's tool call in that window retagged it.
-  const api = callerApi(c)
-  if (!api) return notMounted(c)
-  const panel = api.getPanel(target.chatKey)
-  if (panel) api.removePanel(panel)
-  if (roster) useAgentGroups.getState().removeMember(c.ws, roster.group, target.chatKey)
-  return `removed "${target.getTitle()}"${roster ? ` from group "${roster.group}"` : ''}`
+  const teams = useAgentGroups.getState().byWorkspace[c.ws] ?? []
+  // Within the team when one is named: two teams can both have a "reviewer".
+  const named = group ? teams.find((g) => g.group === group) : null
+  if (group && !named) return `error: no team "${group}" in this workspace`
+  const hit = (named ? [named] : teams)
+    .flatMap((g) => g.members.map((m) => ({ g, m })))
+    .find(({ m }) => m.name === name || m.chatKey === name)
+  // A name the roster does not know may still be a pane's title.
+  const key = hit?.m.chatKey ?? resolveAgent(name, undefined, c.ws)?.chatKey
+  const roster = hit?.g ?? (key ? teamOfPane(c.ws, key) : null)
+  if (!key || !roster) return `error: no team member matching "${name}"${group ? ` in team "${group}"` : ' in this workspace'}`
+  const label = hit?.m.name ?? name
+  if (args.close === true) {
+    if (!(await confirmAsk(`"${label}" 에이전트를 닫을까요?`, c))) return 'the user declined'
+    // Resolve the dock from the ctx captured at call time. Reading it here from a
+    // shared "current caller" was the bug: the confirmation above can sit for
+    // minutes, and any other agent's tool call in that window retagged it.
+    const api = callerApi(c)
+    if (!api) return notMounted(c)
+    const panel = api.getPanel(key)
+    if (panel) api.removePanel(panel)
+  }
+  const last = roster.members.length <= 2
+  leaveTeam(c.ws, key)
+  note(c.ws, 'roster', c.chatPane ?? 'agent', `팀 "${roster.group}"에서 "${label}" 제외`, key)
+  return (
+    `took "${label}" off team "${roster.group}"` +
+    (args.close === true ? ' and closed its pane' : ' (its pane stays open)') +
+    (last ? `; a team of one is no team, so "${roster.group}" is disbanded` : '')
+  )
 }
 async function groupDelete(args: Args, c: Ctx): Promise<string> {
   const group = s(args.group)
   if (!c.ws) return unattributed(c)
-  // ONLY this group's panes. This used to close every chat pane in the
-  // workspace — deleting one team took every other agent, and the user's own
-  // conversations, down with it.
   const roster = useAgentGroups.getState().byWorkspace[c.ws]?.find((g) => g.group === group)
-  if (!roster) return `error: no group "${group}" in this workspace (see riven_agents)`
-  if (!(await confirmAsk(`그룹 "${group}"의 에이전트 ${roster.members.length}개를 닫을까요?`, c)))
-    return 'the user declined'
-  const api = callerApi(c)
-  if (!api) return notMounted(c)
+  if (!roster) return `error: no team "${group}" in this workspace (see riven_agents)`
   let n = 0
-  for (const m of roster.members) {
-    const panel = api.getPanel(m.chatKey)
-    if (panel) {
-      api.removePanel(panel)
-      n++
+  if (args.close === true) {
+    if (!(await confirmAsk(`팀 "${group}"의 에이전트 ${roster.members.length}개를 닫을까요?`, c)))
+      return 'the user declined'
+    const api = callerApi(c)
+    if (!api) return notMounted(c)
+    // ONLY this team's panes: other agents and the user's own conversations stay.
+    for (const m of roster.members) {
+      const panel = api.getPanel(m.chatKey)
+      if (panel) {
+        api.removePanel(panel)
+        n++
+      }
     }
   }
   useAgentGroups.getState().deleteGroup(c.ws, group)
-  return `deleted group "${group}" (${n} agents closed)`
+  note(c.ws, 'roster', c.chatPane ?? 'agent', `팀 "${group}" 해체`)
+  return args.close === true
+    ? `disbanded team "${group}" (${n} agents closed)`
+    : `disbanded team "${group}" (its ${roster.members.length} panes stay open)`
+}
+// Rename a team or hand its lead to another member. Nothing is asked of the
+// user: both are undone as easily as they are done.
+function teamUpdate(args: Args, c: Ctx): string {
+  if (!c.ws) return unattributed(c)
+  const st = useAgentGroups.getState()
+  const teams = st.byWorkspace[c.ws] ?? []
+  const me = c.self ?? c.pane
+  const want = s(args.team)
+  const team = want ? teams.find((g) => g.group === want) : me ? teamOfPane(c.ws, me) : null
+  if (!team) return want ? `error: no team "${want}" in this workspace (see riven_agents)` : 'error: this pane is on no team; name one with `team`'
+  const lead = s(args.lead)
+  const name = s(args.name).trim()
+  if (!lead && !name) return 'error: give `name` (the new team name) and/or `lead` (the member to lead)'
+  const done: string[] = []
+  if (lead) {
+    const m = team.members.find((x) => x.name === lead || x.chatKey === lead) ??
+      team.members.find((x) => x.chatKey === resolveAgent(lead, undefined, c.ws)?.chatKey)
+    if (!m) return `error: no member matching "${lead}" in team "${team.group}" (members: ${team.members.map((x) => x.name).join(', ')})`
+    if (team.members[0].chatKey !== m.chatKey) {
+      st.setLead(c.ws, team.group, m.chatKey)
+      note(c.ws, 'roster', c.chatPane ?? 'agent', `팀 "${team.group}"의 리드: ${m.name}`, m.chatKey)
+    }
+    done.push(`lead is "${m.name}"`)
+  }
+  let group = team.group
+  if (name && name !== team.group) {
+    if (teams.some((g) => g.group === name)) return `error: a team named "${name}" already exists${done.length ? ` (${done.join(', ')})` : ''}`
+    st.renameGroup(c.ws, team.group, name)
+    note(c.ws, 'roster', c.chatPane ?? 'agent', `팀 이름: "${team.group}" → "${name}"`)
+    done.push(`renamed to "${name}"`)
+    group = name
+  }
+  return `team "${group}": ${done.join(', ') || 'unchanged'}`
 }
 async function startPipeline(args: Args, c: Ctx): Promise<string> {
   const name = s(args.name)
@@ -1450,6 +1507,8 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
       return groupBroadcast(args, c)
     case 'riven_team_tasks':
       return teamTasks(args, c)
+    case 'riven_team_update':
+      return teamUpdate(args, c)
     case 'riven_goal_start':
       return goalStart(args, c)
     case 'riven_goal_state':
