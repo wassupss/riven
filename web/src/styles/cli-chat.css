@@ -515,6 +515,243 @@
 .cli-chat-ask.expired .ask-inline-q {
   color: var(--fg-dim);
 }
+/* ---- the question card (AskUserQuestion) -----------------------------------
+   One question at a time. The accent belongs to the card (it is the thing
+   waiting on the person) and to the chosen option; everything else is neutral. */
+.cli-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-2));
+  outline: none;
+}
+.cli-ask-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.cli-ask-icon {
+  flex: none;
+  color: var(--accent);
+}
+.cli-ask-kicker {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+}
+.cli-ask-steps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.cli-ask-seg {
+  width: 18px;
+  height: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--edge-strong);
+  cursor: pointer;
+  transition: background var(--dur-fast);
+}
+.cli-ask-seg:disabled {
+  cursor: default;
+}
+.cli-ask-seg.done {
+  background: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.cli-ask-seg.on {
+  background: var(--accent);
+}
+.cli-ask-count {
+  margin-left: 4px;
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-dim);
+}
+.cli-ask-trail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--hairline);
+}
+.cli-ask-past {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+  text-align: left;
+  cursor: pointer;
+}
+.cli-ask-past:hover {
+  background: var(--hover);
+}
+.cli-ask-past svg {
+  flex: none;
+  color: var(--success);
+}
+.cli-ask-past-q {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cli-ask-past-a {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+}
+.cli-ask-q {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--fg);
+}
+.cli-ask-hint {
+  margin-top: -6px;
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+}
+.cli-ask-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cli-ask-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast),
+    border-color var(--dur-fast);
+}
+.cli-ask-opt:hover {
+  border-color: var(--edge-strong);
+  background: var(--bg-3);
+}
+.cli-ask-opt:focus-visible,
+.cli-ask-other:focus-within {
+  outline: none;
+  border-color: var(--accent-border);
+}
+.cli-ask-opt.on {
+  border-color: var(--accent-border);
+  background: var(--accent-muted);
+}
+/* The radio (round) or checkbox (square) at the head of an option. */
+.cli-ask-mark {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-top: 1.5px;
+  border: 1.5px solid var(--edge-strong);
+  border-radius: var(--radius-full);
+  color: var(--on-accent);
+}
+.cli-ask-mark.box {
+  border-radius: var(--radius-xs);
+}
+.cli-ask-opt.on .cli-ask-mark {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.cli-ask-opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.cli-ask-opt-label {
+  font-weight: 600;
+  line-height: 1.5;
+}
+.cli-ask-opt-desc {
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--fg-dim);
+}
+.cli-ask-key {
+  flex: none;
+  min-width: 16px;
+  margin-top: 1px;
+  padding: 0 4px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-xs);
+  background: var(--bg-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  line-height: 15px;
+  text-align: center;
+  color: var(--fg-dim);
+}
+.cli-ask-other {
+  align-items: center;
+  cursor: text;
+}
+.cli-ask-other .cli-ask-mark {
+  margin-top: 0;
+}
+.cli-ask-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font: inherit;
+  color: var(--fg);
+}
+.cli-ask-input::placeholder {
+  color: var(--fg-dim);
+}
+.cli-ask-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 -4px -2px;
+}
+.cli-ask-grow {
+  flex: 1 1 auto;
+}
 /* Questions and TUI menus: a few additions to the shared card. */
 .cli-chat-q + .cli-chat-q {
   margin-top: 10px;

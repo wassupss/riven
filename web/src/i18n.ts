@@ -993,6 +993,11 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'port.openExternal': { ko: '외부 브라우저에서 열기', en: 'Open in system browser' },
   'ask.otherPlaceholder': { ko: '직접 입력…', en: 'Type your own answer…' },
   'ask.send': { ko: '보내기', en: 'Send' },
+  'ask.title': { ko: '질문', en: 'Question' },
+  'ask.next': { ko: '다음', en: 'Next' },
+  'ask.back': { ko: '이전', en: 'Back' },
+  'ask.multi': { ko: '여러 개 고를 수 있어요', en: 'Pick any that apply' },
+  'ask.step': { ko: '{n} / {total} 단계', en: 'Step {n} of {total}' },
   'ask.cancel': { ko: '취소', en: 'Dismiss' },
   'ask.expired': {
     ko: '에이전트가 더 이상 답을 기다리지 않습니다 (연결 종료됨)',
