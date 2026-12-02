@@ -143,9 +143,28 @@ pub fn forwarded(event: &str) -> bool {
   matches!(event, "UserPromptSubmit" | "Stop" | "StopFailure" | "SessionEnd" | "Notification" | "PreToolUse" | "PostToolUse")
 }
 
+/// Whether a Notification means the CLI is held up on the person. The idle
+/// one ("Claude is waiting for your input", a minute after a turn ends) does
+/// not: the pane is free. Marked waiting, it would take no message from an
+/// agent, a scheduled job or a phone (they wait for the turn to end, and
+/// there is no turn), and the roster would show it as needing an answer.
+pub fn notification_waits(kind: Option<&str>) -> bool {
+  !matches!(kind, Some("idle_prompt" | "auth_success"))
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn only_a_real_prompt_waits() {
+    assert!(!notification_waits(Some("idle_prompt")));
+    assert!(!notification_waits(Some("auth_success")));
+    assert!(notification_waits(Some("permission_prompt")));
+    assert!(notification_waits(Some("elicitation_dialog")));
+    // An unnamed one is taken at its word, as before.
+    assert!(notification_waits(None));
+  }
 
   #[test]
   fn settings_shape() {

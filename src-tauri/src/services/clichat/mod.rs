@@ -1323,13 +1323,13 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
       }
     }
     "Notification" => {
-      st.waiting = true;
-      emit_state(&st);
+      let kind = payload.get("notification_type").and_then(Value::as_str);
+      if hooks::notification_waits(kind) {
+        st.waiting = true;
+        emit_state(&st);
+      }
       let text = payload.get("message").and_then(Value::as_str).unwrap_or("");
-      let level = match payload.get("notification_type").and_then(Value::as_str) {
-        Some("idle_prompt") => "idle",
-        _ => "waiting",
-      };
+      let level = if kind == Some("idle_prompt") { "idle" } else { "waiting" };
       emit(&st.label, json!({ "key": pane, "kind": "notice", "level": level, "text": text }));
     }
     "MessageDisplay" => {
