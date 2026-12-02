@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  withPending,
+  type CliModel,
   buildTurns,
   canSendQueued,
   lineDiff,
@@ -315,5 +317,30 @@ describe('live preview covers the whole reply', () => {
     m = reduce(m, { key: K, kind: 'items', reset: false, items: [{ key: 'a2', kind: 'text', msgId: 'm', text: 'second' }] } as never)
     expect(m.preview).toBe('first\n\nsecond')
     expect(m.previewHides).toEqual(['a1', 'a2'])
+  })
+})
+
+describe('pending messages', () => {
+  const user = (key: string, text: string): CliItem => ({ kind: 'user', key, text, command: null, images: 0 })
+  const sent = (m: CliModel, id: string, text: string): CliModel => reduce(m, { key: 'k', kind: 'sent', id, text })
+  it('shows a sent message until the transcript has it', () => {
+    let m = sent(initialModel(), 'a', 'hello')
+    expect(withPending(m).map((i) => i.key)).toEqual(['pending:a'])
+    m = reduce(m, { key: 'k', kind: 'items', reset: false, items: [user('u1', 'hello')] })
+    expect(m.pending).toEqual([])
+    expect(withPending(m).map((i) => i.key)).toEqual(['u1'])
+  })
+  it('takes them in order, and a reload only takes the one it holds', () => {
+    let m = sent(sent(initialModel(), 'a', 'one'), 'b', 'two')
+    m = reduce(m, { key: 'k', kind: 'items', reset: false, items: [user('u1', 'one')] })
+    expect(m.pending.map((p) => p.id)).toEqual(['b'])
+    m = reduce(m, { key: 'k', kind: 'items', reset: true, items: [user('u0', 'old'), user('u1', 'one')] })
+    expect(m.pending.map((p) => p.id)).toEqual(['b'])
+    m = reduce(m, { key: 'k', kind: 'items', reset: true, items: [user('u1', 'one'), user('u2', ' two\n')] })
+    expect(m.pending).toEqual([])
+  })
+  it('lets go of what never landed when the turn ends', () => {
+    const m = reduce(sent(initialModel(), 'a', 'x'), { key: 'k', kind: 'turnDone', reply: '', error: null, interrupted: false })
+    expect(m.pending).toEqual([])
   })
 })

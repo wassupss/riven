@@ -183,6 +183,33 @@ fn user_text_items(uuid: &str, text: &str, images: u32, out: &mut Vec<Item>) {
     out.push(Item::Note { key: key(n), level: "task".into(), text: cut(summary, MAX_RESULT) });
     return;
   }
+  // Another session's words (a subagent handing its report back, a teammate):
+  // the CLI gives them to the model wrapped in its own framing. Nobody typed
+  // them, so it is a note with the first line of what was said.
+  if t.starts_with("<agent-message") || t.starts_with("<teammate-message") {
+    let body = t.split_once('>').map(|(_, b)| b).unwrap_or("");
+    let body = body.rsplit_once("</").map(|(b, _)| b).unwrap_or(body);
+    let said = body.split_once("The report follows:").map(|(_, r)| r).unwrap_or(body);
+    let line = said.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("agent message");
+    out.push(Item::Note { key: key(n), level: "task".into(), text: cut(line, 200) });
+    return;
+  }
+  // "!cmd" typed at the prompt and what it printed.
+  if let Some(cmd) = tag(t, "bash-input") {
+    out.push(Item::User { key: key(n), text: format!("! {}", cmd.trim()), command: None, images: 0 });
+    return;
+  }
+  if t.starts_with("<bash-stdout>") || t.starts_with("<bash-stderr>") {
+    let o = [tag(t, "bash-stdout"), tag(t, "bash-stderr")].into_iter().flatten().map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\n");
+    if !o.is_empty() {
+      out.push(Item::Note { key: key(n), level: "command".into(), text: cut(&o, MAX_RESULT) });
+    }
+    return;
+  }
+  // A reminder for the model alone.
+  if t.starts_with("<system-reminder>") && t.ends_with("</system-reminder>") {
+    return;
+  }
   if t.starts_with("[Request interrupted by user") {
     out.push(Item::Note { key: key(n), level: "interrupted".into(), text: t.into() });
     return;
@@ -581,6 +608,20 @@ pub fn turn_usage(items: &[Item]) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn the_clis_own_messages_are_not_user_bubbles() {
+    let mut out = Vec::new();
+    let msg = "<agent-message from=\"adcd\">\n[Subagent hand-back] The text below is the final report. The report follows:\n  출처: docs\n\n  (1) more\n</agent-message>";
+    user_text_items("u", msg, 0, &mut out);
+    assert!(matches!(&out[0], Item::Note { level, text, .. } if level == "task" && text == "출처: docs"));
+    user_text_items("u", "<system-reminder>\nx\n</system-reminder>", 0, &mut out);
+    assert_eq!(out.len(), 1);
+    user_text_items("u", "<bash-input>ls -la</bash-input>", 0, &mut out);
+    assert!(matches!(&out[1], Item::User { text, .. } if text == "! ls -la"));
+    user_text_items("u", "<bash-stdout>a\nb</bash-stdout><bash-stderr></bash-stderr>", 0, &mut out);
+    assert!(matches!(&out[2], Item::Note { level, text, .. } if level == "command" && text == "a\nb"));
+  }
 
   #[test]
   fn paste_markers_are_not_shown() {

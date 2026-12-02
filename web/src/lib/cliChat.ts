@@ -101,6 +101,8 @@ export type CliEvent = { key: string } & (
   | { kind: 'agents'; agents: AgentProgress[] }
   | { kind: 'meta'; title: string | null }
   | { kind: 'exit'; code: number }
+  // The page's own: a message handed to the CLI, shown at once (see CliModel.pending).
+  | { kind: 'sent'; id: string; text: string }
   // A turn ended (Stop hook, interrupt, the CLI exiting mid-turn): what it
   // answered, for whoever asked (state/cliChats).
   | { key: string; kind: 'settle' }
@@ -118,6 +120,21 @@ export interface CliModel {
   agents: Record<string, AgentProgress>
   title: string | null
   notices: { level: string; text: string; at: number }[]
+  /**
+   * Messages sent and not yet in the transcript. The CLI has to be typed to,
+   * take the prompt and write its record before the transcript shows it,
+   * which is most of a second; the message is drawn from here meanwhile.
+   */
+  pending: { id: string; text: string }[]
+}
+
+const squash = (s: string): string => s.replace(/\s+/g, ' ').trim()
+const sameText = (a: string, b: string): boolean => squash(a) === squash(b)
+
+/** The transcript's items with the messages still on their way drawn after them. */
+export function withPending(m: CliModel): CliItem[] {
+  if (!m.pending.length) return m.items
+  return [...m.items, ...m.pending.map((p): CliItem => ({ kind: 'user', key: `pending:${p.id}`, text: p.text, command: null, images: 0 }))]
 }
 
 export const initialModel = (): CliModel => ({
@@ -129,7 +146,8 @@ export const initialModel = (): CliModel => ({
   questions: [],
   agents: {},
   title: null,
-  notices: []
+  notices: [],
+  pending: []
 })
 
 const MAX_NOTICES = 20
@@ -148,16 +166,23 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
   switch (e.kind) {
     case 'items': {
       if (e.reset) {
+        // A reload can already hold a message still shown as pending: the last
+        // thing the person said in it is that message, or it has not landed.
+        const last = [...e.items].reverse().find((i) => i.kind === 'user')
+        const pending = last && last.kind === 'user' ? m.pending.filter((p) => !sameText(p.text, last.text)) : m.pending
         // The transcript was reloaded while a reply was on screen as the preview: keep the
         // preview and hide its transcript copy, as an append would, so it is never shown twice.
-        if (m.preview == null) return { ...m, items: e.items }
-        return { ...m, items: e.items, previewHides: replyOf(e.items).keys }
+        if (m.preview == null) return { ...m, items: e.items, pending }
+        return { ...m, items: e.items, pending, previewHides: replyOf(e.items).keys }
       }
       // An append can repeat keys after a reattach race; keep the first.
       const seen = new Set(m.items.map((i) => i.key))
       const fresh = e.items.filter((i) => !seen.has(i.key))
       if (!fresh.length) return m
       const items = [...m.items, ...fresh]
+      // Messages land in the order they were sent: each one takes the oldest pending.
+      const landed = fresh.filter((i) => i.kind === 'user').length
+      if (landed && m.pending.length) m = { ...m, pending: m.pending.slice(landed) }
       if (m.preview == null) return { ...m, items }
       // The reply on screen is the preview. Its transcript copy lands now: keep the
       // preview until it has been drawn out (LivePreview), and hide the copy until
@@ -191,6 +216,8 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
     }
     case 'settle':
       return { ...m, preview: null, previewHides: [] }
+    case 'sent':
+      return { ...m, pending: [...m.pending, { id: e.id, text: e.text }] }
     case 'preview':
       if (m.preview === e.text) return m
       // A new streamed message: whatever the old one left hidden goes back in order.
@@ -217,9 +244,10 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
     case 'meta':
       return m.title === e.title ? m : { ...m, title: e.title }
     case 'exit':
-      return { ...m, state: { ...m.state, busy: false, dead: true }, preview: null, permissions: [], questions: [] }
+      return { ...m, state: { ...m.state, busy: false, dead: true }, preview: null, permissions: [], questions: [], pending: [] }
+    // The turn is over: a message that has not landed by now will not.
     case 'turnDone':
-      return m
+      return m.pending.length ? { ...m, pending: [] } : m
   }
 }
 

@@ -7,7 +7,7 @@ import { DoneRing } from '../../components/DoneRing'
 import { useT } from '../../i18n'
 import { pathOf, loadPaneState, setPaneState } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
-import { buildTurns, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type Turn } from '../../lib/cliChat'
+import { buildTurns, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type Turn } from '../../lib/cliChat'
 import { TurnView } from './clichat/TurnView'
 import { BlockedNotice, MenuCard, PermissionCard, QuestionCard } from './clichat/Cards'
 import Composer, { type ComposerHandle, type Outgoing } from './clichat/Composer'
@@ -198,6 +198,9 @@ export default function CliChatPanel({
   const sendRef = useRef<(text: string, images?: string[]) => void>(() => {})
   sendRef.current = (text: string, images: string[] = []): void => {
     if (!text.trim() && images.length === 0) return
+    // On screen now; the transcript's copy takes its place when it lands. Not
+    // a slash command: that is drawn as what it did, if anything.
+    if (text.trim() && !text.trimStart().startsWith('/')) dispatch({ key, kind: 'sent', id: crypto.randomUUID(), text })
     if (!started.current) {
       pendingSends.current.push({ text, images })
       return
@@ -244,7 +247,8 @@ export default function CliChatPanel({
     if (state.sessionId && state.sessionId !== loadPaneState(workspace, key).session) remember(state.sessionId)
   }, [state.sessionId, workspace, key, remember])
 
-  const turns = useMemo(() => buildTurns(model.items), [model.items])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const turns = useMemo(() => buildTurns(withPending(model)), [model.items, model.pending])
   const usedModel = useMemo(() => lastModel(model.items), [model.items])
   const hiddenText = useMemo(() => new Set(model.previewHides), [model.previewHides])
 
