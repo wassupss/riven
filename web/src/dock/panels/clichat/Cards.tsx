@@ -33,6 +33,8 @@ import {
 const QUESTION = 'text-[length:var(--text-sm)] leading-[1.5] whitespace-pre-wrap text-[var(--fg)]'
 const OPT =
   'h-auto w-full justify-start whitespace-normal rounded-[var(--radius-full)] bg-[var(--bg)] px-[11px] py-1.5 text-left text-[length:var(--text-xs)] text-[var(--fg)] hover:border-[var(--edge-strong)] hover:bg-[var(--hover)]'
+// With a description under the label it is two lines: a pill that tall is a blob.
+const OPT_TWO = 'items-start rounded-[var(--radius-md)]'
 const OPT_ON = 'border-[var(--accent-border)] bg-[var(--hover)]'
 const INPUT =
   'min-w-0 flex-auto bg-[var(--bg)]'
@@ -124,13 +126,18 @@ export function QuestionCard({
                   return (
                     <Button
                       key={o.label}
-                      className={cn(OPT, on && OPT_ON)}
+                      className={cn(OPT, o.description && OPT_TWO, on && OPT_ON)}
                       title={o.description}
                       onClick={() => pick(i, o.label)}
                     >
                       {question.multiSelect && <span className="cli-chat-check">{on ? '☑' : '☐'}</span>}
-                      {o.label}
-                      {o.description && <span className="cli-chat-opt-desc">{o.description}</span>}
+                      {/* One column: the button is a flex row, where the label and
+                          its description sat side by side and the label was
+                          squeezed into a few characters a line. */}
+                      <span className="cli-chat-opt-text">
+                        <span className="cli-chat-opt-label">{o.label}</span>
+                        {o.description && <span className="cli-chat-opt-desc">{o.description}</span>}
+                      </span>
                     </Button>
                   )
                 })}
