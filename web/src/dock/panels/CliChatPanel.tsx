@@ -28,6 +28,7 @@ import AskInline from './AskInline'
 import { McpCard, ModelCard } from './chatkit/Cards'
 import { modelCommand, nativeCommand } from './chatkit/slash'
 import { AgentsStrip, QueueStrip, WorkStrip, useTicker, type LiveAgent } from './chatkit/Strips'
+import TeamBar from '../../components/TeamBar'
 import { fmtDur } from './chatkit/format'
 import { useDrainedText } from '../../lib/textDrain'
 import Markdown from '../../components/Markdown'
@@ -732,6 +733,7 @@ export default function CliChatPanel({
           )}
         </div>
 
+          <TeamBar workspace={workspace} chatKey={key} onMention={(title) => composerRef.current?.append(`@${mentionHandle(title)} `)} />
           <AgentsStrip agents={liveAgents} />
           <QueueStrip
             items={queue.map((q) => ({ id: q.id, text: q.text, images: q.images.length }))}

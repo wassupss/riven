@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { IDockviewPanelHeaderProps } from 'dockview-react'
-import { confirmPaneClose, confirmPanesClose, setChatTitle, setTabColor, widForApi } from './registry'
+import { confirmPaneClose, confirmPanesClose, setChatTitle, setTabColor, widForApi, openNamedPanel } from './registry'
+import { useAgentGroups } from '../state/agentGroups'
+import { useUI } from '../state/ui'
+import { leaveTeam } from '../state/teamOps'
 import { useAgents, getAgentStatus } from '../state/agents'
 import { useRoster } from '../state/roster'
 import { activityOf } from '../state/rosterActivity'
@@ -16,6 +19,8 @@ import { hostFor, type Host } from '../lib/hostWindow'
 import { isBgKind } from '../state/panelBackground'
 import { StatusIcon, type StatusKind } from '../components/ui/status-icon'
 import PanelBgDialog from './PanelBgDialog'
+import '../styles/team.css'
+import { teamColor } from '../lib/teamColor'
 
 // Custom dockview tab: double-click the title to rename the panel. The name is
 // persisted with the layout (dockview serializes the title). Chat panes also show
@@ -37,6 +42,11 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
   const kind = containerApi.getPanel(api.id)?.view.contentComponent
   const isChat = api.id.startsWith('chat-')
   const isTerm = api.id.startsWith('term-')
+  // The team this pane is on: its colour runs along the top of the tab, so the
+  // panes of one team can be told at a glance.
+  const team = useAgentGroups((s) =>
+    workspace ? (s.byWorkspace[workspace] ?? []).find((g) => g.members.some((m) => m.chatKey === api.id)) : undefined
+  )
   // A terminal the user chose to show on paired phones (state/remoteTerms).
   const shared = useSession((s) => isTerm && s.sessions[workspace]?.panes?.[api.id]?.remoteShare === true)
   // Re-read the pane's agent status on every roster change so the tab title can
@@ -148,7 +158,15 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
         />
       ) : (
         <span className="riven-tab-title">
-          <StatusIcon kind={dot} size={11} className="mr-1 align-[-2px]" />
+          {/* One row, one gap: the team's dot, the status, the name, where it runs. */}
+          {team && (
+            <span
+              className="riven-tab-team"
+              style={{ background: teamColor(team.color) }}
+              title={`${team.group}${team.members[0]?.chatKey === api.id ? ` · ${t('team.lead')}` : ''}`}
+            />
+          )}
+          <StatusIcon kind={dot} size={12} />
           {shared && (
             <span className="riven-tab-remote" title={t('remoteTerm.sharedTip')}>
               <Smartphone size={10} />
@@ -184,7 +202,7 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
           >
             <div
               className="context-menu"
-              style={{ left: Math.min(menu.x, menu.host.win.innerWidth - 200), top: Math.min(menu.y, menu.host.win.innerHeight - 160) }}
+              style={{ left: Math.min(menu.x, menu.host.win.innerWidth - 200), top: Math.min(menu.y, menu.host.win.innerHeight - 300) }}
               onClick={(e) => e.stopPropagation()}
             >
               <div
@@ -205,6 +223,63 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
               >
                 {t('tab.closeAllTabs')}
               </div>
+              {workspace && (isChat || api.id.startsWith('clichat-') || (isTerm && live?.agent)) && (
+                <>
+                  <div className="context-sep" />
+                  {team ? (
+                    <>
+                      <div
+                        className="context-item"
+                        onClick={() => {
+                          setMenu(null)
+                          useUI.getState().setTeamBind({ ws: workspace, group: team.group })
+                        }}
+                      >
+                        {t('team.addMenu')}
+                      </div>
+                      {team.members[0]?.chatKey !== api.id && (
+                        <div
+                          className="context-item"
+                          onClick={() => {
+                            setMenu(null)
+                            useAgentGroups.getState().setLead(workspace, team.group, api.id)
+                          }}
+                        >
+                          {t('team.leadMenu')}
+                        </div>
+                      )}
+                      <div
+                        className="context-item"
+                        onClick={() => {
+                          setMenu(null)
+                          openNamedPanel('agentgroup')
+                        }}
+                      >
+                        {t('team.openBoard')}
+                      </div>
+                      <div
+                        className="context-item"
+                        onClick={() => {
+                          setMenu(null)
+                          leaveTeam(workspace, api.id)
+                        }}
+                      >
+                        {t('team.leaveMenu')}
+                      </div>
+                    </>
+                  ) : (
+                    <div
+                      className="context-item"
+                      onClick={() => {
+                        setMenu(null)
+                        useUI.getState().setTeamBind({ ws: workspace, lead: api.id })
+                      }}
+                    >
+                      {t('team.bindMenu')}
+                    </div>
+                  )}
+                </>
+              )}
               {isTerm && (
                 <>
                   <div className="context-sep" />

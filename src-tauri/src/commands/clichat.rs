@@ -77,6 +77,11 @@ pub fn clichat_reconfigure(key: String, model: Option<String>, mode: Option<Stri
 }
 
 #[tauri::command]
+pub fn clichat_context(key: String, text: Option<String>) {
+  clichat::set_context(&key, text);
+}
+
+#[tauri::command]
 pub fn clichat_rename(key: String, title: String) -> bool {
   clichat::rename(&key, &title)
 }

@@ -311,6 +311,8 @@ const api = {
     reconfigure: (key: string, model?: string | null, mode?: string | null): void =>
       ipcRenderer.send('clichat:reconfigure', key, model ?? null, mode ?? null),
     rename: (key: string, title: string): Promise<boolean> => ipcRenderer.invoke('clichat:rename', key, title),
+    // What this pane's CLI is told at the start of every turn (its team). null clears it.
+    context: (key: string, text: string | null): void => ipcRenderer.send('clichat:context', key, text),
     attach: (key: string, name: string, dataUrl: string): Promise<string> =>
       ipcRenderer.invoke('clichat:attach', key, name, dataUrl),
     image: (key: string, uuid: string, index: number): Promise<string | null> =>

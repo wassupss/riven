@@ -215,7 +215,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '에이전트 목록',
     en: 'List agents',
     description:
-      "List this workspace's agents, chat panes and terminals running a CLI agent: id, title, kind, cli (claude|codex), busy, replies (whether riven_ask_agent returns its answer). Check before delegating.",
+      "List this workspace's agents, chat panes and terminals running a CLI agent: id, title, kind, cli (claude|codex), busy, replies (whether riven_ask_agent returns its answer), group (the team it is in) and, in a workspace with several root folders, folder (the one it works in: hand a repo's work to the agent whose folder it is). Check before delegating.",
     inputSchema: obj({}),
     implemented: true
   },
@@ -286,6 +286,15 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     description:
       "Send one message to every other member of `group` and return all answers together (wait=false: in the background, each answer delivered to you when it lands). Each is asked in its own turn, so nobody is interrupted.",
     inputSchema: obj({ group: str, message: str, wait: bool }, ['group', 'message']),
+    implemented: true
+  },
+  {
+    name: 'riven_team_tasks',
+    ko: '팀 작업 목록',
+    en: 'Team tasks',
+    description:
+      "The shared task list of the team your pane is on: what is left of the team's goal and who has what. action = list (default) | add (text) | claim (id) | done (id, note: one line on how it ended) | goal (text: set what the team is finishing). Every teammate sees the same list, and it is shown to the user. Returns the list.",
+    inputSchema: obj({ action: str, text: str, id: str, note: str }),
     implemented: true
   },
   {

@@ -245,6 +245,22 @@ struct Sess {
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static SESS: OnceLock<Mutex<HashMap<String, Arc<Mutex<Sess>>>>> = OnceLock::new();
+/// What the page wants each pane's CLI told at the start of every turn (its
+/// team: who is on it, the goal, the open tasks). Kept apart from the sessions
+/// so it can be set for a pane whose CLI has not started yet.
+static CONTEXT: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+
+pub fn set_context(key: &str, text: Option<String>) {
+  let mut m = CONTEXT.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+  match text.filter(|t| !t.trim().is_empty()) {
+    Some(t) => m.insert(key.to_string(), t),
+    None => m.remove(key),
+  };
+}
+
+fn context_for(key: &str) -> Option<String> {
+  CONTEXT.get()?.lock().unwrap_or_else(|e| e.into_inner()).get(key).cloned()
+}
 
 fn all() -> MutexGuard<'static, HashMap<String, Arc<Mutex<Sess>>>> {
   SESS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
@@ -1360,6 +1376,14 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
       st.waiting = false;
       st.reply_landed = false;
       emit_state(&st);
+      // The pane's team, as context for this turn: it costs no turn of its own
+      // and is never out of date, where a briefing message was both.
+      if !sub && st.codex.is_none() {
+        if let Some(text) = context_for(pane) {
+          let out = json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": text } });
+          return (200, Some(out.to_string()));
+        }
+      }
     }
     "Stop" | "StopFailure" | "SessionEnd" => {
       if event != "SessionEnd" && !sub {

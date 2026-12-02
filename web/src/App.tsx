@@ -17,6 +17,7 @@ import CliUpdatePrompt from './components/CliUpdatePrompt'
 import Palette from './components/Palette'
 import QuickPanel from './components/QuickPanel'
 import AgentPicker from './components/AgentPicker'
+import TeamBind from './components/TeamBind'
 import AskUserModal from './components/AskUserModal'
 import ConfirmDialog from './components/ConfirmDialog'
 import RemotePairPrompt from './components/RemotePairPrompt'
@@ -31,6 +32,7 @@ import { startRemote } from './state/remote'
 import { startCliChats } from './state/cliChats'
 import { startPetAssistants } from './state/petAssistants'
 import { startRoster, useRoster, rosterFor, markPaneSeen, busyWorkspaces } from './state/roster'
+import { startTeamSync } from './state/teamSync'
 import { useAgentGroups } from './state/agentGroups'
 import { nextMounted } from './state/mountPolicy'
 import { startJobRunner } from './state/jobRunner'
@@ -177,6 +179,7 @@ export default function App(): JSX.Element {
     // panels: the mounted set is LRU-bounded, and a pane going off screen would
     // otherwise take its status (and its very existence) with it.
     const offRoster = startRoster()
+    const offTeams = startTeamSync()
     // CLI chat panes (services/clichat) feed the roster, notifications, the
     // ask queue and delegation from one app-level listener.
     const offCliChats = startCliChats()
@@ -295,6 +298,7 @@ export default function App(): JSX.Element {
       clearInterval(presenceBeat)
       offMcp()
       offRoster()
+      offTeams()
       offCliChats()
       offPetAssistants()
       offTray()
@@ -311,7 +315,7 @@ export default function App(): JSX.Element {
   // A renderer overlay (settings/palette/quick panel/agent picker/the confirm prompt) paints
   // BEHIND the main-process browser views, so hide those views while one is up.
   const overlayOpen = useUI(
-    (s) => s.settingsOpen || s.keybindingsOpen || !!s.palette || s.quickPanel || !!s.agentPicker
+    (s) => s.settingsOpen || s.keybindingsOpen || !!s.palette || s.quickPanel || !!s.agentPicker || !!s.teamBind
   )
   const askOpen = useAskUser((s) => s.pending.some((r) => !r.chatKey))
   useEffect(() => {
@@ -432,6 +436,7 @@ export default function App(): JSX.Element {
       <Palette />
       <QuickPanel />
       <AgentPicker />
+      <TeamBind />
       <AskUserModal />
       <ConfirmDialog />
       <RemotePairPrompt />
