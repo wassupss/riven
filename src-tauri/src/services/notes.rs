@@ -80,7 +80,21 @@ fn resolve_name(ws: &str, r: &str) -> Option<String> {
   if let Some(n) = notes.iter().find(|n| n.name == bare) {
     return Some(n.name.clone());
   }
-  notes.iter().find(|n| n.title == r).map(|n| n.name.clone())
+  if let Some(n) = notes.iter().find(|n| n.title == r) {
+    return Some(n.name.clone());
+  }
+  // The title it was WRITTEN under. A body that opens with its own heading
+  // takes that heading as its title, so the title the writer gave (and comes
+  // back with) is kept only in the name: "<slug of title>-<time>". Newest first.
+  let stem = format!("{}-", slug(r));
+  if stem == "note-" {
+    // What slug() gives a title with nothing usable in it: not a reference.
+    return None;
+  }
+  notes
+    .iter()
+    .find(|n| n.name.strip_prefix(&stem).is_some_and(|rest| !rest.is_empty() && !rest.contains('-')))
+    .map(|n| n.name.clone())
 }
 
 pub fn read(ws: &str, r: &str) -> Option<String> {

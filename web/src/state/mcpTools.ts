@@ -3,7 +3,8 @@ import { petActingWorkspace } from './petAssistScope'
 import { useNav } from './nav'
 import { useAskUser } from './askUser'
 import { useConfirmDialog } from './confirmDialog'
-import { useBrowser, activeTab, activeTabId } from './browser'
+import { useBrowser, activeTab, activeTabId, type BrowserTab } from './browser'
+import { browserUrl, pageCall, pageClick, pageFill, panelKind } from '../lib/browserPage'
 import { askChatTurn, listAgents, resolveAgent, returnToCaller } from './agents'
 import { useDelegations } from './delegations'
 import { contextBus } from '../bridge/contextBus'
@@ -226,11 +227,23 @@ async function askUser(args: Args, c: Ctx): Promise<string> {
   })
 }
 
-function openFile(args: Args, c: Ctx): string {
-  const p = s(args.path)
-  if (!p) return 'error: path is required'
+async function openFile(args: Args, c: Ctx): Promise<string> {
+  const given = s(args.path)
+  if (!given) return 'error: path is required'
   const ws = c.ws
   if (!ws) return unattributed(c)
+  // A relative path is the caller's: against the directory it runs in, else its
+  // workspace. It used to be handed to the editor as it came, which opened an
+  // empty tab named after it.
+  const base = (c.cwd || pathOf(ws)).replace(/\/+$/, '')
+  const p = given.startsWith('/') ? given : `${base}/${given.replace(/^\.\//, '')}`
+  // Only a file that exists: a wrong path or a folder also opened an empty tab
+  // and was reported as "opened".
+  const cut = p.lastIndexOf('/')
+  const siblings = await window.api.workspace.readDir(p.slice(0, cut) || '/').catch(() => [])
+  const hit = siblings.find((e) => e.name === p.slice(cut + 1))
+  if (!hit) return `error: no such file: ${p}`
+  if (hit.isDirectory) return `error: ${p} is a folder, not a file`
   // Open the tab and the editor panel in the CALLER's workspace. Previously both
   // went to the active workspace, so a background agent's file opened on top of
   // whatever the user was doing.
@@ -248,8 +261,9 @@ function listPanels(c: Ctx): string {
   const own = c.ws ? pathOf(c.ws) : null
   const panels = api.panels.map((p) => ({
     id: p.id,
-    kind: (p as { component?: string }).component ?? p.id.replace(/-\d+$/, ''),
-    title: p.title,
+    kind: panelKind(p.id, (p as { component?: string }).component),
+    // A terminal's stored title opens with a prompt mark the tab strips.
+    title: (p.title ?? '').replace(/^❯\s*/, ''),
     root: (p.params as { root?: string; chatKey?: string } | undefined)?.root ?? own
   }))
   return JSON.stringify(panels)
@@ -263,7 +277,7 @@ function chatCli(v: unknown): 'claude' | 'codex' | { error: string } {
   const a = s(v).trim().toLowerCase()
   if (!a || a === 'claude' || a === 'claude code' || a === 'claude-code') return 'claude'
   if (a === 'codex' || a === 'openai codex' || a === 'gpt') return 'codex'
-  return { error: `error: unknown agent "${s(v)}" — use claude or codex` }
+  return { error: `error: unknown agent "${s(v)}", use claude or codex` }
 }
 
 async function openPanel(args: Args, c: Ctx): Promise<string> {
@@ -304,8 +318,12 @@ async function openPanel(args: Args, c: Ctx): Promise<string> {
         if (!ok) return `refused by the user: ${command}`
       }
     }
+    // The new pane's id, so the caller can close what it opened.
+    const dock = callerApi(c)
+    const had = new Set(dock?.panels.map((p) => p.id))
     addTerminal(command, dir, undefined, ws, root)
-    return command ? `opened terminal running ${command}` : 'opened terminal'
+    const id = dock?.panels.find((p) => !had.has(p.id))?.id
+    return JSON.stringify({ opened: 'terminal', id: id ?? null, ...(command ? { command } : {}) })
   }
   if (kind === 'chat') {
     const cli = chatCli(args.agent)
@@ -351,12 +369,14 @@ async function noteList(c: Ctx): Promise<string> {
 async function noteRead(args: Args, c: Ctx): Promise<string> {
   const ws = c.ws
   if (!ws) return unattributed(c)
+  if (!s(args.note)) return 'error: note is required (an id or title from riven_note_list)'
   const content = await window.api.notes.read(pathOf(ws), s(args.note))
-  return content ?? 'error: note not found'
+  return content ?? `error: no note "${s(args.note)}" (see riven_note_list)`
 }
 async function noteWrite(args: Args, c: Ctx): Promise<string> {
   const ws = c.ws
   if (!ws) return unattributed(c)
+  const before = new Set((await window.api.notes.list(pathOf(ws))).map((n) => n.name))
   const name = await window.api.notes.write(
     pathOf(ws),
     args.note ? s(args.note) : null,
@@ -365,13 +385,18 @@ async function noteWrite(args: Args, c: Ctx): Promise<string> {
   )
   togglePanel('notes', ws)
   notesChanged()
-  return `wrote note "${name}"`
+  // Say which happened. A `note` that matched nothing used to make a second
+  // note in silence, and the agent went on believing it had replaced the first.
+  if (before.has(name)) return `replaced note "${name}"`
+  return args.note
+    ? `wrote NEW note "${name}" (nothing matched "${s(args.note)}"; pass this id as note to replace it)`
+    : `wrote note "${name}" (pass this id as note to replace or append to it)`
 }
 async function noteAppend(args: Args, c: Ctx): Promise<string> {
   const ws = c.ws
   if (!ws) return unattributed(c)
   const name = await window.api.notes.append(pathOf(ws), s(args.note), s(args.body))
-  if (!name) return 'error: note not found'
+  if (!name) return `error: no note "${s(args.note)}" (see riven_note_list)`
   notesChanged()
   return `appended to "${name}"`
 }
@@ -424,11 +449,21 @@ function listWorkspaces(): string {
   return JSON.stringify(list)
 }
 
-function openWorkspace(args: Args): string {
-  const p = s(args.path)
+async function openWorkspace(args: Args): Promise<string> {
+  const p = s(args.path).replace(/\/+$/, '')
   if (!p) return 'error: path is required'
+  if (!p.startsWith('/')) return 'error: path must be an absolute folder path'
+  // Only a folder that exists. Anything was taken, so a mistyped path made an
+  // empty workspace and put it in front of the user.
+  const open = useSession.getState().openWorkspaces.some((w) => pathOf(w) === p)
+  if (!open) {
+    const cut = p.lastIndexOf('/')
+    const siblings = await window.api.workspace.readDir(p.slice(0, cut) || '/').catch(() => [])
+    if (!siblings.some((e) => e.name === p.slice(cut + 1) && e.isDirectory))
+      return `error: ${p} is not a folder that exists`
+  }
   useSession.getState().openWorkspace(p)
-  return `opened workspace ${p}`
+  return `${open ? 'switched to' : 'opened'} workspace ${p}`
 }
 
 /**
@@ -465,28 +500,98 @@ const clip = (v: unknown): string => {
   return str && str.length > 8000 ? str.slice(0, 8000) + '\n… (truncated)' : (str ?? '')
 }
 
-// Ensure the active workspace has an open browser panel with a ready tab, and
-// return its tab id. (v1 drives the active workspace's browser.)
-async function ensureBrowser(c: Ctx, url?: string): Promise<{ ws: string; tabId: string } | string> {
+// How long a tool waits for a page it navigated to. Past this it answers with
+// loading:true rather than holding the agent on a page that never finishes.
+const LOAD_LIMIT_MS = 20_000
+// How long a load gets to BEGIN after something that may have started one.
+const LOAD_START_MS = 250
+// A script that has not answered by now is almost always stuck behind a
+// dialog the page opened (alert/confirm) and that a person has to answer.
+const SCRIPT_LIMIT_MS = 30_000
+
+const DIALOG_HINT =
+  'error: the page did not answer. It is probably showing a dialog (alert/confirm) that the user has to answer in riven before the page can go on.'
+
+function tabOf(ws: string, id: string): BrowserTab | undefined {
+  return useBrowser.getState().byWs[ws]?.tabs.find((t) => t.id === id)
+}
+
+// Watch one tab for a load. Start it BEFORE the action that may navigate: the
+// load events are pushed from the native side, and a fast page can begin and
+// finish between two polls, which a poll would read as "nothing happened".
+function watchLoad(ws: string, id: string): { done: (maybe?: boolean) => Promise<boolean> } {
+  // Only "loading" counts as a load having begun. The address alone changes
+  // for an in-page move (history.pushState, a #hash) that loads nothing.
+  let began = !!tabOf(ws, id)?.loading
+  let wake: (() => void) | null = null
+  const off = useBrowser.subscribe(() => {
+    if (tabOf(ws, id)?.loading) began = true
+    wake?.()
+  })
+  const tick = (ms: number): Promise<void> =>
+    new Promise((r) => {
+      const h = setTimeout(r, ms)
+      wake = () => {
+        clearTimeout(h)
+        r()
+      }
+    })
+  return {
+    // maybe: the action might not navigate at all (a click), so give a load a
+    // short moment to begin and return if none did. Resolves false when the
+    // page was still loading at the limit.
+    done: async (maybe = false) => {
+      try {
+        const t0 = Date.now()
+        const startBy = maybe ? LOAD_START_MS : 2000
+        while (!began && Date.now() - t0 < startBy) await tick(50)
+        if (!began) return true
+        while (Date.now() - t0 < LOAD_LIMIT_MS) {
+          const t = tabOf(ws, id)
+          if (!t) return true
+          if (!t.loading) {
+            // The title arrives a moment after the load ends, and a page that
+            // could not be reached is followed by its error page loading.
+            await sleep(60)
+            if (!tabOf(ws, id)?.loading) return true
+            continue
+          }
+          await tick(100)
+        }
+        return false
+      } finally {
+        off()
+      }
+    }
+  }
+}
+
+// Ensure the caller's workspace has an open browser panel with a tab, and
+// return its tab id.
+async function ensureBrowser(c: Ctx): Promise<{ ws: string; tabId: string } | string> {
   const ws = c.ws
   if (!ws) return unattributed(c)
   const api = callerApi(c)
   // Check AND open in the caller's dock. These disagreed: the check asked the
   // caller's dock whether it had a preview panel, then opened one in the dock on
   // screen — so a background agent's browsing surfaced in the visible workspace.
-  if (api && !api.getPanel('preview')) togglePanel('preview', ws)
+  let fresh = false
+  if (api && !api.getPanel('preview')) {
+    togglePanel('preview', ws)
+    fresh = true
+  }
   useBrowser.getState().ensureWs(ws)
   const cur = useBrowser.getState().byWs[ws]
   if (!cur || cur.tabs.length === 0) {
-    useBrowser.getState().newTab(ws, url ?? 'about:blank')
-  } else if (url) {
-    useBrowser.getState().navigate(ws, url)
+    useBrowser.getState().newTab(ws, 'about:blank')
+    fresh = true
   }
   for (let i = 0; i < 80; i++) {
     const id = activeTabId(ws)
     if (id) {
-      // small settle so the WebContentsView exists before we drive it
-      if (i === 0) await sleep(120)
+      // Only a view that was just made needs a moment to exist. This used to
+      // be paid on every call, 120ms on each read and click.
+      if (fresh) await sleep(120)
       return { ws, tabId: id }
     }
     await sleep(50)
@@ -494,10 +599,35 @@ async function ensureBrowser(c: Ctx, url?: string): Promise<{ ws: string; tabId:
   return 'error: browser did not become ready'
 }
 
-async function browserEval(code: string, c: Ctx): Promise<string> {
+// Run a script in the caller's page. A page that is still loading is waited
+// for first: the tab's URL changes as soon as a navigation is asked for, while
+// the document stays the old one until it commits, so reading at once returned
+// the PREVIOUS page under the new address.
+async function browserEval(code: string, c: Ctx, nav = false): Promise<string> {
   const b = await ensureBrowser(c)
   if (typeof b === 'string') return b
-  return clip(await window.api.browser.execJs(b.tabId, code))
+  const tab = tabOf(b.ws, b.tabId)
+  if (tab && !tab.view) return 'error: no page is open in this tab (use riven_browser_open first)'
+  if (tab?.loading) await watchLoad(b.ws, b.tabId).done()
+  const w = nav ? watchLoad(b.ws, b.tabId) : null
+  const from = tabOf(b.ws, b.tabId)?.url
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const out = await Promise.race([
+    window.api.browser.execJs(b.tabId, code),
+    new Promise<string>((r) => {
+      timer = setTimeout(() => r(DIALOG_HINT), SCRIPT_LIMIT_MS)
+    })
+  ])
+  clearTimeout(timer)
+  // The native side gives up on its own syntax probe first (10s).
+  const text = out === 'error: script timed out' ? DIALOG_HINT : clip(out)
+  if (!w) return text
+  // The action may have left the page (a link, a submit). Wait for where it
+  // went, and say so: the next read is then of the new page, not this one.
+  const done = await w.done(true)
+  const to = tabOf(b.ws, b.tabId)?.url
+  if (to && to !== from) return `${text} (page is now ${to}${done ? '' : ', still loading'})`
+  return text
 }
 
 function browserStateText(c: Ctx): string {
@@ -511,33 +641,56 @@ function browserStateText(c: Ctx): string {
     loading: tab?.loading ?? false,
     canGoBack: tab?.canBack ?? false,
     canGoForward: tab?.canForward ?? false,
-    tabs: (cur?.tabs ?? []).map((tb, i) => ({ index: i, url: tb.url, title: tb.title }))
+    tabs: (cur?.tabs ?? []).map((tb, i) => ({
+      index: i,
+      url: tb.url,
+      title: tb.title,
+      ...(tb.id === cur?.activeId ? { active: true } : {})
+    }))
   })
+}
+
+// Navigate the caller's browser (the front tab, or a new one) and wait for
+// the page. Returns the tab, or an error string.
+async function browserLoad(
+  c: Ctx,
+  url: string,
+  newTab: boolean
+): Promise<{ ws: string; tabId: string } | string> {
+  const ws = c.ws
+  if (!ws) return unattributed(c)
+  const full = browserUrl(url)
+  const api = callerApi(c)
+  if (api && !api.getPanel('preview')) togglePanel('preview', ws)
+  useBrowser.getState().ensureWs(ws)
+  const cur = useBrowser.getState().byWs[ws]
+  let id: string
+  if (newTab || !cur || cur.tabs.length === 0 || !cur.activeId) {
+    id = useBrowser.getState().newTab(ws, full)
+    const w = watchLoad(ws, id)
+    await w.done()
+  } else {
+    id = cur.activeId
+    const w = watchLoad(ws, id)
+    useBrowser.getState().navigate(ws, full)
+    await w.done()
+  }
+  return { ws, tabId: id }
 }
 
 async function browserOpen(args: Args, c: Ctx): Promise<string> {
   const url = s(args.url)
   if (!url) return 'error: url is required'
-  const full = /^https?:\/\//i.test(url) ? url : 'http://' + url
-  if (args.new_tab) {
-    const ws = c.ws
-    if (!ws) return unattributed(c)
-    const api = callerApi(c)
-    if (api && !api.getPanel('preview')) togglePanel('preview', ws)
-    useBrowser.getState().ensureWs(ws)
-    useBrowser.getState().newTab(ws, full)
-    await sleep(150)
-  } else {
-    const b = await ensureBrowser(c, full)
-    if (typeof b === 'string') return b
-    await sleep(150)
-  }
+  const b = await browserLoad(c, url, !!args.new_tab)
+  if (typeof b === 'string') return b
   return browserStateText(c)
 }
 
 async function browserTab(args: Args, c: Ctx): Promise<string> {
   const ws = c.ws
   if (!ws) return unattributed(c)
+  const a = s(args.action) || 'select'
+  if (a !== 'select' && a !== 'close') return `error: unknown action "${a}" (select | close)`
   const cur = useBrowser.getState().byWs[ws]
   // No index means "the one in front" — closing the current tab is the common
   // case, and it used to fail with "no tab at index -1".
@@ -549,18 +702,23 @@ async function browserTab(args: Args, c: Ctx): Promise<string> {
     return typeof args.index === 'number'
       ? `error: no tab at index ${args.index}`
       : 'error: no open tab in this workspace'
-  if (s(args.action) === 'close') useBrowser.getState().closeTab(ws, tab.id)
+  if (a === 'close') useBrowser.getState().closeTab(ws, tab.id)
   else useBrowser.getState().selectTab(ws, tab.id)
   return browserStateText(c)
 }
 
 async function browserGo(args: Args, c: Ctx): Promise<string> {
-  const b = await ensureBrowser(c)
-  if (typeof b === 'string') return b
   const a = s(args.action)
   if (!['back', 'forward', 'reload', 'stop'].includes(a)) return `error: unknown action "${a}"`
+  const b = await ensureBrowser(c)
+  if (typeof b === 'string') return b
+  const tab = tabOf(b.ws, b.tabId)
+  if (a === 'back' && !tab?.canBack) return 'error: there is no page to go back to'
+  if (a === 'forward' && !tab?.canForward) return 'error: there is no page to go forward to'
+  const w = watchLoad(b.ws, b.tabId)
   await window.api.browser.go(b.tabId, a as 'back' | 'forward' | 'reload' | 'stop')
-  await sleep(300)
+  // back/forward inside one document (history.pushState) loads nothing.
+  await w.done(a !== 'reload')
   return browserStateText(c)
 }
 
@@ -577,6 +735,8 @@ async function browserWait(args: Args, c: Ctx): Promise<string> {
       `!!document.querySelector(${JSON.stringify(sel)})`
     )
     if (hit === true) return 'matched'
+    // A selector the page cannot parse never matches: say so now.
+    if (typeof hit === 'string' && hit.startsWith('error:')) return hit
     await sleep(150)
   }
   return `timeout: "${sel}" did not appear in ${timeout}ms`
@@ -587,7 +747,7 @@ async function browserWait(args: Args, c: Ctx): Promise<string> {
 // Not a cap on the work: a member building for an hour reports activity the
 // whole time (see askChatTurnNow), and waiting costs the caller nothing.
 const QUIET_LIMIT_MS = 300_000
-const NO_REPLY = '(no sign of life for 5 min — stopped waiting)'
+const NO_REPLY = '(no sign of life for 5 min, stopped waiting)'
 // Delegation NEVER crosses a workspace. Title matching is fuzzy, so an unscoped
 // lookup let "ask the agent next to me" land on a same-named pane in a workspace
 // the caller cannot see — and the caller had no way to tell it had happened.
@@ -689,7 +849,7 @@ async function askOneAgent(ref: string, message: string, wait: boolean, c: Ctx):
     await sleep(120)
     window.api.pty.write(entry.id, '\r')
     if (!replyP)
-      return `typed into "${entry.title}" (${entry.id}) — ${
+      return `typed into "${entry.title}" (${entry.id}), ${
         wait ? "this terminal's CLI doesn't report its turns, so no reply is waited for" : 'async'
       }`
     return `[${entry.title}] ${await deliverReply(await replyP, entry.title, c)}`
@@ -718,7 +878,7 @@ async function askOneAgent(ref: string, message: string, wait: boolean, c: Ctx):
     const caller = c.chatPane && resolveAgent(c.chatPane, undefined, c.ws) ? c.chatPane : null
     if (!caller) {
       void answer
-      return `delegated to "${target.getTitle()}" (async — nothing will bring its answer back to you)`
+      return `delegated to "${target.getTitle()}" (async, nothing will bring its answer back to you)`
     }
     const title = target.getTitle()
     const d = useDelegations.getState().start({ from: caller, to: target.chatKey, toTitle: title })
@@ -732,7 +892,7 @@ async function askOneAgent(ref: string, message: string, wait: boolean, c: Ctx):
         `${title} · ${fmtElapsed(Date.now() - d.startedAt)}`
       )
     })
-    return `delegated to "${title}" — running in the background. Its answer will be delivered to you automatically as a new turn when it finishes; do not poll for it or ask it for a report. Carry on, or end your turn.`
+    return `delegated to "${title}", running in the background. Its answer will be delivered to you automatically as a new turn when it finishes; do not poll for it or ask it for a report. Carry on, or end your turn.`
   }
   return `[${target.getTitle()}] ${await deliverReply(await answer, target.getTitle(), c)}`
 }
@@ -824,7 +984,7 @@ function goalStart(args: Args, c: Ctx): string {
   const artifact = s(args.artifact)
   if (!c.ws) return unattributed(c)
   if (!goal) return 'error: goal is required'
-  if (!doneWhen) return 'error: done_when is required — the team has to know what "finished" looks like'
+  if (!doneWhen) return 'error: done_when is required, the team has to know what "finished" looks like'
   const roster = useAgentGroups.getState().byWorkspace[c.ws]?.find((g) => g.group === group)
   if (!roster) return `error: no group "${group}" in this workspace (see riven_agents)`
   const id = useGoals.getState().start({
@@ -861,7 +1021,7 @@ function goalFinish(args: Args, c: Ctx): string {
   const goal = findGoal(s(args.goal_id))
   if (!goal) return `error: no goal ${s(args.goal_id)}`
   const summary = s(args.summary)
-  if (!summary) return 'error: summary is required — the conclusion is the point of the goal'
+  if (!summary) return 'error: summary is required, the conclusion is the point of the goal'
   // The user stopping a goal is the end of it; an agent must not quietly reopen
   // that as "converged" afterwards.
   if (goal.status !== 'open') return `error: goal ${goal.id} is already ${goal.status}`
@@ -939,7 +1099,7 @@ async function goalRound(args: Args, c: Ctx): Promise<string> {
     })
   )
   const after = findGoal(goal.id)
-  return `round ${round} (${kind}) — ${targets.length} answers, ${after?.turns ?? 0} turns spent on this goal so far.\n\n${answers.join('\n\n')}`
+  return `round ${round} (${kind}), ${targets.length} answers, ${after?.turns ?? 0} turns spent on this goal so far.\n\n${answers.join('\n\n')}`
 }
 
 function groupAddAgent(args: Args, c: Ctx): string {
@@ -1183,29 +1343,19 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
       const sel = s(args.selector)
       const html = !!args.html
       const code = sel
-        ? `(()=>{const el=document.querySelector(${JSON.stringify(sel)});return el?(${html}?el.outerHTML:el.innerText):'(no match)'})()`
-        : `(${html}?document.documentElement.outerHTML:document.body.innerText)`
+        ? `(()=>{const el=document.querySelector(${JSON.stringify(sel)});return el?(${html}?el.outerHTML:(el.innerText??el.textContent??'')):'(no match)'})()`
+        : `(${html}?document.documentElement.outerHTML:(document.body?document.body.innerText:''))`
       return browserEval(code, c)
     }
     case 'riven_browser_click': {
       const sel = s(args.selector)
       if (!sel) return 'error: selector is required'
-      return browserEval(
-        `(()=>{const el=document.querySelector(${JSON.stringify(sel)});if(!el)return'(no match)';el.scrollIntoView({block:'center'});el.click();return'clicked'})()`,
-        c
-      )
+      return browserEval(pageCall(pageClick, sel), c, true)
     }
     case 'riven_browser_fill': {
       const sel = s(args.selector)
-      const val = s(args.value)
       if (!sel) return 'error: selector is required'
-      const submit = args.submit
-        ? `if(el.form){el.form.requestSubmit?el.form.requestSubmit():el.form.submit();}`
-        : ''
-      return browserEval(
-        `(()=>{const el=document.querySelector(${JSON.stringify(sel)});if(!el)return'(no match)';el.focus();el.value=${JSON.stringify(val)};el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));${submit}return'filled'})()`,
-        c
-      )
+      return browserEval(pageCall(pageFill, sel, s(args.value), !!args.submit), c, !!args.submit)
     }
     case 'riven_browser_scroll': {
       const sel = s(args.selector)
@@ -1262,9 +1412,17 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
     case 'riven_start_pipeline':
       return startPipeline(args, c)
     case 'riven_screenshot': {
-      const b = await ensureBrowser(c, args.url ? s(args.url) : undefined)
+      // With a url: go there and wait for the page, as riven_browser_open does.
+      // It used to wait a flat 500ms, which caught the previous page (or a
+      // blank one) whenever the new one took longer.
+      const b = args.url ? await browserLoad(c, s(args.url), false) : await ensureBrowser(c)
       if (typeof b === 'string') return b
-      await sleep(500)
+      const tab = tabOf(b.ws, b.tabId)
+      if (tab && !tab.view)
+        return 'error: no page is open in this tab (pass a url, or use riven_browser_open)'
+      if (tab?.loading) await watchLoad(b.ws, b.tabId).done()
+      // One paint after load, so the capture is not of a half-drawn page.
+      await sleep(250)
       const dataUrl = await window.api.browser.capture(b.tabId)
       if (!dataUrl) return 'error: capture failed'
       return window.api.bridge.saveCapture(pathOf(b.ws), dataUrl)
