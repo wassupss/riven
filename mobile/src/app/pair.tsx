@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { router, useLocalSearchParams } from 'expo-router'
 import { OFFER_SCHEME, parseOffer, type PairingOffer } from '@riven/remote'
 import { pair } from '@/lib/pairing'
 import { useUser } from '@/lib/auth'
-import { C, R } from '@/lib/theme'
+import { Button, Empty } from '@/components/ui'
+import { C, R, RL } from '@/lib/theme'
 
 // Scan the computer's QR code (or arrive here from it: the system camera opens
 // rivenremote://pair?o=…), ask to pair, and wait for the user to approve it on
@@ -59,7 +60,7 @@ export default function Pair(): JSX.Element {
   if (step.k === 'sending' || step.k === 'waiting')
     return (
       <View style={s.center}>
-        <ActivityIndicator color={C.accent} size="large" />
+        <ActivityIndicator color={C.fg} size="large" />
         <Text style={s.title}>{step.k === 'sending' ? '연결 요청 중…' : '컴퓨터에서 승인해 주세요'}</Text>
         {step.k === 'waiting' && (
           <Text style={s.text}>{step.name ? `${step.name}의 ` : ''}riven 화면에 뜬 "허용"을 누르면 연결돼요.</Text>
@@ -70,11 +71,8 @@ export default function Pair(): JSX.Element {
   if (step.k === 'failed')
     return (
       <View style={s.center}>
-        <Text style={s.title}>연결하지 못했어요</Text>
-        <Text style={s.text}>{step.text}</Text>
-        <Pressable style={s.button} onPress={() => setStep({ k: 'scan' })}>
-          <Text style={s.buttonText}>다시 찍기</Text>
-        </Pressable>
+        <Empty icon="alert-circle-outline" title="연결하지 못했어요" text={step.text} />
+        <Button label="다시 찍기" onPress={() => setStep({ k: 'scan' })} style={s.wide} />
       </View>
     )
 
@@ -82,11 +80,8 @@ export default function Pair(): JSX.Element {
   if (!permission.granted)
     return (
       <View style={s.center}>
-        <Text style={s.title}>카메라 권한이 필요해요</Text>
-        <Text style={s.text}>컴퓨터에 뜬 QR 코드를 찍어 연결해요.</Text>
-        <Pressable style={s.button} onPress={requestPermission}>
-          <Text style={s.buttonText}>권한 허용</Text>
-        </Pressable>
+        <Empty icon="camera-outline" title="카메라 권한이 필요해요" text="컴퓨터에 뜬 QR 코드를 찍어 연결해요." />
+        <Button label="권한 허용" onPress={requestPermission} style={s.wide} />
       </View>
     )
 
@@ -101,6 +96,13 @@ export default function Pair(): JSX.Element {
           if (offer) start(offer)
         }}
       />
+      {/* Where to hold the code: four corners, nothing that hides the picture. */}
+      <View style={s.frame} pointerEvents="none">
+        <View style={[s.corner, s.tl]} />
+        <View style={[s.corner, s.tr]} />
+        <View style={[s.corner, s.bl]} />
+        <View style={[s.corner, s.br]} />
+      </View>
       <View style={s.hint}>
         <Text style={s.hintText}>riven 설정 › 원격 제어의 QR 코드를 비춰주세요</Text>
       </View>
@@ -108,6 +110,7 @@ export default function Pair(): JSX.Element {
   )
 }
 
+const CORNER = 26
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000' },
   center: {
@@ -118,24 +121,25 @@ const s = StyleSheet.create({
     padding: 28,
     gap: 12
   },
-  title: { color: C.fg, fontSize: 18, fontWeight: '600', textAlign: 'center' },
+  title: { color: C.fg, fontSize: 17, fontWeight: '600', textAlign: 'center', marginTop: 8 },
   text: { color: C.dim, fontSize: 15, textAlign: 'center', lineHeight: 22 },
-  button: {
-    marginTop: 8,
-    backgroundColor: C.accent,
-    borderRadius: R,
-    paddingVertical: 13,
-    paddingHorizontal: 28
-  },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  wide: { alignSelf: 'stretch' },
+  frame: { position: 'absolute', top: '26%', alignSelf: 'center', width: 232, height: 232 },
+  corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: '#fff' },
+  tl: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: RL },
+  tr: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: RL },
+  bl: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: RL },
+  br: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: RL },
   hint: {
     position: 'absolute',
     left: 20,
     right: 20,
     bottom: 48,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: 'rgba(12,12,14,0.78)',
+    borderColor: C.edgeStrong,
+    borderWidth: 1,
     borderRadius: R,
     padding: 14
   },
-  hintText: { color: '#fff', textAlign: 'center', fontSize: 15 }
+  hintText: { color: C.fg, textAlign: 'center', fontSize: 14.5 }
 })

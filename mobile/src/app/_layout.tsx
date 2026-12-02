@@ -26,6 +26,8 @@ export default function Layout(): JSX.Element {
           screenOptions={{
             headerStyle: { backgroundColor: C.bg },
             headerTintColor: C.fg,
+            headerTitleStyle: { fontSize: 17, fontWeight: '600' },
+            headerBackButtonDisplayMode: 'minimal',
             headerShadowVisible: false,
             contentStyle: { backgroundColor: C.bg }
           }}

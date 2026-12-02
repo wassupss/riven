@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import type { ChatWork } from '@/lib/useComputer'
-import { C } from '@/lib/theme'
+import { C, R } from '@/lib/theme'
 
 // What a chat has running besides its turn, as the strips above riven's own
 // composer show it: backgrounded commands, subagents still out, work handed to
@@ -109,16 +109,19 @@ export default function WorkStrip({ work }: { work: ChatWork | undefined }): JSX
 
 const s = StyleSheet.create({
   strip: {
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderTopColor: C.edge,
-    borderTopWidth: 1,
+    gap: 7,
+    marginHorizontal: 12,
+    marginBottom: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderColor: C.edge,
+    borderWidth: 1,
+    borderRadius: R,
     backgroundColor: C.bg2
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.accent },
-  word: { color: C.accent, fontSize: 12, fontWeight: '600', flexShrink: 0 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.accent2 },
+  word: { color: C.dim, fontSize: 12, fontWeight: '600', flexShrink: 0 },
   label: { flex: 1, color: C.fg, fontSize: 13 },
   time: { color: C.dim, fontSize: 12, flexShrink: 0, fontVariant: ['tabular-nums'] },
   more: { color: C.dim, fontSize: 12, paddingTop: 2 }

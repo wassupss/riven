@@ -1,7 +1,7 @@
 import { memo, useMemo, type ReactNode } from 'react'
 import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { marked, type Token, type Tokens } from 'marked'
-import { C } from '@/lib/theme'
+import { C, MONO, RM } from '@/lib/theme'
 
 // An agent's reply, rendered the way riven's chat shows it: headings, lists,
 // quotes, tables and code blocks, not the raw markdown. marked only tokenizes
@@ -178,26 +178,26 @@ export default memo(function Markdown({ text }: { text: string }): JSX.Element {
 
 const s = StyleSheet.create({
   root: { gap: 8 },
-  p: { color: C.fg, fontSize: 15, lineHeight: 22 },
+  p: { color: C.fg, fontSize: 15, lineHeight: 23 },
   h1: { fontSize: 19, lineHeight: 26, fontWeight: '700', marginTop: 4 },
   h2: { fontSize: 17, lineHeight: 24, fontWeight: '700', marginTop: 2 },
   h3: { fontSize: 15, lineHeight: 22, fontWeight: '700' },
   strong: { fontWeight: '700', color: C.fg },
   em: { fontStyle: 'italic' },
   del: { textDecorationLine: 'line-through', color: C.dim },
-  codespan: { fontFamily: 'monospace', fontSize: 13.5, color: '#d6cffd', backgroundColor: 'rgba(139,124,246,0.14)' },
-  link: { color: C.accent, textDecorationLine: 'underline' },
-  code: { backgroundColor: C.bg, borderColor: C.edge, borderWidth: 1, borderRadius: 10, padding: 10, gap: 4 },
+  codespan: { fontFamily: MONO, fontSize: 13.5, color: C.fg, backgroundColor: C.bg3 },
+  link: { color: C.info, textDecorationLine: 'underline' },
+  code: { backgroundColor: C.well, borderColor: C.edge, borderWidth: 1, borderRadius: RM, padding: 11, gap: 4 },
   codeLang: { color: C.dim, fontSize: 11, fontWeight: '600' },
-  codeText: { color: C.fg, fontFamily: 'monospace', fontSize: 13, lineHeight: 19 },
+  codeText: { color: C.fg, fontFamily: MONO, fontSize: 13, lineHeight: 19 },
   list: { gap: 4 },
   li: { flexDirection: 'row', gap: 8 },
   bullet: { color: C.dim, fontSize: 15, lineHeight: 22, minWidth: 14 },
   liBody: { flex: 1, gap: 4 },
-  quote: { borderLeftColor: C.edge, borderLeftWidth: 3, paddingLeft: 10, gap: 6 },
+  quote: { borderLeftColor: C.edgeStrong, borderLeftWidth: 2, paddingLeft: 10, gap: 6 },
   hr: { height: 1, backgroundColor: C.edge, marginVertical: 4 },
-  tableWrap: { borderColor: C.edge, borderWidth: 1, borderRadius: 8 },
-  tr: { flexDirection: 'row', borderBottomColor: C.edge, borderBottomWidth: 1 },
+  tableWrap: { borderColor: C.edge, borderWidth: 1, borderRadius: RM },
+  tr: { flexDirection: 'row', borderBottomColor: C.hairline, borderBottomWidth: 1 },
   th: { backgroundColor: C.bg2 },
   td: {
     color: C.fg,

@@ -27,6 +27,7 @@ export default function Sheet({
     <View style={StyleSheet.absoluteFill}>
       <Pressable style={s.scrim} onPress={onClose} />
       <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <View style={s.grab} />
         <Text style={s.title}>{title}</Text>
         <ScrollView style={s.list} contentContainerStyle={s.listIn}>
           {options.map((o) => (
@@ -41,7 +42,7 @@ export default function Sheet({
               <Text style={[s.label, o.value === value && s.on]} numberOfLines={1}>
                 {o.label}
               </Text>
-              {o.value === value && <Ionicons name="checkmark" size={20} color={C.accent} />}
+              {o.value === value && <Ionicons name="checkmark" size={18} color={C.fg} />}
             </Pressable>
           ))}
         </ScrollView>
@@ -51,7 +52,7 @@ export default function Sheet({
 }
 
 const s = StyleSheet.create({
-  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)' },
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.scrim },
   sheet: {
     position: 'absolute',
     left: 0,
@@ -61,22 +62,24 @@ const s = StyleSheet.create({
     backgroundColor: C.bg2,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
-    borderColor: C.edge,
+    borderColor: C.edgeStrong,
     borderWidth: 1,
-    paddingTop: 14
+    borderBottomWidth: 0,
+    paddingTop: 8
   },
-  title: { color: C.dim, fontSize: 13, fontWeight: '600', paddingHorizontal: 20, paddingBottom: 8 },
+  grab: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: C.edgeStrong, marginBottom: 12 },
+  title: { color: C.title, fontSize: 12, fontWeight: '600', letterSpacing: 0.4, paddingHorizontal: 20, paddingBottom: 6 },
   list: { flexGrow: 0 },
-  listIn: { paddingHorizontal: 8 },
+  listIn: { paddingHorizontal: 8, paddingBottom: 4 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 14,
+    minHeight: 48,
     paddingHorizontal: 12,
     borderRadius: R
   },
-  pressed: { backgroundColor: C.bg3 },
-  label: { flex: 1, color: C.fg, fontSize: 16 },
-  on: { color: C.accent, fontWeight: '600' }
+  pressed: { backgroundColor: C.press },
+  label: { flex: 1, color: C.dim, fontSize: 16 },
+  on: { color: C.fg, fontWeight: '600' }
 })

@@ -6,7 +6,8 @@ import type { RemoteAgent } from '@riven/remote'
 import { UsageCard } from '@/components/UsageCard'
 import { forgetComputer } from '@/lib/computers'
 import { useComputerCtx } from '@/lib/ComputerContext'
-import { C, R } from '@/lib/theme'
+import { Banner, Button, Empty, Group, Row, SectionLabel, Status } from '@/components/ui'
+import { C, GUTTER, RL } from '@/lib/theme'
 import { STATUS } from '@/lib/status'
 
 // One computer: its agents by workspace and the questions they are waiting on.
@@ -50,6 +51,12 @@ export default function ComputerScreen(): JSX.Element {
           ? '컴퓨터의 riven이 꺼져 있거나 잠들어 있어요.'
           : null
 
+  const conn = link.deskOnline
+    ? { color: C.ok, label: '연결됨' }
+    : link.state === 'connecting'
+      ? { color: C.dim, label: '연결 중…' }
+      : { color: C.bad, label: '응답 없음' }
+
   return (
     <View style={s.screen}>
       <Stack.Screen
@@ -63,64 +70,87 @@ export default function ComputerScreen(): JSX.Element {
           ),
           headerRight: () => (
             <Pressable onPress={unpair} hitSlop={10}>
-              <Text style={s.headerAction}>해제</Text>
+              <Text style={s.headerAction}>연결 해제</Text>
             </Pressable>
           )
         }}
       />
-      <View style={s.conn}>
-        <View style={[s.dot, { backgroundColor: link.deskOnline ? C.ok : C.bad }]} />
-        <Text style={s.connText}>
-          {link.deskOnline ? '컴퓨터 연결됨' : link.state === 'connecting' ? '연결 중…' : '응답 없음'}
-        </Text>
-      </View>
-      {banner && <Text style={s.banner}>{banner}</Text>}
-
       <SectionList
         sections={sections}
         keyExtractor={(a) => a.id}
         contentContainerStyle={s.list}
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
-          <>
-            <UsageCard usage={link.usage} online={link.deskOnline} onRefresh={link.loadUsage} />
-            <Pressable style={s.jobsRow} onPress={() => router.push({ pathname: '/c/[id]/jobs', params: { id } })}>
-              <Ionicons name="calendar-outline" size={18} color={C.accent} />
-              <Text style={s.jobsText}>예약 작업</Text>
-              <Ionicons name="chevron-forward" size={18} color={C.dim} />
-            </Pressable>
-            <Pressable style={s.jobsRow} onPress={() => router.push({ pathname: '/c/[id]/terms', params: { id } })}>
-              <Ionicons name="terminal-outline" size={18} color={C.accent} />
-              <Text style={s.jobsText}>터미널</Text>
-              <Ionicons name="chevron-forward" size={18} color={C.dim} />
-            </Pressable>
-            {link.asks.length ? (
-              <View style={s.asks}>
-                <Text style={s.section}>질문</Text>
-                {link.asks.map((q) => (
-                  <View key={q.id} style={s.card}>
-                    {!!q.title && <Text style={s.who}>{q.title}</Text>}
-                    <Text style={s.question}>{q.question}</Text>
-                    <View style={s.opts}>
-                      {q.options.map((o) => (
-                        <Pressable key={o} style={s.opt} onPress={() => link.answer(q.id, o)}>
-                          <Text style={s.optText}>{o}</Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  </View>
-                ))}
+          <View style={s.head}>
+            <View style={s.conn}>
+              <Status color={conn.color} label={conn.label} />
+            </View>
+            {banner && (
+              <Banner icon="cloud-offline-outline" color={link.state === 'revoked' ? C.bad : C.warn}>
+                {banner}
+              </Banner>
+            )}
+
+            {/* What is waiting on the person comes first, and is the one thing
+                on this screen drawn in the accent. */}
+            {link.asks.map((q) => (
+              <View key={q.id} style={s.ask}>
+                <View style={s.askHead}>
+                  <Ionicons name="help-circle" size={16} color={C.accent} />
+                  <Text style={s.askWho} numberOfLines={1}>
+                    {q.title ? `${q.title}의 질문` : '질문'}
+                  </Text>
+                </View>
+                <Text style={s.question}>{q.question}</Text>
+                <View style={s.opts}>
+                  {q.options.map((o, i) => (
+                    <Button
+                      key={o}
+                      compact
+                      kind={i === 0 ? 'primary' : 'quiet'}
+                      label={o}
+                      onPress={() => link.answer(q.id, o)}
+                    />
+                  ))}
+                </View>
               </View>
-            ) : null}
-          </>
+            ))}
+
+            <UsageCard usage={link.usage} online={link.deskOnline} onRefresh={link.loadUsage} />
+            <Group>
+              <Row
+                icon="calendar-outline"
+                title="예약 작업"
+                chevron
+                onPress={() => router.push({ pathname: '/c/[id]/jobs', params: { id } })}
+              />
+              <Row
+                icon="terminal-outline"
+                title="터미널"
+                chevron
+                onPress={() => router.push({ pathname: '/c/[id]/terms', params: { id } })}
+              />
+            </Group>
+            {sections.length === 0 && link.deskOnline && (
+              <Empty icon="chatbubbles-outline" text="열려 있는 에이전트가 없어요." />
+            )}
+          </View>
         }
-        ListEmptyComponent={<Text style={s.empty}>{link.deskOnline ? '열려 있는 에이전트가 없어요.' : ' '}</Text>}
-        renderSectionHeader={({ section }) => <Text style={s.section}>{section.title}</Text>}
-        renderItem={({ item }) => {
+        renderSectionHeader={({ section }) => <SectionLabel>{section.title}</SectionLabel>}
+        renderItem={({ item, index, section }) => {
           const st = STATUS[item.status] ?? STATUS.idle
+          const first = index === 0
+          const last = index === section.data.length - 1
           return (
             <Pressable
-              style={[s.agent, !item.canSend && s.agentOff]}
+              style={({ pressed }) => [
+                s.agent,
+                first && s.agentFirst,
+                last && s.agentLast,
+                !first && s.agentDivide,
+                pressed && s.pressed,
+                !item.canSend && s.agentOff
+              ]}
               disabled={!item.canSend}
               onPress={() =>
                 router.push({
@@ -129,17 +159,22 @@ export default function ComputerScreen(): JSX.Element {
                 })
               }
             >
+              <Ionicons
+                name={item.kind === 'chat' ? 'chatbubble-outline' : 'terminal-outline'}
+                size={16}
+                color={C.dim}
+              />
               <Text style={s.agentTitle} numberOfLines={1}>
                 {item.title}
               </Text>
               {!!item.work && (
                 <View style={s.work}>
-                  <Ionicons name="layers-outline" size={11} color={C.accent} />
+                  <Ionicons name="layers-outline" size={11} color={C.accent2} />
                   <Text style={s.workText}>{item.work}</Text>
                 </View>
               )}
-              <Text style={s.kind}>{item.kind === 'chat' ? '챗' : '터미널'}</Text>
-              <Text style={[s.status, { color: st.color }]}>{st.label}</Text>
+              <Status color={st.color} label={item.status === 'idle' ? undefined : st.label} />
+              {item.canSend && <Ionicons name="chevron-forward" size={16} color={C.dim} />}
             </Pressable>
           )
         }}
@@ -151,94 +186,50 @@ export default function ComputerScreen(): JSX.Element {
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
   back: { paddingRight: 8 },
-  headerAction: { color: C.accent, fontSize: 16 },
-  conn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingBottom: 8
-  },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  connText: { color: C.dim, fontSize: 13 },
-  banner: {
-    marginHorizontal: 16,
-    marginBottom: 8,
-    padding: 12,
-    borderRadius: R,
-    backgroundColor: C.bg3,
-    color: C.fg,
-    fontSize: 14
-  },
-  list: { padding: 16, paddingTop: 4 },
-  section: {
-    color: C.dim,
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.6,
-    marginTop: 14,
-    marginBottom: 8
-  },
-  asks: { gap: 8 },
-  jobsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: C.bg2,
-    borderColor: C.edge,
+  headerAction: { color: C.dim, fontSize: 15 },
+  list: { paddingHorizontal: GUTTER, paddingBottom: 32 },
+  head: { gap: 12 },
+  conn: { paddingHorizontal: 4, paddingTop: 2 },
+  ask: {
+    backgroundColor: C.accentMuted,
+    borderColor: C.accentBorder,
     borderWidth: 1,
-    borderRadius: R,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    marginTop: 6
-  },
-  jobsText: { flex: 1, color: C.fg, fontSize: 15 },
-  card: {
-    backgroundColor: C.bg2,
-    borderColor: C.edge,
-    borderWidth: 1,
-    borderRadius: R,
+    borderRadius: RL,
     padding: 14,
-    gap: 8
+    gap: 10
   },
-  who: { color: C.dim, fontSize: 12 },
-  question: { color: C.fg, fontSize: 15, lineHeight: 21 },
-  opts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  opt: {
-    backgroundColor: C.bg3,
-    borderColor: C.edge,
-    borderWidth: 1,
-    borderRadius: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 14
-  },
-  optText: { color: C.fg, fontSize: 15 },
+  askHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  askWho: { flex: 1, color: C.accent, fontSize: 12.5, fontWeight: '600' },
+  question: { color: C.fg, fontSize: 15, lineHeight: 22 },
+  opts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
+  // A workspace's agents are one block, like Group, drawn row by row because
+  // SectionList renders them one at a time.
   agent: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    minHeight: 52,
     backgroundColor: C.bg2,
     borderColor: C.edge,
-    borderWidth: 1,
-    borderRadius: R,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    marginBottom: 8
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 14
   },
-  agentOff: { opacity: 0.6 },
-  agentTitle: { flex: 1, color: C.fg, fontSize: 15 },
-  kind: { color: C.dim, fontSize: 12 },
+  agentFirst: { borderTopWidth: 1, borderTopLeftRadius: RL, borderTopRightRadius: RL },
+  agentLast: { borderBottomWidth: 1, borderBottomLeftRadius: RL, borderBottomRightRadius: RL },
+  agentDivide: { borderTopWidth: 1, borderTopColor: C.hairline },
+  pressed: { backgroundColor: C.bg3 },
+  agentOff: { opacity: 0.55 },
+  agentTitle: { flex: 1, color: C.fg, fontSize: 15.5 },
   work: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    borderColor: C.accent,
-    borderWidth: 1,
+    backgroundColor: C.accent2Muted,
     borderRadius: 999,
-    paddingHorizontal: 6,
-    paddingVertical: 1
+    paddingHorizontal: 7,
+    paddingVertical: 2
   },
-  workText: { color: C.accent, fontSize: 11, fontWeight: '600' },
-  status: { fontSize: 12, fontWeight: '600' },
-  empty: { color: C.dim, fontSize: 14, textAlign: 'center', marginTop: 24 }
+  workText: { color: C.accent2, fontSize: 11, fontWeight: '600' }
 })
