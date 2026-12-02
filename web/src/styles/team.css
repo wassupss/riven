@@ -140,15 +140,20 @@ body.win-hidden .team-chip-dot,
 body.browser-active .team-chip-dot {
   animation-play-state: paused;
 }
+/* When the line is tight the folder gives way first, then the chips clip: a
+   teammate's name is the one thing a chip cannot do without. */
 .team-chip-name {
+  flex: 0 0 auto;
   color: var(--fg);
   font-weight: 500;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .team-chip-folder {
+  flex: 0 1 auto;
+  min-width: 0;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .team-chip.s-busy .team-chip-state {
   color: var(--accent);
@@ -160,6 +165,7 @@ body.browser-active .team-chip-dot {
   color: var(--success);
 }
 .team-chip-state {
+  flex: 0 0 auto;
   white-space: nowrap;
 }
 
