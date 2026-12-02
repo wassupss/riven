@@ -335,7 +335,7 @@ async function openPanel(args: Args, c: Ctx): Promise<string> {
     const model = s(args.model).trim() || undefined
     const id = addChat(message, dir ?? 'right', model, c.chatPane ?? undefined, title, true, undefined, undefined, ws, cli, root)
     if (!id) return notMounted(c)
-    return JSON.stringify({ opened: 'chat', agent: cli, id, title: title ?? (cli === 'codex' ? 'Codex' : 'chat') })
+    return JSON.stringify({ opened: 'chat', agent: cli, id, title: title ?? (cli === 'codex' ? 'Codex' : 'Claude Code') })
   }
   if (kind === 'git' || kind === 'search' || kind === 'explorer') {
     if (root) addRootPanel(kind, root, ws)
