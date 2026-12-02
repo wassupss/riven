@@ -887,16 +887,27 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.tool.cancelled': { ko: '취소됨', en: 'Cancelled' },
   'clichat.tool.denied': { ko: '거부됨', en: 'Denied' },
   'clichat.thinking': { ko: '생각', en: 'Thinking' },
+  'clichat.compact.auto': { ko: '자동', en: 'automatic' },
+  'clichat.compact.manual': { ko: '수동', en: 'manual' },
+  'clichat.compactSummary': { ko: '압축 요약 (모델에게 넘긴 내용)', en: 'Compaction summary (what the model was given)' },
+  'clichat.interrupted': { ko: '사용자가 중단함', en: 'Interrupted by the user' },
+  'clichat.toolFold': { ko: '도구 {n}개', en: '{n} tool calls' },
+  'clichat.toolFoldFailed': { ko: '오류 {n}', en: '{n} failed' },
   'clichat.compact': { ko: '대화 압축됨 ({trigger}, {tokens} 토큰)', en: 'Conversation compacted ({trigger}, {tokens} tokens)' },
   'clichat.usage': {
-    ko: '요청 {n} · 캐시 읽기 {read} · 캐시 쓰기 {write} · 출력 {out}',
-    en: '{n} req · cache read {read} · cache write {write} · out {out}'
+    ko: '요청 {n} · 컨텍스트 {context} · 출력 {out}',
+    en: '{n} req · context {context} · out {out}'
+  },
+  'clichat.usageDetail': {
+    ko: '이 턴의 요청을 모두 합친 값: 캐시 읽기 {read} · 캐시 쓰기 {write} · 새 입력 {input}',
+    en: 'Summed over this turn\'s requests: cache read {read} · cache write {write} · new input {input}'
   },
   'clichat.parked': { ko: '쉬는 중', en: 'Parked' },
   'clichat.parkedNote': {
     ko: '30분 동안 쓰지 않아 CLI를 멈췄습니다. 다음 메시지를 보내면 이 대화로 다시 시작합니다.',
     en: 'The CLI was stopped after 30 idle minutes. The next message resumes this conversation.'
   },
+  'clichat.suggestionHint': { ko: 'Tab 또는 → 로 제안을 입력창에 넣습니다', en: 'Tab or → puts the suggestion in the box' },
   'clichat.parkedPlaceholder': { ko: '메시지를 보내면 대화를 이어서 시작합니다', en: 'Send a message to resume the conversation' },
   'clichat.updated': {
     ko: 'CLI가 업데이트되어 이 대화를 새 버전으로 다시 시작했습니다.',

@@ -17,7 +17,7 @@
 use super::{b, base64_encode, f, s, Res};
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, ProtocolObject, Sel};
+use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
@@ -26,7 +26,7 @@ use objc2_foundation::{
   NSString, NSURL,
 };
 use objc2_web_kit::{
-  WKContentWorld, WKNavigation, WKNavigationDelegate, WKScriptMessage, WKScriptMessageHandler,
+  WKContentWorld, WKFrameInfo, WKNavigation, WKNavigationDelegate, WKScriptMessage, WKScriptMessageHandler,
   WKSnapshotConfiguration, WKUIDelegate, WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
 };
 use std::cell::{Cell, RefCell};
@@ -36,6 +36,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 use tauri::webview::{DownloadEvent, NewWindowFeatures, NewWindowResponse, PageLoadEvent, WebviewBuilder};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Wry};
 
 const WORLD: &str = "riven-browser";
@@ -156,6 +157,22 @@ define_class!(
   unsafe impl NSObjectProtocol for NavProxy {}
 
   unsafe impl WKNavigationDelegate for NavProxy {
+    // A load the PAGE began (a link, a form, location.href) is first heard of
+    // here. wry's hooks only ask at the policy decision, when the view is not
+    // loading yet, and then at the commit, which a slow server delays by
+    // seconds: in between the tab said "not loading" at the old address, so
+    // nothing (the spinner, a tool waiting for the page) knew a load was on.
+    #[unsafe(method(webView:didStartProvisionalNavigation:))]
+    fn did_start(&self, wv: &WKWebView, nav: *mut WKNavigation) {
+      if self.inner_responds(sel!(webView:didStartProvisionalNavigation:)) {
+        let _: () = unsafe { msg_send![&*self.ivars().inner, webView: wv, didStartProvisionalNavigation: nav] };
+      }
+      let st = unsafe { state_of(wv) };
+      crate::services::browser::on_view(json!({
+        "ev": "bv", "label": self.ivars().label, "kind": "state", "hint": "start", "state": st,
+      }));
+    }
+
     #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
     fn did_fail_provisional(&self, wv: &WKWebView, nav: *mut WKNavigation, err: &NSError) {
       if self.inner_responds(sel!(webView:didFailProvisionalNavigation:withError:)) {
@@ -445,6 +462,106 @@ thread_local! {
   static POPUP_UI: RefCell<HashMap<String, Retained<PopupUI>>> = RefCell::new(HashMap::new());
 }
 
+// ---- alert / confirm ----------------------------------------------------------------
+//
+// WKWebView shows no JavaScript dialogs by itself: the UI delegate is asked,
+// and wry's does not answer. Tauri's dialog plugin covers that for riven's own
+// pages by replacing window.alert/confirm from an init script, but that script
+// was injected into the browser's pages too, where its IPC is refused. There
+// alert() did nothing and confirm() returned a Promise, which is truthy:
+// every "Are you sure?" on every site was answered yes without being asked.
+//
+// So a page gets none of Tauri's scripts (create() clears them), and its
+// alert/confirm are real, synchronous dialogs on riven's window, answered
+// through WebKit's completion handlers. Everything else goes to wry's delegate.
+
+struct PageUIIvars {
+  app: AppHandle,
+  host: String,
+  inner: Option<Retained<ProtocolObject<dyn WKUIDelegate>>>,
+}
+
+// A WebKit completion block, carried to the dialog's callback (any thread) and
+// back to the main thread, where alone it is called.
+struct MainOnly<T>(T);
+unsafe impl<T> Send for MainOnly<T> {}
+impl<T> MainOnly<T> {
+  fn take(self) -> T {
+    self.0
+  }
+}
+
+define_class!(
+  #[unsafe(super(NSObject))]
+  #[thread_kind = MainThreadOnly]
+  #[name = "RivenPageUI"]
+  #[ivars = PageUIIvars]
+  struct PageUI;
+
+  impl PageUI {
+    #[unsafe(method(respondsToSelector:))]
+    fn responds_to(&self, sel: Sel) -> bool {
+      let mine: bool = unsafe { msg_send![super(self), respondsToSelector: sel] };
+      mine || self.ivars().inner.as_ref().is_some_and(|i| unsafe { msg_send![&**i, respondsToSelector: sel] })
+    }
+
+    #[unsafe(method(forwardingTargetForSelector:))]
+    fn forwarding_target(&self, _sel: Sel) -> *mut AnyObject {
+      match &self.ivars().inner {
+        Some(i) => Retained::as_ptr(i) as *mut AnyObject,
+        None => std::ptr::null_mut(),
+      }
+    }
+  }
+
+  unsafe impl NSObjectProtocol for PageUI {}
+
+  unsafe impl WKUIDelegate for PageUI {
+    #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
+    fn alert(&self, wv: &WKWebView, message: &NSString, _frame: &WKFrameInfo, done: &block2::DynBlock<dyn Fn()>) {
+      let done = MainOnly(done.copy());
+      self.ask(wv, message, false, move |_| done.take().call(()));
+    }
+
+    #[unsafe(method(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:))]
+    fn confirm(&self, wv: &WKWebView, message: &NSString, _frame: &WKFrameInfo, done: &block2::DynBlock<dyn Fn(Bool)>) {
+      let done = MainOnly(done.copy());
+      self.ask(wv, message, true, move |ok| done.take().call((Bool::new(ok),)));
+    }
+  }
+);
+
+impl PageUI {
+  // The page's script waits (WebKit holds it) until `answer` runs, on the
+  // main thread. The dialog itself is not modal to the main thread.
+  fn ask(&self, wv: &WKWebView, message: &NSString, cancel: bool, answer: impl FnOnce(bool) + Send + 'static) {
+    let iv = self.ivars();
+    let site = unsafe { wv.URL() }
+      .and_then(|u| u.host())
+      .map(|h| h.to_string())
+      .filter(|h| !h.is_empty())
+      .unwrap_or_else(|| "page".into());
+    let mut d = iv
+      .app
+      .dialog()
+      .message(message.to_string())
+      .title(site)
+      .buttons(if cancel { MessageDialogButtons::OkCancel } else { MessageDialogButtons::Ok });
+    if let Some(w) = iv.app.get_window(&iv.host) {
+      d = d.parent(&w);
+    }
+    let app = iv.app.clone();
+    d.show(move |ok| {
+      let _ = app.run_on_main_thread(move || answer(ok));
+    });
+  }
+}
+
+thread_local! {
+  // Main thread only, like PROXIES; a view's delegate lives until it closes.
+  static PAGE_UI: RefCell<HashMap<String, Retained<PageUI>>> = RefCell::new(HashMap::new());
+}
+
 fn popup(app: &AppHandle, url: tauri::Url, features: NewWindowFeatures) -> Result<WebviewWindow<Wry>, String> {
   let label = format!("riven-popup-{}", POPUPS.fetch_add(1, Ordering::Relaxed));
   let w = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
@@ -536,10 +653,15 @@ fn create(app: &AppHandle, a: &Value) -> Res {
   // Before the first real load (the shim navigates after this returns, and
   // with_webview runs ahead of it on the main thread).
   let hl = label.clone();
+  let ui_app = app.clone();
+  let ui_host = host.label().to_string();
   v.with_webview(move |pv| unsafe {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let wk = wk(&pv);
     let ucc = wk.configuration().userContentController();
+    // Tauri's init scripts (its IPC object, the dialog plugin's alert/confirm
+    // replacements) are for riven's own pages. See PageUI.
+    ucc.removeAllUserScripts();
     let world = WKContentWorld::worldWithName(&NSString::from_str(WORLD), mtm);
     let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
       WKUserScript::alloc(mtm),
@@ -555,8 +677,12 @@ fn create(app: &AppHandle, a: &Value) -> Res {
     if let Some(inner) = wk.navigationDelegate() {
       let proxy = NavProxy::new(mtm, hl.clone(), inner);
       wk.setNavigationDelegate(Some(ProtocolObject::from_ref(&*proxy)));
-      PROXIES.with(|p| p.borrow_mut().insert(hl, proxy));
+      PROXIES.with(|p| p.borrow_mut().insert(hl.clone(), proxy));
     }
+    let ui = PageUI::alloc(mtm).set_ivars(PageUIIvars { app: ui_app, host: ui_host, inner: wk.UIDelegate() });
+    let ui: Retained<PageUI> = msg_send![super(ui), init];
+    wk.setUIDelegate(Some(ProtocolObject::from_ref(&*ui)));
+    PAGE_UI.with(|p| p.borrow_mut().insert(hl, ui));
   })
   .map_err(|e| e.to_string())?;
   Ok(Value::Null)
@@ -827,6 +953,7 @@ pub fn dispatch(app: &AppHandle, cmd: &str, a: &Value) -> Res {
           // After WebKit has let go of the view (main thread, queued behind the close).
           let _ = app.run_on_main_thread(move || {
             PROXIES.with(|p| p.borrow_mut().remove(&label));
+            PAGE_UI.with(|p| p.borrow_mut().remove(&label));
           });
           e(r)
         }

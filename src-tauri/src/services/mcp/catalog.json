@@ -32,7 +32,7 @@
   },
   {
    "name": "riven_open_panel",
-   "description": "Open a panel. kind: editor|terminal|chat|search|git|explorer|preview|changes|db. For an agent use kind=chat: `agent` claude|codex, `model` (claude: opus|sonnet|haiku|fable; codex: gpt-5.6-terra|gpt-5.6-luna|gpt-5.5), `title`. `message` is sent as its first prompt without waiting; for an answer, omit it and call riven_ask_agent. Use kind=terminal with `command` only for non-agent commands or on user request. `dir`: right|below|left|above. `root`: the root folder the panel works in (a path from riven_workspaces). Required when the workspace has several roots; terminal, chat, git, search and explorer take it. Returns pane id.",
+   "description": "Open a panel. kind: editor|terminal|chat|search|git|explorer|preview|notes|api|db. For an agent use kind=chat: `agent` claude|codex, `model` (claude: opus|sonnet|haiku|fable; codex: gpt-5.6-terra|gpt-5.6-luna|gpt-5.5), `title`. `message` is sent as its first prompt without waiting; for an answer, omit it and call riven_ask_agent. Use kind=terminal with `command` only for non-agent commands or on user request. `dir`: right|below|left|above. `root`: the root folder the panel works in (a path from riven_workspaces). Required when the workspace has several roots; terminal, chat, git, search and explorer take it. A terminal or chat answers with its pane id.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -97,11 +97,51 @@
   },
   {
    "name": "riven_open_workspace",
-   "description": "Open/switch to a workspace folder by path.",
+   "description": "Open a folder as a workspace, or switch to it if it is already open. This changes the workspace the user is looking at, so use it only when they ask to go there. `path` is an absolute folder path that exists.",
    "inputSchema": {
     "type": "object",
     "properties": {
      "path": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ]
+   },
+   "implemented": true,
+   "advertised": true
+  },
+  {
+   "name": "riven_add_root",
+   "description": "Add a folder to a workspace's roots, so its files, git and terminals are at hand beside the workspace's own folder. Use it for a git worktree you made, or another repo the task spans. `path` is an absolute folder path that exists. `workspace` (a path from riven_workspaces) picks another open workspace; left out, it is yours. Returns the workspace's roots.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "workspace": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ]
+   },
+   "implemented": true,
+   "advertised": true
+  },
+  {
+   "name": "riven_remove_root",
+   "description": "Take a folder out of a workspace's roots (the folder itself is not touched, and a workspace's own folder cannot be removed). `workspace` as in riven_add_root. Returns the workspace's roots.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "path": {
+      "type": "string"
+     },
+     "workspace": {
       "type": "string"
      }
     },
@@ -131,7 +171,7 @@
   },
   {
    "name": "riven_screenshot",
-   "description": "Capture the browser panel (optionally navigating first). Returns a PNG file path; read it with the Read tool to see the page.",
+   "description": "Capture the page in the browser panel as a PNG and return the file path; read it with the Read tool to see the page. With `url` it goes there first and waits for the page to load. It works while the panel is behind another tab (the page is then drawn at 1280x800).",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -145,7 +185,7 @@
   },
   {
    "name": "riven_browser_open",
-   "description": "Open a URL in the browser panel. Set new_tab=true to keep the current page. The panel keeps cookies/session.",
+   "description": "Open a URL in the browser panel and wait for the page to load (up to 20s; `loading` is true in the answer if it had not finished). A bare host gets http://. Set new_tab=true to keep the current page. A page that cannot be reached still answers with its URL: read it to see the error. The panel keeps cookies/session.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -165,7 +205,7 @@
   },
   {
    "name": "riven_browser_tab",
-   "description": "Switch to or close a browser tab by index (see the tabs list in riven_browser_state). action: select | close.",
+   "description": "Switch to or close a browser tab. action: select | close. `index` is from the tabs list in riven_browser_state (the tab in front has active:true); without it the tab in front is meant.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -185,7 +225,7 @@
   },
   {
    "name": "riven_browser_state",
-   "description": "Current browser state: URL, page title, loading, back/forward availability and the open tabs.",
+   "description": "Current browser state: URL, page title, loading, back/forward availability and the open tabs (the one in front has active:true). A link that opens a new window becomes a new tab in front.",
    "inputSchema": {
     "type": "object",
     "properties": {}
@@ -195,7 +235,7 @@
   },
   {
    "name": "riven_browser_go",
-   "description": "History/loading control. action: back | forward | reload | stop.",
+   "description": "History/loading control, waiting for the page it lands on. action: back | forward | reload | stop.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -212,7 +252,7 @@
   },
   {
    "name": "riven_browser_read",
-   "description": "Read the current page. Without a selector you get the page's visible text; with a CSS selector you get just that element. Set html=true for markup. Long output is truncated.",
+   "description": "Read the current page (it waits for a page that is still loading). Without a selector you get the page's visible text; with a CSS selector you get just that element, or (no match). Set html=true for markup. Output over 8000 characters is cut: narrow it with a selector. Content inside an iframe is not included.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -229,7 +269,7 @@
   },
   {
    "name": "riven_browser_click",
-   "description": "Click the first element matching a CSS selector (scrolls it into view first).",
+   "description": "Click the first element matching a CSS selector (scrolled into view, with the pointer and mouse events a real click has). If the click leaves the page, it waits for the new one and names it in the answer. (no match) when nothing matches.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -246,7 +286,7 @@
   },
   {
    "name": "riven_browser_fill",
-   "description": "Type a value into an input/textarea/select matching a CSS selector (fires input+change). Set submit=true to submit the form.",
+   "description": "Set a form control matching a CSS selector and fire input+change (works on React-style controlled inputs). An input/textarea takes text; a select takes an option's value or label; a checkbox/radio takes true|false; a contenteditable takes text. submit=true submits its form (or presses Enter when there is none) and waits for the page it leads to.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -307,7 +347,7 @@
   },
   {
    "name": "riven_browser_eval",
-   "description": "Run JavaScript in the current page and return its value. Prefer the specific tools above; use this only when they cannot express what you need.",
+   "description": "Run JavaScript in the current page and return its value (an expression is awaited; a thrown error comes back as 'error: ...'). Prefer the specific tools above; use this only when they cannot express what you need. alert/confirm in the page open a dialog the user must answer, and the script waits for it.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -324,7 +364,7 @@
   },
   {
    "name": "riven_agents",
-   "description": "List this workspace's agents \u2014 chat panes and terminals running a CLI agent: id, title, kind, cli (claude|codex), busy, replies (whether riven_ask_agent returns its answer). Check before delegating.",
+   "description": "List this workspace's agents, chat panes and terminals running a CLI agent: id, title, kind, cli (claude|codex), busy, replies (whether riven_ask_agent returns its answer). Check before delegating.",
    "inputSchema": {
     "type": "object",
     "properties": {}
@@ -334,7 +374,7 @@
   },
   {
    "name": "riven_ask_agent",
-   "description": "Delegate to another agent (`agent` = title or id from riven_agents). Returns its answer to THIS message (if it is mid-turn, after that turn). wait=false runs it in the background: returns at once and the answer reaches you as a new turn when done \u2014 don't poll. A terminal agent is typed into; its answer returns only if riven_agents shows replies=true. A busy one is refused \u2014 retry when idle.",
+   "description": "Delegate to another agent (`agent` = title or id from riven_agents). Returns its answer to THIS message (if it is mid-turn, after that turn). wait=false runs it in the background: returns at once and the answer reaches you as a new turn when done, don't poll. A terminal agent is typed into; its answer returns only if riven_agents shows replies=true. A busy one is refused, retry when idle.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -518,7 +558,7 @@
   },
   {
    "name": "riven_goal_state",
-   "description": "The whole board: the goal, what finished looks like, every post so far (who, which round, what kind) and the members. This is how a member catches up \u2014 nobody has to be told what the others said.",
+   "description": "The whole board: the goal, what finished looks like, every post so far (who, which round, what kind) and the members. This is how a member catches up, nobody has to be told what the others said.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -586,7 +626,7 @@
   },
   {
    "name": "riven_goal_finish",
-   "description": "Declare it settled: `summary` is the conclusion, and it goes on the board (and into the goal's `artifact` file, if it was given one). Close it when done_when holds \u2014 nothing else ends a goal except the user stopping it.",
+   "description": "Declare it settled: `summary` is the conclusion, and it goes on the board (and into the goal's `artifact` file, if it was given one). Close it when done_when holds, nothing else ends a goal except the user stopping it.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -683,7 +723,7 @@
   },
   {
    "name": "riven_note_write",
-   "description": "Write a SCRATCH note (Notes panel, NOT a repo file) so the user can see it. Creates a new note, or replaces `note` if given. For working notes/summaries. To document into the repo, use riven_doc_write.",
+   "description": "Write a SCRATCH note (Notes panel, NOT a repo file) so the user can see it. Creates a new note and answers with its id; pass that id (or the note's title) as `note` to replace it instead. For working notes/summaries. To document into the repo, use riven_doc_write.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -935,7 +975,7 @@
     "riven_workspaces",
     "riven_open_workspace"
    ],
-   "- riven\uc758 \ud328\ub110/\uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4\ub97c \ud30c\uc545\u00b7\uc870\uc791\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4: riven_panels(\ud604\uc7ac \ud328\ub110 \ubaa9\ub85d, \uac01 \ud328\ub110\uc758 root \ud3ec\ud568), riven_open_panel(kind, command?, dir?, root?), riven_close_panel(id), riven_workspaces(\uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4\uc640 roots: \uadf8\ub8f9\uc774\uba74 \uc5ec\ub7ec \ud3f4\ub354), riven_open_workspace(path). \ub8e8\ud2b8\uac00 \uc5ec\ub7ff\uc778 \uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4\uc5d0\uc11c\ub294 riven_open_panel\uc5d0 root(riven_workspaces\uc758 roots \uc911 \ud558\ub098)\ub97c \uc8fc\uc138\uc694. \uc8fc\uc9c0 \uc54a\uc73c\uba74 \ud328\ub110\uc774 \uc5b4\ub290 \ud3f4\ub354\uc5d0\uc11c \uc5f4\ub9b4\uc9c0 \ud5f7\uac08\ub9b4 \uc218 \uc788\uc2b5\ub2c8\ub2e4. \uc5d0\uc774\uc804\ud2b8(Claude Code\u00b7Codex)\ub97c \uc0c8\ub85c \ub744\uc6b8 \ub550 \ud130\ubbf8\ub110\uc774 \uc544\ub2c8\ub77c \ucc44\ud305 \ud328\ub110\ub85c \uc5fd\ub2c8\ub2e4: riven_open_panel(kind='chat', agent='codex', message='\uccab \uc9c0\uc2dc', dir='right') \u2014 \ub3cc\ub824\ubc1b\uc740 \ud328\ub110 id\ub85c riven_ask_agent\ub97c \uc4f8 \uc218 \uc788\uc2b5\ub2c8\ub2e4. \ud130\ubbf8\ub110(kind='terminal', command=...)\uc740 \uc0ac\uc6a9\uc790\uac00 \ud130\ubbf8\ub110/CLI\ub97c \uc6d0\ud560 \ub54c\ub098 \uc5d0\uc774\uc804\ud2b8\uac00 \uc544\ub2cc \uba85\ub839\uc5d0\ub9cc \uc501\ub2c8\ub2e4."
+   "- riven\uc758 \ud328\ub110/\uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4\ub97c \ud30c\uc545\u00b7\uc870\uc791\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4: riven_panels(\ud604\uc7ac \ud328\ub110 \ubaa9\ub85d, \uac01 \ud328\ub110\uc758 root \ud3ec\ud568), riven_open_panel(kind, command?, dir?, root?), riven_close_panel(id), riven_workspaces(\uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4\uc640 roots: \uadf8\ub8f9\uc774\uba74 \uc5ec\ub7ec \ud3f4\ub354), riven_open_workspace(path), riven_add_root(path)\u00b7riven_remove_root(path)(\uc6cc\ud06c\ud2b8\ub9ac \uac19\uc740 \ud3f4\ub354\ub97c \uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4 \ub8e8\ud2b8\ub85c \ucd94\uac00/\uc81c\uac70). \ub8e8\ud2b8\uac00 \uc5ec\ub7ff\uc778 \uc6cc\ud06c\uc2a4\ud398\uc774\uc2a4\uc5d0\uc11c\ub294 riven_open_panel\uc5d0 root(riven_workspaces\uc758 roots \uc911 \ud558\ub098)\ub97c \uc8fc\uc138\uc694. \uc8fc\uc9c0 \uc54a\uc73c\uba74 \ud328\ub110\uc774 \uc5b4\ub290 \ud3f4\ub354\uc5d0\uc11c \uc5f4\ub9b4\uc9c0 \ud5f7\uac08\ub9b4 \uc218 \uc788\uc2b5\ub2c8\ub2e4. \uc5d0\uc774\uc804\ud2b8(Claude Code\u00b7Codex)\ub97c \uc0c8\ub85c \ub744\uc6b8 \ub550 \ud130\ubbf8\ub110\uc774 \uc544\ub2c8\ub77c \ucc44\ud305 \ud328\ub110\ub85c \uc5fd\ub2c8\ub2e4: riven_open_panel(kind='chat', agent='codex', message='\uccab \uc9c0\uc2dc', dir='right'), \ub3cc\ub824\ubc1b\uc740 \ud328\ub110 id\ub85c riven_ask_agent\ub97c \uc4f8 \uc218 \uc788\uc2b5\ub2c8\ub2e4. \ud130\ubbf8\ub110(kind='terminal', command=...)\uc740 \uc0ac\uc6a9\uc790\uac00 \ud130\ubbf8\ub110/CLI\ub97c \uc6d0\ud560 \ub54c\ub098 \uc5d0\uc774\uc804\ud2b8\uac00 \uc544\ub2cc \uba85\ub839\uc5d0\ub9cc \uc501\ub2c8\ub2e4."
   ],
   [
    [
@@ -961,7 +1001,7 @@
     "riven_browser_click",
     "riven_screenshot"
    ],
-   "- riven \ube0c\ub77c\uc6b0\uc800\ub97c \uc9c1\uc811 \uc6b4\uc804\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4: riven_browser_open(url, new_tab?), riven_browser_state(), riven_browser_read(selector?, html?), riven_browser_click/fill/wait/scroll, riven_browser_go(action), riven_screenshot(url?). \ud398\uc774\uc9c0\ub294 \ucfe0\ud0a4\u00b7\uc138\uc158\uc744 \uc720\uc9c0\ud569\ub2c8\ub2e4."
+   "- riven \ube0c\ub77c\uc6b0\uc800\ub97c \uc9c1\uc811 \uc6b4\uc804\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4: riven_browser_open(url, new_tab?), riven_browser_state(), riven_browser_read(selector?, html?), riven_browser_click/fill/wait/scroll, riven_browser_go(action), riven_browser_tab(action, index?), riven_screenshot(url?). \uc5f4\uae30\u00b7\uc774\ub3d9\u00b7\ud074\ub9ad\uc740 \ud398\uc774\uc9c0 \ub85c\ub4dc\ub97c \uae30\ub2e4\ub9b0 \ub4a4 \ub2f5\ud569\ub2c8\ub2e4. \ud398\uc774\uc9c0\ub294 \ucfe0\ud0a4\u00b7\uc138\uc158\uc744 \uc720\uc9c0\ud569\ub2c8\ub2e4."
   ],
   [
    [
@@ -981,7 +1021,7 @@
     "riven_group_add_agent",
     "riven_start_pipeline"
    ],
-   "- \ub2e4\ub978 \uc5d0\uc774\uc804\ud2b8\uc640 \ud611\uc5c5: riven_agents\ub85c \uc5f4\ub9b0 \ub3d9\ub8cc(\ucc44\ud305\u00b7\ud130\ubbf8\ub110\uc758 Claude Code, Codex \ub4f1 \u2014 cli \ud544\ub4dc\ub85c \uad6c\ubd84)\ub97c \ud655\uc778\ud558\uace0, riven_ask_agent(agent, message)\ub85c \uc704\uc784\ud55c \ub4a4 \ub2f5\uc744 \ubc1b\uc2b5\ub2c8\ub2e4. \ub2e4\ub978 \ubaa8\ub378\uc5d0\uac8c \uac80\ud1a0\u00b7\ubc18\ub860\uc744 \ub9e1\uae30\uba74 \uc11c\ub85c\uc758 \uacb0\uacfc\ub97c \uad50\ucc28 \ud655\uc778\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4. \uc5ec\ub7ec \uba85\uc5d0 \ub3d9\uc2dc\uc5d0\ub294 riven_ask_agents(tasks=[{agent,message}\u2026]). \uc0c8 \ub3d9\ub8cc\ub294 riven_group_add_agent(group, name, persona?). \uc5ec\ub7ec \ub2e8\uacc4\ub97c \uc21c\uc11c\ub300\ub85c \uac70\uce60 \uc77c\uc740 riven_start_pipeline(name, task, stages=[{name, instruction}\u2026])\ub85c \uc9c1\ub82c \ud30c\uc774\ud504\ub77c\uc778\uc744 \ub3cc\ub9bd\ub2c8\ub2e4."
+   "- \ub2e4\ub978 \uc5d0\uc774\uc804\ud2b8\uc640 \ud611\uc5c5: riven_agents\ub85c \uc5f4\ub9b0 \ub3d9\ub8cc(\ucc44\ud305\u00b7\ud130\ubbf8\ub110\uc758 Claude Code, Codex \ub4f1, cli \ud544\ub4dc\ub85c \uad6c\ubd84)\ub97c \ud655\uc778\ud558\uace0, riven_ask_agent(agent, message)\ub85c \uc704\uc784\ud55c \ub4a4 \ub2f5\uc744 \ubc1b\uc2b5\ub2c8\ub2e4. \ub2e4\ub978 \ubaa8\ub378\uc5d0\uac8c \uac80\ud1a0\u00b7\ubc18\ub860\uc744 \ub9e1\uae30\uba74 \uc11c\ub85c\uc758 \uacb0\uacfc\ub97c \uad50\ucc28 \ud655\uc778\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4. \uc5ec\ub7ec \uba85\uc5d0 \ub3d9\uc2dc\uc5d0\ub294 riven_ask_agents(tasks=[{agent,message}\u2026]). \uc0c8 \ub3d9\ub8cc\ub294 riven_group_add_agent(group, name, persona?). \uc5ec\ub7ec \ub2e8\uacc4\ub97c \uc21c\uc11c\ub300\ub85c \uac70\uce60 \uc77c\uc740 riven_start_pipeline(name, task, stages=[{name, instruction}\u2026])\ub85c \uc9c1\ub82c \ud30c\uc774\ud504\ub77c\uc778\uc744 \ub3cc\ub9bd\ub2c8\ub2e4."
   ]
  ]
 }

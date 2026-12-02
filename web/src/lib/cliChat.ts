@@ -43,6 +43,8 @@ export interface CliState {
   terminal: boolean
   /** Stopped for being idle; the next message resumes it. */
   parked?: boolean
+  /** The next prompt the CLI suggests in its idle input box. */
+  suggestion?: string | null
   /** The permission mode the CLI reports (hooks), else the one asked for. */
   mode?: string | null
   /** The model the process was started with (null: the account default). */
@@ -99,6 +101,8 @@ export type CliEvent = { key: string } & (
   | { kind: 'agents'; agents: AgentProgress[] }
   | { kind: 'meta'; title: string | null }
   | { kind: 'exit'; code: number }
+  // The page's own: a message handed to the CLI, shown at once (see CliModel.pending).
+  | { kind: 'sent'; id: string; text: string }
   // A turn ended (Stop hook, interrupt, the CLI exiting mid-turn): what it
   // answered, for whoever asked (state/cliChats).
   | { key: string; kind: 'settle' }
@@ -116,6 +120,21 @@ export interface CliModel {
   agents: Record<string, AgentProgress>
   title: string | null
   notices: { level: string; text: string; at: number }[]
+  /**
+   * Messages sent and not yet in the transcript. The CLI has to be typed to,
+   * take the prompt and write its record before the transcript shows it,
+   * which is most of a second; the message is drawn from here meanwhile.
+   */
+  pending: { id: string; text: string }[]
+}
+
+const squash = (s: string): string => s.replace(/\s+/g, ' ').trim()
+const sameText = (a: string, b: string): boolean => squash(a) === squash(b)
+
+/** The transcript's items with the messages still on their way drawn after them. */
+export function withPending(m: CliModel): CliItem[] {
+  if (!m.pending.length) return m.items
+  return [...m.items, ...m.pending.map((p): CliItem => ({ kind: 'user', key: `pending:${p.id}`, text: p.text, command: null, images: 0 }))]
 }
 
 export const initialModel = (): CliModel => ({
@@ -127,7 +146,8 @@ export const initialModel = (): CliModel => ({
   questions: [],
   agents: {},
   title: null,
-  notices: []
+  notices: [],
+  pending: []
 })
 
 const MAX_NOTICES = 20
@@ -146,16 +166,23 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
   switch (e.kind) {
     case 'items': {
       if (e.reset) {
+        // A reload can already hold a message still shown as pending: the last
+        // thing the person said in it is that message, or it has not landed.
+        const last = [...e.items].reverse().find((i) => i.kind === 'user')
+        const pending = last && last.kind === 'user' ? m.pending.filter((p) => !sameText(p.text, last.text)) : m.pending
         // The transcript was reloaded while a reply was on screen as the preview: keep the
         // preview and hide its transcript copy, as an append would, so it is never shown twice.
-        if (m.preview == null) return { ...m, items: e.items }
-        return { ...m, items: e.items, previewHides: replyOf(e.items).keys }
+        if (m.preview == null) return { ...m, items: e.items, pending }
+        return { ...m, items: e.items, pending, previewHides: replyOf(e.items).keys }
       }
       // An append can repeat keys after a reattach race; keep the first.
       const seen = new Set(m.items.map((i) => i.key))
       const fresh = e.items.filter((i) => !seen.has(i.key))
       if (!fresh.length) return m
       const items = [...m.items, ...fresh]
+      // Messages land in the order they were sent: each one takes the oldest pending.
+      const landed = fresh.filter((i) => i.kind === 'user').length
+      if (landed && m.pending.length) m = { ...m, pending: m.pending.slice(landed) }
       if (m.preview == null) return { ...m, items }
       // The reply on screen is the preview. Its transcript copy lands now: keep the
       // preview until it has been drawn out (LivePreview), and hide the copy until
@@ -189,6 +216,8 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
     }
     case 'settle':
       return { ...m, preview: null, previewHides: [] }
+    case 'sent':
+      return { ...m, pending: [...m.pending, { id: e.id, text: e.text }] }
     case 'preview':
       if (m.preview === e.text) return m
       // A new streamed message: whatever the old one left hidden goes back in order.
@@ -215,9 +244,10 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
     case 'meta':
       return m.title === e.title ? m : { ...m, title: e.title }
     case 'exit':
-      return { ...m, state: { ...m.state, busy: false, dead: true }, preview: null, permissions: [], questions: [] }
+      return { ...m, state: { ...m.state, busy: false, dead: true }, preview: null, permissions: [], questions: [], pending: [] }
+    // The turn is over: a message that has not landed by now will not.
     case 'turnDone':
-      return m
+      return m.pending.length ? { ...m, pending: [] } : m
   }
 }
 
@@ -236,12 +266,83 @@ export type Block =
   | { kind: 'note'; key: string; level: string; text: string }
   | { kind: 'compact'; key: string; trigger: string; preTokens: number }
 
+/**
+ * What a turn draws: a block, or a run of tool calls folded into one row.
+ * `tail`: the run is the last thing in the turn (so, in a turn still running,
+ * where the work is now).
+ */
+export type Unit = { kind: 'block'; block: Block } | { kind: 'tools'; key: string; tools: Extract<Block, { kind: 'tool' }>[]; tail: boolean }
+
+/** Two calls in a row are already a run: one row, the calls inside it. */
+export const TOOL_FOLD_MIN = 2
+
+const isSubagent = (name: string): boolean => name === 'Agent' || name === 'Task'
+
+/**
+ * A turn's blocks with each run of consecutive tool calls folded into one
+ * unit. Subagent calls stay out (they carry their own progress), and thinking
+ * that was withheld (no text, so no row) does not break a run.
+ */
+export function foldTools(blocks: Block[]): Unit[] {
+  const out: Unit[] = []
+  let run: Extract<Block, { kind: 'tool' }>[] = []
+  const flush = (tail: boolean): void => {
+    if (run.length >= TOOL_FOLD_MIN) out.push({ kind: 'tools', key: `fold:${run[0].tool.key}`, tools: run, tail })
+    else for (const b of run) out.push({ kind: 'block', block: b })
+    run = []
+  }
+  for (const b of blocks) {
+    if (b.kind === 'tool' && !isSubagent(b.tool.name)) {
+      run.push(b)
+      continue
+    }
+    if (b.kind === 'thinking' && !b.text) continue
+    flush(false)
+    out.push({ kind: 'block', block: b })
+  }
+  flush(true)
+  return out
+}
+
+/**
+ * The call a folded run shows on its row: the one running, or, in a turn
+ * still going, the one it just made (the next has not been written yet).
+ */
+export function currentTool(tools: Extract<Block, { kind: 'tool' }>[], live: boolean): Extract<Block, { kind: 'tool' }> | null {
+  return tools.find((b) => !b.tool.result) ?? (live ? tools[tools.length - 1] : null)
+}
+
+/** A tool's name as read: an MCP tool without its "mcp__server__" prefix. */
+export const toolLabel = (name: string): string => name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '')
+
+/** What a folded run was made of, most used first: [name, how many]. */
+export function toolTally(tools: Extract<Block, { kind: 'tool' }>[]): [string, number][] {
+  const n = new Map<string, number>()
+  for (const b of tools) n.set(toolLabel(b.tool.name), (n.get(toolLabel(b.tool.name)) ?? 0) + 1)
+  return [...n].sort((a, b) => b[1] - a[1])
+}
+
+/**
+ * A subagent's step ("Read: /a/long/path/file.ts") short enough for one line
+ * of a strip: a path keeps its last two parts, where the name is.
+ */
+export function shortStep(step: string): string {
+  const i = step.indexOf(': ')
+  if (i < 0) return step
+  const arg = step.slice(i + 2)
+  if (!/^[~/][^\s]*$/.test(arg)) return step
+  const parts = arg.split('/').filter(Boolean)
+  return `${step.slice(0, i)} ${parts.length > 2 ? '…/' + parts.slice(-2).join('/') : arg}`
+}
+
 export interface Usage {
   requests: number
   input: number
   cacheWrite: number
   cacheRead: number
   output: number
+  /** The prompt of the turn's last request: how large the conversation is now. */
+  context: number
 }
 
 export interface Turn {
@@ -291,8 +392,13 @@ export function buildTurns(items: CliItem[]): Turn[] {
         break
       }
       case 'usage': {
-        const u = t.usage ?? (t.usage = { requests: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0 })
+        const u = t.usage ?? (t.usage = { requests: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, context: 0 })
         u.requests += 1
+        // Every request sends the whole conversation again (read from the
+        // cache), so the reads summed over a turn are the conversation times
+        // the number of requests. The size of the last one is how full the
+        // context is.
+        u.context = it.input + it.cacheRead + it.cacheWrite
         u.input += it.input
         u.cacheWrite += it.cacheWrite
         u.cacheRead += it.cacheRead
@@ -337,7 +443,8 @@ export function toolSummary(name: string, input: unknown): string {
 export function tokens(n: number): string {
   if (n < 1000) return String(n)
   if (n < 100_000) return `${(n / 1000).toFixed(1)}k`
-  return `${Math.round(n / 1000)}k`
+  if (n < 1_000_000) return `${Math.round(n / 1000)}k`
+  return `${(n / 1_000_000).toFixed(1)}M`
 }
 
 /**

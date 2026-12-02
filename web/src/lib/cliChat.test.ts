@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
+  currentTool,
+  foldTools,
+  toolLabel,
+  toolTally,
+  shortStep,
+  type Unit,
+  type Block,
+  withPending,
+  type CliModel,
   buildTurns,
   canSendQueued,
   lineDiff,
@@ -90,7 +99,7 @@ describe('buildTurns', () => {
     expect(t.blocks.map((b) => b.kind)).toEqual(['thinking', 'tool', 'text'])
     const tool = t.blocks[1]
     expect(tool.kind === 'tool' && tool.tool.result?.text).toBe('File created')
-    expect(t.usage).toEqual({ requests: 2, input: 4, cacheWrite: 105, cacheRead: 1900, output: 33 })
+    expect(t.usage).toMatchObject({ requests: 2, input: 4, cacheWrite: 105, cacheRead: 1900, output: 33 })
     expect(t.durationMs).toBe(1200)
   })
 
@@ -315,5 +324,86 @@ describe('live preview covers the whole reply', () => {
     m = reduce(m, { key: K, kind: 'items', reset: false, items: [{ key: 'a2', kind: 'text', msgId: 'm', text: 'second' }] } as never)
     expect(m.preview).toBe('first\n\nsecond')
     expect(m.previewHides).toEqual(['a1', 'a2'])
+  })
+})
+
+describe('pending messages', () => {
+  const user = (key: string, text: string): CliItem => ({ kind: 'user', key, text, command: null, images: 0 })
+  const sent = (m: CliModel, id: string, text: string): CliModel => reduce(m, { key: 'k', kind: 'sent', id, text })
+  it('shows a sent message until the transcript has it', () => {
+    let m = sent(initialModel(), 'a', 'hello')
+    expect(withPending(m).map((i) => i.key)).toEqual(['pending:a'])
+    m = reduce(m, { key: 'k', kind: 'items', reset: false, items: [user('u1', 'hello')] })
+    expect(m.pending).toEqual([])
+    expect(withPending(m).map((i) => i.key)).toEqual(['u1'])
+  })
+  it('takes them in order, and a reload only takes the one it holds', () => {
+    let m = sent(sent(initialModel(), 'a', 'one'), 'b', 'two')
+    m = reduce(m, { key: 'k', kind: 'items', reset: false, items: [user('u1', 'one')] })
+    expect(m.pending.map((p) => p.id)).toEqual(['b'])
+    m = reduce(m, { key: 'k', kind: 'items', reset: true, items: [user('u0', 'old'), user('u1', 'one')] })
+    expect(m.pending.map((p) => p.id)).toEqual(['b'])
+    m = reduce(m, { key: 'k', kind: 'items', reset: true, items: [user('u1', 'one'), user('u2', ' two\n')] })
+    expect(m.pending).toEqual([])
+  })
+  it('lets go of what never landed when the turn ends', () => {
+    const m = reduce(sent(initialModel(), 'a', 'x'), { key: 'k', kind: 'turnDone', reply: '', error: null, interrupted: false })
+    expect(m.pending).toEqual([])
+  })
+})
+
+describe('folding tool calls', () => {
+  const tool = (i: number, name = 'Read', done = true): Block => ({
+    kind: 'tool',
+    tool: { key: `t${i}`, toolId: `id${i}`, name, input: {}, result: done ? { text: '', isError: false } : null }
+  })
+  type ToolBlock = Extract<Block, { kind: 'tool' }>
+  const text = (k: string): Block => ({ kind: 'text', key: k, text: 'x' })
+  const shape = (u: Unit[]): string => u.map((x) => (x.kind === 'tools' ? `[${x.tools.length}${x.tail ? '!' : ''}]` : x.block.kind[0])).join('')
+  it('folds two or more in a row, and leaves one alone', () => {
+    expect(shape(foldTools([tool(1), text('a')]))).toBe('tt')
+    expect(shape(foldTools([tool(1), tool(2), text('a'), tool(3), tool(4), tool(5)]))).toBe('[2]t[3!]')
+  })
+  it('keeps its identity as the run grows', () => {
+    const run = [1, 2, 3].map((i) => tool(i))
+    expect((foldTools(run.slice(0, 2))[0] as { key: string }).key).toBe((foldTools(run)[0] as { key: string }).key)
+  })
+  it('does not fold subagents, and withheld thinking does not break a run', () => {
+    const blocks = [tool(1), { kind: 'thinking', key: 'k', text: '' } as Block, tool(2), tool(3, 'Agent'), tool(4)]
+    expect(shape(foldTools(blocks))).toBe('[2]tt')
+  })
+  it('shows the call in hand', () => {
+    const run = [tool(1), tool(2, 'Bash', false), tool(3, 'Grep', false)] as ToolBlock[]
+    expect(currentTool(run, false)?.tool.name).toBe('Bash')
+    const done = [tool(1), tool(2, 'Bash')] as ToolBlock[]
+    expect(currentTool(done, true)?.tool.name).toBe('Bash')
+    expect(currentTool(done, false)).toBeNull()
+  })
+  it('says what a run was made of', () => {
+    expect(toolTally([tool(1), tool(2), tool(3, 'Bash'), tool(4)] as ToolBlock[])).toEqual([
+      ['Read', 3],
+      ['Bash', 1]
+    ])
+  })
+  it('drops the server prefix of an MCP tool', () => {
+    expect(toolLabel('mcp__riven__riven_add_root')).toBe('riven_add_root')
+    expect(toolLabel('mcp__claude_ai_Notion__notion-search')).toBe('notion-search')
+    expect(toolLabel('Bash')).toBe('Bash')
+  })
+  it('keeps the file name of a long path in a step', () => {
+    expect(shortStep('Read: /a/b/c/src/README.md')).toBe('Read …/src/README.md')
+    expect(shortStep('Bash: sleep 4')).toBe('Bash: sleep 4')
+    expect(shortStep('SubagentHandback')).toBe('SubagentHandback')
+  })
+})
+
+describe('turn usage', () => {
+  it('reports the size of the last request, not the reads of all of them', () => {
+    const usage = (key: string, read: number): CliItem => ({ kind: 'usage', key, msgId: key, model: 'm', input: 2, cacheWrite: 1000, cacheRead: read, output: 100 })
+    const [turn] = buildTurns([{ kind: 'user', key: 'u', text: 'hi', command: null, images: 0 }, usage('a', 450_000), usage('b', 460_000)])
+    expect(turn.usage?.cacheRead).toBe(910_000)
+    expect(turn.usage?.context).toBe(461_002)
+    expect(tokens(4_918_000)).toBe('4.9M')
+    expect(tokens(461_002)).toBe('461k')
   })
 })

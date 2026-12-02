@@ -6203,24 +6203,33 @@ select.ui-select {
    scrolled out of the transcript is still accounted for. */
 .chat-agents-live {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 4px;
-  padding: 4px 10px 0;
+  padding: 6px 10px 0;
 }
+/* One running subagent a row: its name, what it is doing now, how many steps
+   and for how long. Its card is back in the conversation, long scrolled away. */
 .cal-item {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  padding: 2px 8px;
-  border: 1px solid var(--accent-border);
-  border-radius: 999px;
-  background: var(--accent-muted);
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
   color: var(--fg-dim);
-  font-size: var(--text-2xs);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
   cursor: pointer;
 }
+.cal-item > svg {
+  flex: 0 0 auto;
+}
 .cal-item:hover {
+  background: var(--hover);
   color: var(--fg);
 }
 /* Gone quiet: still listed, but no longer claiming to be busy. */
@@ -6230,20 +6239,36 @@ select.ui-select {
   opacity: 0.8;
 }
 .cal-label {
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 220px;
+  max-width: 55%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--fg);
+  font-weight: 600;
+}
+.cal-step {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
 }
 .cal-steps {
   font-family: var(--font-mono);
   opacity: 0.7;
 }
+.cal-steps,
+.cal-time {
+  flex: 0 0 auto;
+}
 .cal-time {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  color: var(--accent);
+  color: var(--fg);
 }
 .cal-item.quiet .cal-time {
   color: var(--fg-dim);

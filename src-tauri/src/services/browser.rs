@@ -1238,10 +1238,33 @@ mod rt {
     Some(format!("data:image/png;base64,{}", b64.as_str()?))
   }
 
+  /// The size a page is drawn at for a capture while its view is not on screen.
+  const OFFSCREEN: (f64, f64) = (1280.0, 800.0);
+
   pub fn capture(id: &str) -> Value {
-    let Some((label, zoom)) = state().lock().unwrap().tabs.get(id).map(|t| (t.label.clone(), t.zoom)) else {
+    let Some((label, zoom, shown)) =
+      state().lock().unwrap().tabs.get(id).map(|t| (t.label.clone(), t.zoom, t.sent.starts_with('1')))
+    else {
       return Value::Null;
     };
+    // A view that is not on screen (its panel is a background tab, its
+    // workspace is not the one showing, a dialog is over it) is hidden and may
+    // still be the 1x1 it was created at, so the capture came back as a 1x1
+    // image. Give it a real size first. It stays hidden: nothing appears on
+    // screen, and the panel's next sync places it as usual.
+    if !shown {
+      let small = native("bv.frame", json!({ "label": label }))
+        .ok()
+        .is_none_or(|f| f.get("width").and_then(Value::as_f64).unwrap_or(0.0) < 64.0);
+      if small {
+        let _ = native(
+          "bv.bounds",
+          json!({ "label": label, "x": 0.0, "y": 0.0, "width": OFFSCREEN.0, "height": OFFSCREEN.1 }),
+        );
+        // The page lays out at the new size on its next frame.
+        std::thread::sleep(Duration::from_millis(250));
+      }
+    }
     snapshot(&label, None, zoom).map(Value::String).unwrap_or(Value::Null)
   }
 

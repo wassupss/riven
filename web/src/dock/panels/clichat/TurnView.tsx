@@ -1,5 +1,5 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
-import { Ban, CheckCircle2, ChevronDown, Clock, FileText, Forward, Wrench, XCircle } from 'lucide-react'
+import { Ban, CheckCircle2, ChevronDown, Clock, FileText, Forward, Loader2, Wrench, XCircle } from 'lucide-react'
 import Markdown from '../../../components/Markdown'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Badge } from '@/components/ui/badge'
@@ -11,6 +11,10 @@ import { toolOutcome, type ToolOutcome } from '../../../lib/toolOutcome'
 import { wakeNotices } from '../../../state/cliChats'
 import { ChatCode, CopyBtn } from '../chatkit/Code'
 import {
+  currentTool,
+  foldTools,
+  toolLabel,
+  toolTally,
   recordOf,
   tokens,
   toolCode,
@@ -139,7 +143,7 @@ const ToolRowView = memo(function ToolRowView({
     <Collapsible className={`cli-chat-tool ${state}`} data-agent-id={isAgent ? tool.toolId : undefined}>
       <CollapsibleTrigger className="cli-chat-tool-trigger">
         <Wrench size={13} className="cli-chat-tool-icon" aria-hidden />
-        <span className="cli-chat-tool-name">{tool.name}</span>
+        <span className="cli-chat-tool-name" title={tool.name}>{toolLabel(tool.name)}</span>
         {summary && <span className="cli-chat-tool-arg">{summary}</span>}
         <Badge variant="default" className={`cli-chat-tool-badge ${state}`}>
           {state === 'running' ? <Clock size={11} /> : state === 'error' ? <XCircle size={11} /> : state === 'cancelled' || state === 'denied' ? <Ban size={11} /> : <CheckCircle2 size={11} />}
@@ -164,12 +168,73 @@ const ToolRowView = memo(function ToolRowView({
   )
 })
 
+// A run of tool calls as one row. While the turn works through it, the row
+// shows the call in hand; done, what the run was made of. Open, it is the
+// calls themselves, as rows.
+const ToolFold = memo(function ToolFold({
+  tools,
+  live
+}: {
+  tools: Extract<Block, { kind: 'tool' }>[]
+  /** The turn is still running and this run is where it is. */
+  live: boolean
+}): JSX.Element {
+  const t = useT()
+  const failed = tools.filter((b) => b.tool.result?.isError).length
+  const cur = currentTool(tools, live)
+  const running = !!cur && !cur.tool.result
+  const arg = cur ? toolSummary(cur.tool.name, cur.tool.input) : ''
+  return (
+    <Collapsible className={`cli-chat-tool cli-chat-toolfold${running ? ' running' : ''}`}>
+      <CollapsibleTrigger className="cli-chat-tool-trigger" title={t('clichat.toolFold', { n: tools.length })}>
+        {cur ? (
+          <Loader2 size={13} className="cli-chat-tool-icon spin" aria-hidden />
+        ) : failed > 0 ? (
+          <XCircle size={13} className="cli-chat-tool-icon cli-chat-toolfold-bad" aria-hidden />
+        ) : (
+          <CheckCircle2 size={13} className="cli-chat-tool-icon" aria-hidden />
+        )}
+        {cur ? (
+          // In hand: the call itself, and how far into the run it is.
+          <>
+            <span className="cli-chat-tool-name chat-shimmer-text">{toolLabel(cur.tool.name)}</span>
+            <span className="cli-chat-tool-arg cli-chat-toolfold-fill">{arg}</span>
+            <span className="cli-chat-toolfold-n">{tools.length}</span>
+          </>
+        ) : (
+          // Done: what it was made of, a chip for each kind of call.
+          <span className="cli-chat-toolfold-chips cli-chat-toolfold-fill">
+            {toolTally(tools).map(([name, n]) => (
+              <span key={name} className="cli-chat-toolfold-chip">
+                {name}
+                {n > 1 && <b>{n}</b>}
+              </span>
+            ))}
+          </span>
+        )}
+        {failed > 0 && (
+          <Badge variant="default" className="cli-chat-tool-badge error">
+            {t('clichat.toolFoldFailed', { n: failed })}
+          </Badge>
+        )}
+        <ChevronDown size={13} className="cli-chat-chev" aria-hidden />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="cli-chat-toolfold-body">
+        {tools.map((b) => (
+          <ToolRowView key={b.tool.key} block={b} />
+        ))}
+      </CollapsibleContent>
+    </Collapsible>
+  )
+})
+
 export const TurnView = memo(function TurnView({
   chatKey,
   turn,
   agents,
   hidden,
-  tail
+  tail,
+  live
 }: {
   chatKey: string
   turn: Turn
@@ -178,6 +243,8 @@ export const TurnView = memo(function TurnView({
   hidden?: ReadonlySet<string>
   /** The live preview of the reply in flight: drawn where its transcript text goes. */
   tail?: ReactNode
+  /** The turn is still running: a folded run at its end shows the call in hand. */
+  live?: boolean
 }): JSX.Element {
   const t = useT()
   // The turn's answer, for the copy button.
@@ -190,7 +257,10 @@ export const TurnView = memo(function TurnView({
       {turn.user && <UserBubble chatKey={chatKey} user={turn.user} />}
       {(turn.blocks.length > 0 || turn.usage || tail) && (
         <div className="chat-turn assistant cli-chat-assistant">
-          {turn.blocks.map((b) => {
+          {foldTools(turn.blocks).map((u) => {
+            // In flight only while nothing follows it: once the reply streams, the run is behind it.
+            if (u.kind === 'tools') return <ToolFold key={u.key} tools={u.tools} live={!!live && u.tail && !tail} />
+            const b = u.block
             switch (b.kind) {
               case 'text':
                 if (hidden?.has(b.key)) return null
@@ -217,26 +287,45 @@ export const TurnView = memo(function TurnView({
                 return <ToolRowView key={b.tool.key} block={b} agent={agent} />
               }
               case 'note':
+                // What the CLI wrote for the model when it compacted (a page of
+                // English): there to be opened, not read on the way past.
+                if (b.level === 'summary')
+                  return (
+                    <Reasoning key={b.key} className="cli-chat-thinking">
+                      <ReasoningTrigger label={t('clichat.compactSummary')} />
+                      <ReasoningContent className="cli-chat-thinking-body">{b.text}</ReasoningContent>
+                    </Reasoning>
+                  )
                 return (
                   <CliNote key={b.key} level={b.level}>
-                    {b.text}
+                    {b.level === 'interrupted' ? t('clichat.interrupted') : b.text}
                   </CliNote>
                 )
               case 'compact':
                 return (
                   <div key={b.key} className="cli-chat-compact">
-                    {t('clichat.compact', { trigger: b.trigger, tokens: tokens(b.preTokens) })}
+                    {t('clichat.compact', {
+                      trigger: t(b.trigger === 'manual' ? 'clichat.compact.manual' : 'clichat.compact.auto'),
+                      tokens: tokens(b.preTokens)
+                    })}
                   </div>
                 )
             }
           })}
           {tail}
           {turn.usage && (
-            <div className="cli-chat-usage">
-              {t('clichat.usage', {
-                n: turn.usage.requests,
+            <div
+              className="cli-chat-usage"
+              // The cache figures are sums over the turn's requests: what was billed, not a size.
+              title={t('clichat.usageDetail', {
                 read: tokens(turn.usage.cacheRead),
                 write: tokens(turn.usage.cacheWrite),
+                input: tokens(turn.usage.input)
+              })}
+            >
+              {t('clichat.usage', {
+                n: turn.usage.requests,
+                context: tokens(turn.usage.context),
                 out: tokens(turn.usage.output)
               })}
               {turn.durationMs != null && ` · ${(turn.durationMs / 1000).toFixed(1)}s`}

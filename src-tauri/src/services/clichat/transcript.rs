@@ -90,6 +90,11 @@ pub struct Store {
   recs: HashMap<String, Rec>,
   /// The newest main-chain record: the end of the conversation on screen.
   leaf: Option<String>,
+  /// Tool results by the record they answer. Calls made in parallel are
+  /// chained one after another, but each result hangs off its own call, so
+  /// all but the last are off the chain from the leaf: the call then looked
+  /// as if it never finished.
+  side_results: HashMap<String, Vec<String>>,
   /// Records seen since the last branch() (cheap "anything new?" check).
   dirty: bool,
   custom_title: Option<String>,
@@ -181,6 +186,33 @@ fn user_text_items(uuid: &str, text: &str, images: u32, out: &mut Vec<Item>) {
   if t.starts_with("<task-notification>") {
     let summary = tag(t, "summary").or_else(|| tag(t, "status")).unwrap_or("task finished").trim();
     out.push(Item::Note { key: key(n), level: "task".into(), text: cut(summary, MAX_RESULT) });
+    return;
+  }
+  // Another session's words (a subagent handing its report back, a teammate):
+  // the CLI gives them to the model wrapped in its own framing. Nobody typed
+  // them, so it is a note with the first line of what was said.
+  if t.starts_with("<agent-message") || t.starts_with("<teammate-message") {
+    let body = t.split_once('>').map(|(_, b)| b).unwrap_or("");
+    let body = body.rsplit_once("</").map(|(b, _)| b).unwrap_or(body);
+    let said = body.split_once("The report follows:").map(|(_, r)| r).unwrap_or(body);
+    let line = said.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("agent message");
+    out.push(Item::Note { key: key(n), level: "task".into(), text: cut(line, 200) });
+    return;
+  }
+  // "!cmd" typed at the prompt and what it printed.
+  if let Some(cmd) = tag(t, "bash-input") {
+    out.push(Item::User { key: key(n), text: format!("! {}", cmd.trim()), command: None, images: 0 });
+    return;
+  }
+  if t.starts_with("<bash-stdout>") || t.starts_with("<bash-stderr>") {
+    let o = [tag(t, "bash-stdout"), tag(t, "bash-stderr")].into_iter().flatten().map(str::trim).filter(|x| !x.is_empty()).collect::<Vec<_>>().join("\n");
+    if !o.is_empty() {
+      out.push(Item::Note { key: key(n), level: "command".into(), text: cut(&o, MAX_RESULT) });
+    }
+    return;
+  }
+  // A reminder for the model alone.
+  if t.starts_with("<system-reminder>") && t.ends_with("</system-reminder>") {
     return;
   }
   if t.starts_with("[Request interrupted by user") {
@@ -307,7 +339,10 @@ fn parse_rec(v: &Value) -> Option<(String, Rec)> {
       Some("api_error") => items.push(api_error_note(v, key(0))),
       Some("local_command") | Some("informational") => {
         if let Some(text) = s(v, "content") {
-          let shown = tag(&text, "local-command-stdout").unwrap_or(&text).trim().to_string();
+          // The command itself (its name in tags) is drawn from its user
+          // record; a compaction has its own line (compact_boundary).
+          let shown = if text.contains("<command-name>") { "" } else { tag(&text, "local-command-stdout").unwrap_or(&text).trim() };
+          let shown = if shown.starts_with("Compacted ") { "" } else { shown }.to_string();
           if !shown.is_empty() {
             items.push(Item::Note { key: key(0), level: "command".into(), text: cut(&shown, MAX_RESULT) });
           }
@@ -383,6 +418,12 @@ impl Store {
       _ => {}
     }
     let Some((uuid, rec)) = parse_rec(&v) else { return false };
+    if let Some(p) = rec.parent.as_ref().filter(|_| !rec.items.is_empty() && rec.items.iter().all(|i| matches!(i, Item::ToolResult { .. }))) {
+      let list = self.side_results.entry(p.clone()).or_default();
+      if !list.contains(&uuid) {
+        list.push(uuid.clone());
+      }
+    }
     self.recs.insert(uuid.clone(), rec);
     self.leaf = Some(uuid);
     self.dirty = true;
@@ -400,7 +441,7 @@ impl Store {
   /// The conversation on screen: the chain from the leaf to the root, oldest
   /// first, with each API message's usage counted once.
   pub fn branch(&self) -> Vec<Item> {
-    let mut chain: Vec<&Rec> = Vec::new();
+    let mut chain: Vec<(&str, &Rec)> = Vec::new();
     let mut seen: HashSet<&str> = HashSet::new();
     let mut cur = self.leaf.as_deref();
     while let Some(id) = cur {
@@ -408,7 +449,7 @@ impl Store {
         break; // a cycle would be a corrupt file; never loop on it
       }
       let Some(r) = self.recs.get(id) else { break };
-      chain.push(r);
+      chain.push((id, r));
       cur = r.parent.as_deref().or(r.logical_parent.as_deref());
     }
     chain.reverse();
@@ -416,7 +457,7 @@ impl Store {
     // tool_use), each repeating the same usage, which must count once.
     let mut out = Vec::new();
     let mut counted: HashSet<&str> = HashSet::new();
-    for r in chain {
+    for (id, r) in chain {
       for it in &r.items {
         if let Item::Usage { msg_id, .. } = it {
           if !counted.insert(msg_id.as_str()) {
@@ -424,6 +465,12 @@ impl Store {
           }
         }
         out.push(it.clone());
+      }
+      // The results of this record's call that the chain passes by.
+      for side in self.side_results.get(id).into_iter().flatten().filter(|s| !seen.contains(s.as_str())) {
+        if let Some(sr) = self.recs.get(side) {
+          out.extend(sr.items.iter().cloned());
+        }
       }
     }
     out
@@ -581,6 +628,37 @@ pub fn turn_usage(items: &[Item]) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn the_clis_own_messages_are_not_user_bubbles() {
+    let mut out = Vec::new();
+    let msg = "<agent-message from=\"adcd\">\n[Subagent hand-back] The text below is the final report. The report follows:\n  출처: docs\n\n  (1) more\n</agent-message>";
+    user_text_items("u", msg, 0, &mut out);
+    assert!(matches!(&out[0], Item::Note { level, text, .. } if level == "task" && text == "출처: docs"));
+    user_text_items("u", "<system-reminder>\nx\n</system-reminder>", 0, &mut out);
+    assert_eq!(out.len(), 1);
+    user_text_items("u", "<bash-input>ls -la</bash-input>", 0, &mut out);
+    assert!(matches!(&out[1], Item::User { text, .. } if text == "! ls -la"));
+    user_text_items("u", "<bash-stdout>a\nb</bash-stdout><bash-stderr></bash-stderr>", 0, &mut out);
+    assert!(matches!(&out[2], Item::Note { level, text, .. } if level == "command" && text == "a\nb"));
+  }
+
+  #[test]
+  fn parallel_tool_results_are_all_kept() {
+    // Two calls in one go: the second call's record follows the first, and
+    // each result hangs off its own call (2.1.x, from a live session).
+    let mut st = Store::default();
+    for l in [
+      r#"{"type":"assistant","uuid":"a1","parentUuid":null,"message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}"#,
+      r#"{"type":"assistant","uuid":"a2","parentUuid":"a1","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"git status"}}]}}"#,
+      r#"{"type":"user","uuid":"r1","parentUuid":"a1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"docs"}]}}"#,
+      r#"{"type":"user","uuid":"r2","parentUuid":"a2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"clean"}]}}"#,
+    ] {
+      st.ingest(l);
+    }
+    let results = st.branch().iter().filter(|i| matches!(i, Item::ToolResult { .. })).count();
+    assert_eq!(results, 2);
+  }
 
   #[test]
   fn paste_markers_are_not_shown() {

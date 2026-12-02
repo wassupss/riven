@@ -66,6 +66,8 @@ const Composer = forwardRef<
     busy: boolean
     dead: boolean
     parked: boolean
+    /** The CLI's suggested next prompt: shown greyed in the empty box, Tab or Right arrow takes it (as in the CLI). */
+    suggestion?: string | null
     getTitle: () => string
     /** The CLI's mode and model picks, shown beside the send button. */
     controls?: ReactNode
@@ -73,7 +75,7 @@ const Composer = forwardRef<
     onSubmit: (msg: Outgoing, now: boolean) => void
     onStop: () => void
   }
->(function Composer({ chatKey, workspace, cli, cwd, configDir, busy, dead, parked, getTitle, controls, onSubmit, onStop }, ref): JSX.Element {
+>(function Composer({ chatKey, workspace, cli, cwd, configDir, busy, dead, parked, suggestion, getTitle, controls, onSubmit, onStop }, ref): JSX.Element {
   const t = useT()
   const [input, setInput] = useState('')
   const [atts, setAtts] = useState<Attachment[]>([])
@@ -364,7 +366,8 @@ const Composer = forwardRef<
         value={input}
         rows={1}
         disabled={dead}
-        placeholder={parked ? t('clichat.parkedPlaceholder') : t('clichat.placeholder')}
+        placeholder={suggestion || (parked ? t('clichat.parkedPlaceholder') : t('clichat.placeholder'))}
+        title={suggestion ? t('clichat.suggestionHint') : undefined}
         onChange={(e) => {
           setInput(e.target.value)
           const el = e.target
@@ -385,6 +388,13 @@ const Composer = forwardRef<
         }}
         onKeyDown={(e) => {
           if (menuKeys(e)) return
+          // The CLI's keys for its suggestion: into the box, to edit or send.
+          const plain = !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !composing.current && !e.nativeEvent.isComposing
+          if (suggestion && plain && (e.key === 'Tab' || e.key === 'ArrowRight') && !e.currentTarget.value && attsRef.current.length === 0) {
+            e.preventDefault()
+            setText(suggestion)
+            return
+          }
           if (e.key !== 'Enter' || e.shiftKey) return
           const now = e.metaKey || e.ctrlKey
           if (composing.current || e.nativeEvent.isComposing) {

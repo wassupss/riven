@@ -51,7 +51,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '패널 열기',
     en: 'Open panel',
     description:
-      "Open a panel. kind: editor|terminal|chat|search|git|explorer|preview|changes|db. For an agent use kind=chat: `agent` claude|codex, `model` (claude: opus|sonnet|haiku|fable; codex: gpt-5.6-terra|gpt-5.6-luna|gpt-5.5), `title`. `message` is sent as its first prompt without waiting; for an answer, omit it and call riven_ask_agent. Use kind=terminal with `command` only for non-agent commands or on user request. `dir`: right|below|left|above. `root`: the root folder the panel works in (a path from riven_workspaces). Required when the workspace has several roots; terminal, chat, git, search and explorer take it. Returns pane id.",
+      "Open a panel. kind: editor|terminal|chat|search|git|explorer|preview|notes|api|db. For an agent use kind=chat: `agent` claude|codex, `model` (claude: opus|sonnet|haiku|fable; codex: gpt-5.6-terra|gpt-5.6-luna|gpt-5.5), `title`. `message` is sent as its first prompt without waiting; for an answer, omit it and call riven_ask_agent. Use kind=terminal with `command` only for non-agent commands or on user request. `dir`: right|below|left|above. `root`: the root folder the panel works in (a path from riven_workspaces). Required when the workspace has several roots; terminal, chat, git, search and explorer take it. A terminal or chat answers with its pane id.",
     inputSchema: obj({ kind: str, command: str, dir: str, agent: str, model: str, message: str, title: str, root: str }, ['kind']),
     implemented: true
   },
@@ -76,8 +76,27 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     name: 'riven_open_workspace',
     ko: '워크스페이스 열기',
     en: 'Open workspace',
-    description: 'Open/switch to a workspace folder by path.',
+    description:
+      'Open a folder as a workspace, or switch to it if it is already open. This changes the workspace the user is looking at, so use it only when they ask to go there. `path` is an absolute folder path that exists.',
     inputSchema: obj({ path: str }, ['path']),
+    implemented: true
+  },
+  {
+    name: 'riven_add_root',
+    ko: '워크스페이스에 루트 폴더 추가',
+    en: 'Add a root folder',
+    description:
+      "Add a folder to a workspace's roots, so its files, git and terminals are at hand beside the workspace's own folder. Use it for a git worktree you made, or another repo the task spans. `path` is an absolute folder path that exists. `workspace` (a path from riven_workspaces) picks another open workspace; left out, it is yours. Returns the workspace's roots.",
+    inputSchema: obj({ path: str, workspace: str }, ['path']),
+    implemented: true
+  },
+  {
+    name: 'riven_remove_root',
+    ko: '워크스페이스에서 루트 폴더 제거',
+    en: 'Remove a root folder',
+    description:
+      "Take a folder out of a workspace's roots (the folder itself is not touched, and a workspace's own folder cannot be removed). `workspace` as in riven_add_root. Returns the workspace's roots.",
+    inputSchema: obj({ path: str, workspace: str }, ['path']),
     implemented: true
   },
   {
@@ -97,7 +116,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '브라우저 스크린샷',
     en: 'Browser screenshot',
     description:
-      'Capture the browser panel (optionally navigating first). Returns a PNG file path; read it with the Read tool to see the page.',
+      'Capture the page in the browser panel as a PNG and return the file path; read it with the Read tool to see the page. With `url` it goes there first and waits for the page to load. It works while the panel is behind another tab (the page is then drawn at 1280x800).',
     inputSchema: obj({ url: str }),
     implemented: true
   },
@@ -106,7 +125,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '브라우저: 열기',
     en: 'Browser: open',
     description:
-      'Open a URL in the browser panel. Set new_tab=true to keep the current page. The panel keeps cookies/session.',
+      "Open a URL in the browser panel and wait for the page to load (up to 20s; `loading` is true in the answer if it had not finished). A bare host gets http://. Set new_tab=true to keep the current page. A page that cannot be reached still answers with its URL: read it to see the error. The panel keeps cookies/session.",
     inputSchema: obj({ url: str, new_tab: bool }, ['url']),
     implemented: true
   },
@@ -115,7 +134,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '브라우저: 탭 전환/닫기',
     en: 'Browser: tabs',
     description:
-      'Switch to or close a browser tab by index (see the tabs list in riven_browser_state). action: select | close.',
+      "Switch to or close a browser tab. action: select | close. `index` is from the tabs list in riven_browser_state (the tab in front has active:true); without it the tab in front is meant.",
     inputSchema: obj({ action: str, index: num }, ['action']),
     implemented: true
   },
@@ -124,7 +143,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '브라우저: 상태 읽기',
     en: 'Browser: state',
     description:
-      'Current browser state: URL, page title, loading, back/forward availability and the open tabs.',
+      'Current browser state: URL, page title, loading, back/forward availability and the open tabs (the one in front has active:true). A link that opens a new window becomes a new tab in front.',
     inputSchema: obj({}),
     implemented: true
   },
@@ -132,7 +151,8 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     name: 'riven_browser_go',
     ko: '브라우저: 뒤로/앞으로/새로고침',
     en: 'Browser: navigate',
-    description: 'History/loading control. action: back | forward | reload | stop.',
+    description:
+      'History/loading control, waiting for the page it lands on. action: back | forward | reload | stop.',
     inputSchema: obj({ action: str }, ['action']),
     implemented: true
   },
@@ -141,7 +161,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '브라우저: 페이지 내용 읽기',
     en: 'Browser: read page',
     description:
-      "Read the current page. Without a selector you get the page's visible text; with a CSS selector you get just that element. Set html=true for markup. Long output is truncated.",
+      "Read the current page (it waits for a page that is still loading). Without a selector you get the page's visible text; with a CSS selector you get just that element, or (no match). Set html=true for markup. Output over 8000 characters is cut: narrow it with a selector. Content inside an iframe is not included.",
     inputSchema: obj({ selector: str, html: bool }),
     implemented: true
   },
@@ -149,7 +169,8 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     name: 'riven_browser_click',
     ko: '브라우저: 클릭',
     en: 'Browser: click',
-    description: 'Click the first element matching a CSS selector (scrolls it into view first).',
+    description:
+      'Click the first element matching a CSS selector (scrolled into view, with the pointer and mouse events a real click has). If the click leaves the page, it waits for the new one and names it in the answer. (no match) when nothing matches.',
     inputSchema: obj({ selector: str }, ['selector']),
     implemented: true
   },
@@ -158,7 +179,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '브라우저: 입력/제출',
     en: 'Browser: fill',
     description:
-      'Type a value into an input/textarea/select matching a CSS selector (fires input+change). Set submit=true to submit the form.',
+      "Set a form control matching a CSS selector and fire input+change (works on React-style controlled inputs). An input/textarea takes text; a select takes an option's value or label; a checkbox/radio takes true|false; a contenteditable takes text. submit=true submits its form (or presses Enter when there is none) and waits for the page it leads to.",
     inputSchema: obj({ selector: str, value: str, submit: bool }, ['selector', 'value']),
     implemented: true
   },
@@ -185,7 +206,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '브라우저: 자바스크립트 실행',
     en: 'Browser: eval JS',
     description:
-      'Run JavaScript in the current page and return its value. Prefer the specific tools above; use this only when they cannot express what you need.',
+      "Run JavaScript in the current page and return its value (an expression is awaited; a thrown error comes back as 'error: ...'). Prefer the specific tools above; use this only when they cannot express what you need. alert/confirm in the page open a dialog the user must answer, and the script waits for it.",
     inputSchema: obj({ js: str }, ['js']),
     implemented: true
   },
@@ -194,7 +215,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '에이전트 목록',
     en: 'List agents',
     description:
-      "List this workspace's agents — chat panes and terminals running a CLI agent: id, title, kind, cli (claude|codex), busy, replies (whether riven_ask_agent returns its answer). Check before delegating.",
+      "List this workspace's agents, chat panes and terminals running a CLI agent: id, title, kind, cli (claude|codex), busy, replies (whether riven_ask_agent returns its answer). Check before delegating.",
     inputSchema: obj({}),
     implemented: true
   },
@@ -203,7 +224,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '에이전트에 위임',
     en: 'Delegate to an agent',
     description:
-      "Delegate to another agent (`agent` = title or id from riven_agents). Returns its answer to THIS message (if it is mid-turn, after that turn). wait=false runs it in the background: returns at once and the answer reaches you as a new turn when done — don't poll. A terminal agent is typed into; its answer returns only if riven_agents shows replies=true. A busy one is refused — retry when idle.",
+      "Delegate to another agent (`agent` = title or id from riven_agents). Returns its answer to THIS message (if it is mid-turn, after that turn). wait=false runs it in the background: returns at once and the answer reaches you as a new turn when done, don't poll. A terminal agent is typed into; its answer returns only if riven_agents shows replies=true. A busy one is refused, retry when idle.",
     inputSchema: obj({ agent: str, message: str, wait: bool }, ['agent', 'message']),
     implemented: true
   },
@@ -286,7 +307,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     en: 'Read the goal board',
     description:
       'The whole board: the goal, what finished looks like, every post so far (who, which round, ' +
-      'what kind) and the members. This is how a member catches up — nobody has to be told what the ' +
+      'what kind) and the members. This is how a member catches up, nobody has to be told what the ' +
       'others said.',
     inputSchema: obj({ goal_id: str }, ['goal_id']),
     implemented: true
@@ -315,7 +336,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     en: 'Close the goal',
     description:
       'Declare it settled: `summary` is the conclusion, and it goes on the board (and into the ' +
-      "goal's `artifact` file, if it was given one). Close it when done_when holds — nothing else " +
+      "goal's `artifact` file, if it was given one). Close it when done_when holds, nothing else " +
       'ends a goal except the user stopping it.',
     inputSchema: obj({ goal_id: str, summary: str }, ['goal_id', 'summary']),
     implemented: true
@@ -361,7 +382,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '메모 쓰기',
     en: 'Write note',
     description:
-      'Write a SCRATCH note (Notes panel, NOT a repo file) so the user can see it. Creates a new note, or replaces `note` if given. For working notes/summaries. To document into the repo, use riven_doc_write.',
+      "Write a SCRATCH note (Notes panel, NOT a repo file) so the user can see it. Creates a new note and answers with its id; pass that id (or the note's title) as `note` to replace it instead. For working notes/summaries. To document into the repo, use riven_doc_write.",
     inputSchema: obj({ title: str, body: str, note: str }, ['title', 'body']),
     implemented: true
   },
@@ -481,12 +502,12 @@ export const MCP_TOOL_PREFIX = 'mcp__riven'
 // read about — tools it could not call.
 export const PROMPT_LINES: Array<[string[], string]> = [
   [['riven_open_file'], "- 코드/파일을 사용자와 함께 볼 땐 riven_open_file(path, line?)로 riven 에디터에 엽니다."],
-  [['riven_panels', 'riven_open_panel', 'riven_close_panel', 'riven_workspaces', 'riven_open_workspace'], "- riven의 패널/워크스페이스를 파악·조작할 수 있습니다: riven_panels(현재 패널 목록, 각 패널의 root 포함), riven_open_panel(kind, command?, dir?, root?), riven_close_panel(id), riven_workspaces(워크스페이스와 roots: 그룹이면 여러 폴더), riven_open_workspace(path). 루트가 여럿인 워크스페이스에서는 riven_open_panel에 root(riven_workspaces의 roots 중 하나)를 주세요. 주지 않으면 패널이 어느 폴더에서 열릴지 헷갈릴 수 있습니다. 에이전트(Claude Code·Codex)를 새로 띄울 땐 터미널이 아니라 채팅 패널로 엽니다: riven_open_panel(kind='chat', agent='codex', message='첫 지시', dir='right') — 돌려받은 패널 id로 riven_ask_agent를 쓸 수 있습니다. 터미널(kind='terminal', command=...)은 사용자가 터미널/CLI를 원할 때나 에이전트가 아닌 명령에만 씁니다."],
+  [['riven_panels', 'riven_open_panel', 'riven_close_panel', 'riven_workspaces', 'riven_open_workspace'], "- riven의 패널/워크스페이스를 파악·조작할 수 있습니다: riven_panels(현재 패널 목록, 각 패널의 root 포함), riven_open_panel(kind, command?, dir?, root?), riven_close_panel(id), riven_workspaces(워크스페이스와 roots: 그룹이면 여러 폴더), riven_open_workspace(path), riven_add_root(path)·riven_remove_root(path)(워크트리 같은 폴더를 워크스페이스 루트로 추가/제거). 루트가 여럿인 워크스페이스에서는 riven_open_panel에 root(riven_workspaces의 roots 중 하나)를 주세요. 주지 않으면 패널이 어느 폴더에서 열릴지 헷갈릴 수 있습니다. 에이전트(Claude Code·Codex)를 새로 띄울 땐 터미널이 아니라 채팅 패널로 엽니다: riven_open_panel(kind='chat', agent='codex', message='첫 지시', dir='right'), 돌려받은 패널 id로 riven_ask_agent를 쓸 수 있습니다. 터미널(kind='terminal', command=...)은 사용자가 터미널/CLI를 원할 때나 에이전트가 아닌 명령에만 씁니다."],
   [['riven_api_request'], "- HTTP/API 테스트는 riven_api_request(method, url, headers?, body?)로 실행하고 상태/본문을 돌려받습니다."],
   [['riven_db_connections', 'riven_db_browse', 'riven_db_describe', 'riven_db_query', 'riven_db_execute'], "- 사용자가 riven에 등록한 DB를 직접 볼 수 있습니다: riven_db_connections로 데이터 소스를 확인하고, riven_db_browse(connection, schema?)·riven_db_describe(connection, table)로 구조를 파악한 뒤 riven_db_query(connection, sql)로 읽기 쿼리를 실행합니다. 데이터·스키마 변경은 riven_db_execute(connection, statements)만 쓰며, 사용자가 SQL을 보고 승인해야 실행됩니다."],
-  [['riven_browser_open', 'riven_browser_state', 'riven_browser_read', 'riven_browser_click', 'riven_screenshot'], "- riven 브라우저를 직접 운전할 수 있습니다: riven_browser_open(url, new_tab?), riven_browser_state(), riven_browser_read(selector?, html?), riven_browser_click/fill/wait/scroll, riven_browser_go(action), riven_screenshot(url?). 페이지는 쿠키·세션을 유지합니다."],
+  [['riven_browser_open', 'riven_browser_state', 'riven_browser_read', 'riven_browser_click', 'riven_screenshot'], "- riven 브라우저를 직접 운전할 수 있습니다: riven_browser_open(url, new_tab?), riven_browser_state(), riven_browser_read(selector?, html?), riven_browser_click/fill/wait/scroll, riven_browser_go(action), riven_browser_tab(action, index?), riven_screenshot(url?). 열기·이동·클릭은 페이지 로드를 기다린 뒤 답합니다. 페이지는 쿠키·세션을 유지합니다."],
   [['riven_note_write', 'riven_note_append', 'riven_note_read', 'riven_note_list', 'riven_doc_write'], "- 긴 결과(요약·계획·조사)는 대화에 쏟지 말고 riven_note_write(title, body, note?)로 메모에 남기세요(note 주면 갈아끼움). 이어쓰기 riven_note_append, 읽기 riven_note_read, 목록 riven_note_list. 문서로 저장소에 남길 땐 riven_doc_write(path, body)(.claude/docs 기준), 메모를 파일로는 riven_note_save_file."],
-  [['riven_agents', 'riven_ask_agent', 'riven_ask_agents', 'riven_group_add_agent', 'riven_start_pipeline'], "- 다른 에이전트와 협업: riven_agents로 열린 동료(채팅·터미널의 Claude Code, Codex 등 — cli 필드로 구분)를 확인하고, riven_ask_agent(agent, message)로 위임한 뒤 답을 받습니다. 다른 모델에게 검토·반론을 맡기면 서로의 결과를 교차 확인할 수 있습니다. 여러 명에 동시에는 riven_ask_agents(tasks=[{agent,message}…]). 새 동료는 riven_group_add_agent(group, name, persona?). 여러 단계를 순서대로 거칠 일은 riven_start_pipeline(name, task, stages=[{name, instruction}…])로 직렬 파이프라인을 돌립니다."]
+  [['riven_agents', 'riven_ask_agent', 'riven_ask_agents', 'riven_group_add_agent', 'riven_start_pipeline'], "- 다른 에이전트와 협업: riven_agents로 열린 동료(채팅·터미널의 Claude Code, Codex 등, cli 필드로 구분)를 확인하고, riven_ask_agent(agent, message)로 위임한 뒤 답을 받습니다. 다른 모델에게 검토·반론을 맡기면 서로의 결과를 교차 확인할 수 있습니다. 여러 명에 동시에는 riven_ask_agents(tasks=[{agent,message}…]). 새 동료는 riven_group_add_agent(group, name, persona?). 여러 단계를 순서대로 거칠 일은 riven_start_pipeline(name, task, stages=[{name, instruction}…])로 직렬 파이프라인을 돌립니다."]
 ]
 
 export const PROMPT_HEAD = '이 세션에는 riven이 제공하는 도구가 있습니다. 적절할 때 사용하세요:'
