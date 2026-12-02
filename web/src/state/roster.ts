@@ -120,6 +120,21 @@ export function workspaceOfPane(paneKey: string): string | null {
   return layoutPanes().find((p) => p.id === paneKey)?.workspace ?? null
 }
 
+// The folder a pane was opened in, when it is not the workspace's own: a chat
+// started in one root of a several-root workspace runs, and keeps its transcript, there.
+export function rootOfPane(paneKey: string): string | null {
+  const st = useSession.getState()
+  for (const wid of st.openWorkspaces) {
+    const layout = st.sessions[wid]?.dockLayout as
+      | { panels?: Record<string, { params?: { root?: unknown } }> }
+      | null
+      | undefined
+    const p = layout?.panels?.[paneKey]
+    if (p) return typeof p.params?.root === 'string' && p.params.root ? p.params.root : null
+  }
+  return null
+}
+
 // Workspaces with at least one pane mid-turn. Layout-derived existence crossed
 // with the app-level live signals, so it stays true for a workspace that isn't
 // mounted — which is exactly the question App.tsx's LRU has to answer before it
