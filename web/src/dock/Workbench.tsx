@@ -474,6 +474,17 @@ export default function Workbench({ workspace }: { workspace: string }): JSX.Ele
       const y = off(pb.top)
       if (host.style.getPropertyValue('--dock-snap-x') !== x) host.style.setProperty('--dock-snap-x', x)
       if (host.style.getPropertyValue('--dock-snap-y') !== y) host.style.setProperty('--dock-snap-y', y)
+      // And it is a whole number of pixels wide and tall. With a UI zoom other
+      // than 1 the space is a fraction of a pixel across; dockview sizes itself
+      // from the rounded figure, so its last card ran up to half a pixel past
+      // this element, which clips: the outer edge of the rightmost (or lowest)
+      // card was cut. Rounded down, with a hair of allowance for a whole size
+      // that measures just under itself.
+      const size = (from: number, to: number): string => `${Math.max(0, Math.floor(to - gap - Math.round(from + gap) + 0.05))}px`
+      const w = size(pb.left, pb.right)
+      const h = size(pb.top, pb.bottom)
+      if (host.style.getPropertyValue('--dock-snap-w') !== w) host.style.setProperty('--dock-snap-w', w)
+      if (host.style.getPropertyValue('--dock-snap-h') !== h) host.style.setProperty('--dock-snap-h', h)
     }
     const sync = (force = false): void => {
       snap()

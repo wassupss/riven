@@ -288,6 +288,8 @@ pub fn read_session_transcript(cwd: &str, id: &str, config_dir: Option<&str>) ->
     if ty == "user" {
       match msg.get("content") {
         Some(Value::String(c)) => {
+          // Before the '<' test: a pasted message begins with its marker.
+          let c = crate::services::clichat::transcript::unwrap_pastes(c);
           if c.starts_with('<') || c.starts_with('/') {
             continue;
           }
@@ -303,6 +305,7 @@ pub fn read_session_transcript(cwd: &str, id: &str, config_dir: Option<&str>) ->
             .filter_map(|b| b.get("text").and_then(Value::as_str))
             .collect::<Vec<_>>()
             .join("\n");
+          let text = crate::services::clichat::transcript::unwrap_pastes(&text).into_owned();
           let images = blocks.iter().filter(|b| b.get("type").and_then(Value::as_str) == Some("image")).count();
           if text.is_empty() && images == 0 {
             continue;
