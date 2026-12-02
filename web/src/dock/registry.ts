@@ -303,7 +303,7 @@ export function reopenChat(
   api.addPanel({
     id: chatKey,
     component: 'chat',
-    title: title || saved.title || t('title.chat'),
+    title: title || saved.title || (saved.cli === 'codex' ? 'Codex' : 'Claude Code'),
     params: { chatKey, pinnedTitle: title || undefined, agent: agent || saved.agent || undefined },
     renderer: 'always',
     position: placement(api, dir, refId)
@@ -367,7 +367,9 @@ export function addChat(
   api.addPanel({
     id,
     component: 'chat',
-    title: title || (cli === 'codex' ? 'Codex' : t('title.chat')), // else updated to the conversation's short title
+    // Named after the agent that runs in it, as a Codex pane is: "채팅" said what
+    // kind of panel it was, not who was in it. Updated to the conversation's short title later.
+    title: title || (cli === 'codex' ? 'Codex' : 'Claude Code'),
     params: { chatKey: id, pinnedTitle: title || undefined, agent: agent || undefined, root },
     renderer: 'always',
     position: placement(api, dir, refId)

@@ -214,7 +214,7 @@ export default function CliChatPanel({
     atBottom.current = true
     window.api.cliChat.send(key, text, images)
   }
-  const fallbackTitle = cli === 'codex' ? 'Codex' : t('clichat.title')
+  const fallbackTitle = cli === 'codex' ? 'Codex' : 'Claude Code'
   const titleRef = useRef(pinned || fallbackTitle)
   useEffect(() => {
     titleRef.current = api.title || pinned || fallbackTitle
