@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  currentTool,
   foldTools,
   toolCounts,
   type Unit,
@@ -350,27 +351,33 @@ describe('pending messages', () => {
 })
 
 describe('folding tool calls', () => {
-  const tool = (i: number, name = 'Read'): Block => ({ kind: 'tool', tool: { key: `t${i}`, toolId: `id${i}`, name, input: {}, result: { text: '', isError: false } } })
-  const text = (k: string): Block => ({ kind: 'text', key: k, text: 'x' })
-  const shape = (u: Unit[]): string => u.map((x) => (x.kind === 'tools' ? `[${x.tools.length}]` : x.block.kind[0])).join('')
-  it('leaves a short run alone and folds a long one', () => {
-    expect(shape(foldTools([tool(1), tool(2), tool(3), text('a')], false))).toBe('tttt')
-    expect(shape(foldTools([tool(1), tool(2), tool(3), tool(4), text('a'), tool(5)], false))).toBe('[4]tt')
+  const tool = (i: number, name = 'Read', done = true): Block => ({
+    kind: 'tool',
+    tool: { key: `t${i}`, toolId: `id${i}`, name, input: {}, result: done ? { text: '', isError: false } : null }
   })
-  it('keeps the last calls of a running turn in view', () => {
-    const run = [1, 2, 3, 4, 5, 6].map((i) => tool(i))
-    expect(shape(foldTools(run, true))).toBe('[4]tt')
-    expect(shape(foldTools(run, false))).toBe('[6]')
-    // Not enough behind the two in view to be worth a fold yet.
-    expect(shape(foldTools(run.slice(0, 4), true))).toBe('tttt')
-    // The fold keeps its identity as the run grows.
-    expect((foldTools(run, true)[0] as { key: string }).key).toBe((foldTools(run, false)[0] as { key: string }).key)
+  type ToolBlock = Extract<Block, { kind: 'tool' }>
+  const text = (k: string): Block => ({ kind: 'text', key: k, text: 'x' })
+  const shape = (u: Unit[]): string => u.map((x) => (x.kind === 'tools' ? `[${x.tools.length}${x.tail ? '!' : ''}]` : x.block.kind[0])).join('')
+  it('folds two or more in a row, and leaves one alone', () => {
+    expect(shape(foldTools([tool(1), text('a')]))).toBe('tt')
+    expect(shape(foldTools([tool(1), tool(2), text('a'), tool(3), tool(4), tool(5)]))).toBe('[2]t[3!]')
+  })
+  it('keeps its identity as the run grows', () => {
+    const run = [1, 2, 3].map((i) => tool(i))
+    expect((foldTools(run.slice(0, 2))[0] as { key: string }).key).toBe((foldTools(run)[0] as { key: string }).key)
   })
   it('does not fold subagents, and withheld thinking does not break a run', () => {
-    const blocks = [tool(1), tool(2), { kind: 'thinking', key: 'k', text: '' } as Block, tool(3), tool(4), tool(5, 'Agent'), tool(6)]
-    expect(shape(foldTools(blocks, false))).toBe('[4]tt')
+    const blocks = [tool(1), { kind: 'thinking', key: 'k', text: '' } as Block, tool(2), tool(3, 'Agent'), tool(4)]
+    expect(shape(foldTools(blocks))).toBe('[2]tt')
+  })
+  it('shows the call in hand', () => {
+    const run = [tool(1), tool(2, 'Bash', false), tool(3, 'Grep', false)] as ToolBlock[]
+    expect(currentTool(run, false)?.tool.name).toBe('Bash')
+    const done = [tool(1), tool(2, 'Bash')] as ToolBlock[]
+    expect(currentTool(done, true)?.tool.name).toBe('Bash')
+    expect(currentTool(done, false)).toBeNull()
   })
   it('says what a run was made of', () => {
-    expect(toolCounts([tool(1), tool(2), tool(3, 'Bash'), tool(4)] as Extract<Block, { kind: 'tool' }>[])).toBe('Read 3 · Bash')
+    expect(toolCounts([tool(1), tool(2), tool(3, 'Bash'), tool(4)] as ToolBlock[])).toBe('Read 3 · Bash')
   })
 })

@@ -11,6 +11,7 @@ import { toolOutcome, type ToolOutcome } from '../../../lib/toolOutcome'
 import { wakeNotices } from '../../../state/cliChats'
 import { ChatCode, CopyBtn } from '../chatkit/Code'
 import {
+  currentTool,
   foldTools,
   toolCounts,
   recordOf,
@@ -166,18 +167,41 @@ const ToolRowView = memo(function ToolRowView({
   )
 })
 
-// A long run of tool calls as one row: how many, of what, and whether any
-// failed. Open, it is the same rows as ever.
-const ToolFold = memo(function ToolFold({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }): JSX.Element {
+// A run of tool calls as one row. While the turn works through it, the row
+// shows the call in hand; done, what the run was made of. Open, it is the
+// calls themselves, as rows.
+const ToolFold = memo(function ToolFold({
+  tools,
+  live
+}: {
+  tools: Extract<Block, { kind: 'tool' }>[]
+  /** The turn is still running and this run is where it is. */
+  live: boolean
+}): JSX.Element {
   const t = useT()
   const failed = tools.filter((b) => b.tool.result?.isError).length
-  const running = tools.some((b) => !b.tool.result)
+  const cur = currentTool(tools, live)
+  const running = !!cur && !cur.tool.result
+  const arg = cur ? toolSummary(cur.tool.name, cur.tool.input) : ''
   return (
     <Collapsible className={`cli-chat-tool cli-chat-toolfold${running ? ' running' : ''}`}>
       <CollapsibleTrigger className="cli-chat-tool-trigger">
         <Wrench size={13} className="cli-chat-tool-icon" aria-hidden />
         <span className="cli-chat-tool-name">{t('clichat.toolFold', { n: tools.length })}</span>
-        <span className="cli-chat-tool-arg">{toolCounts(tools)}</span>
+        {cur ? (
+          <>
+            <span className="cli-chat-toolfold-cur">{cur.tool.name}</span>
+            {arg && <span className="cli-chat-tool-arg">{arg}</span>}
+            {running && (
+              <Badge variant="default" className="cli-chat-tool-badge running">
+                <Clock size={11} />
+                {t('clichat.tool.running')}
+              </Badge>
+            )}
+          </>
+        ) : (
+          <span className="cli-chat-tool-arg">{toolCounts(tools)}</span>
+        )}
         {failed > 0 && (
           <Badge variant="default" className="cli-chat-tool-badge error">
             <XCircle size={11} />
@@ -210,7 +234,7 @@ export const TurnView = memo(function TurnView({
   hidden?: ReadonlySet<string>
   /** The live preview of the reply in flight: drawn where its transcript text goes. */
   tail?: ReactNode
-  /** The turn is still running: the last calls of a folded run stay in view. */
+  /** The turn is still running: a folded run at its end shows the call in hand. */
   live?: boolean
 }): JSX.Element {
   const t = useT()
@@ -224,8 +248,9 @@ export const TurnView = memo(function TurnView({
       {turn.user && <UserBubble chatKey={chatKey} user={turn.user} />}
       {(turn.blocks.length > 0 || turn.usage || tail) && (
         <div className="chat-turn assistant cli-chat-assistant">
-          {foldTools(turn.blocks, !!live).map((u) => {
-            if (u.kind === 'tools') return <ToolFold key={u.key} tools={u.tools} />
+          {foldTools(turn.blocks).map((u) => {
+            // In flight only while nothing follows it: once the reply streams, the run is behind it.
+            if (u.kind === 'tools') return <ToolFold key={u.key} tools={u.tools} live={!!live && u.tail && !tail} />
             const b = u.block
             switch (b.kind) {
               case 'text':

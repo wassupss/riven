@@ -220,6 +220,11 @@
 .cli-chat-note.interrupted {
   font-style: italic;
 }
+.cli-chat-toolfold-cur {
+  flex: 0 0 auto;
+  color: var(--fg-dim);
+  font-family: var(--font-mono, monospace);
+}
 /* A folded run of tool calls: the same row as a call, its rows inside when open. */
 .cli-chat-toolfold-body {
   margin-top: 6px;
