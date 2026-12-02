@@ -581,6 +581,10 @@ select {
   font-weight: 400;
   line-height: 14px;
   box-sizing: border-box;
+  /* A folder name is lowercase: its ink runs from the ascenders to the baseline
+     with nothing below, so a line centred on the em box sits visibly high in the
+     pill and against the title beside it. One pixel down centres what is drawn. */
+  padding-top: 1px;
 }
 /* Window dragging now lives in the full-width TopHeader, so the dock tab strip
    is fully interactive (no drag region here). */

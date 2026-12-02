@@ -374,7 +374,9 @@
   border: 1px solid var(--edge);
   border-radius: var(--radius-full);
   font-size: var(--text-2xs);
-  line-height: 16px;
+  /* One pixel down, as the tab's folder badge: lowercase ink sits high. */
+  padding-top: 1px;
+  line-height: 15px;
   color: var(--fg-dim);
   white-space: nowrap;
   overflow: hidden;
