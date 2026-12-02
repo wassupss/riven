@@ -30,7 +30,7 @@ import {
 } from '../lib/remote/core'
 import { claudeConfigDirFor, getSettings, useSettings, type RemoteDevice } from './settings'
 import { loadPaneState, pathOf, useSession, workspaceName } from './session'
-import { useRoster, rosterFor, workspaceOfPane } from './roster'
+import { useRoster, rosterFor, workspaceOfPane, rootOfPane } from './roster'
 import { askChatTurn, listAgents, resolveAgent, useAgents, type AgentController } from './agents'
 import { useAskUser } from './askUser'
 import { useAuth } from './auth'
@@ -396,7 +396,12 @@ async function sendHistory(d: RemoteDevice, chatKey: string): Promise<void> {
   let items: HistoryItem[] = []
   if (ws && session) {
     try {
-      const tr = await window.api.chat.sessionTranscript(pathOf(ws), session, claudeConfigDirFor(ws))
+      const tr = await window.api.chat.sessionTranscript(
+        // The pane's own folder: the transcript lives under the folder the CLI started in.
+        rootOfPane(chatKey) ?? pathOf(ws),
+        session,
+        claudeConfigDirFor(ws)
+      )
       items = tr.map((m) => ({
         role: m.role,
         text: m.text,
