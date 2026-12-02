@@ -895,8 +895,12 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.toolFoldFailed': { ko: '오류 {n}', en: '{n} failed' },
   'clichat.compact': { ko: '대화 압축됨 ({trigger}, {tokens} 토큰)', en: 'Conversation compacted ({trigger}, {tokens} tokens)' },
   'clichat.usage': {
-    ko: '요청 {n} · 캐시 읽기 {read} · 캐시 쓰기 {write} · 출력 {out}',
-    en: '{n} req · cache read {read} · cache write {write} · out {out}'
+    ko: '요청 {n} · 컨텍스트 {context} · 출력 {out}',
+    en: '{n} req · context {context} · out {out}'
+  },
+  'clichat.usageDetail': {
+    ko: '이 턴의 요청을 모두 합친 값: 캐시 읽기 {read} · 캐시 쓰기 {write} · 새 입력 {input}',
+    en: 'Summed over this turn\'s requests: cache read {read} · cache write {write} · new input {input}'
   },
   'clichat.parked': { ko: '쉬는 중', en: 'Parked' },
   'clichat.parkedNote': {

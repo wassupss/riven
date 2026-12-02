@@ -341,6 +341,8 @@ export interface Usage {
   cacheWrite: number
   cacheRead: number
   output: number
+  /** The prompt of the turn's last request: how large the conversation is now. */
+  context: number
 }
 
 export interface Turn {
@@ -390,8 +392,13 @@ export function buildTurns(items: CliItem[]): Turn[] {
         break
       }
       case 'usage': {
-        const u = t.usage ?? (t.usage = { requests: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0 })
+        const u = t.usage ?? (t.usage = { requests: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, context: 0 })
         u.requests += 1
+        // Every request sends the whole conversation again (read from the
+        // cache), so the reads summed over a turn are the conversation times
+        // the number of requests. The size of the last one is how full the
+        // context is.
+        u.context = it.input + it.cacheRead + it.cacheWrite
         u.input += it.input
         u.cacheWrite += it.cacheWrite
         u.cacheRead += it.cacheRead
@@ -436,7 +443,8 @@ export function toolSummary(name: string, input: unknown): string {
 export function tokens(n: number): string {
   if (n < 1000) return String(n)
   if (n < 100_000) return `${(n / 1000).toFixed(1)}k`
-  return `${Math.round(n / 1000)}k`
+  if (n < 1_000_000) return `${Math.round(n / 1000)}k`
+  return `${(n / 1_000_000).toFixed(1)}M`
 }
 
 /**

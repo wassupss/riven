@@ -314,11 +314,18 @@ export const TurnView = memo(function TurnView({
           })}
           {tail}
           {turn.usage && (
-            <div className="cli-chat-usage">
-              {t('clichat.usage', {
-                n: turn.usage.requests,
+            <div
+              className="cli-chat-usage"
+              // The cache figures are sums over the turn's requests: what was billed, not a size.
+              title={t('clichat.usageDetail', {
                 read: tokens(turn.usage.cacheRead),
                 write: tokens(turn.usage.cacheWrite),
+                input: tokens(turn.usage.input)
+              })}
+            >
+              {t('clichat.usage', {
+                n: turn.usage.requests,
+                context: tokens(turn.usage.context),
                 out: tokens(turn.usage.output)
               })}
               {turn.durationMs != null && ` · ${(turn.durationMs / 1000).toFixed(1)}s`}

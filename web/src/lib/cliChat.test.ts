@@ -99,7 +99,7 @@ describe('buildTurns', () => {
     expect(t.blocks.map((b) => b.kind)).toEqual(['thinking', 'tool', 'text'])
     const tool = t.blocks[1]
     expect(tool.kind === 'tool' && tool.tool.result?.text).toBe('File created')
-    expect(t.usage).toEqual({ requests: 2, input: 4, cacheWrite: 105, cacheRead: 1900, output: 33 })
+    expect(t.usage).toMatchObject({ requests: 2, input: 4, cacheWrite: 105, cacheRead: 1900, output: 33 })
     expect(t.durationMs).toBe(1200)
   })
 
@@ -394,5 +394,16 @@ describe('folding tool calls', () => {
     expect(shortStep('Read: /a/b/c/src/README.md')).toBe('Read …/src/README.md')
     expect(shortStep('Bash: sleep 4')).toBe('Bash: sleep 4')
     expect(shortStep('SubagentHandback')).toBe('SubagentHandback')
+  })
+})
+
+describe('turn usage', () => {
+  it('reports the size of the last request, not the reads of all of them', () => {
+    const usage = (key: string, read: number): CliItem => ({ kind: 'usage', key, msgId: key, model: 'm', input: 2, cacheWrite: 1000, cacheRead: read, output: 100 })
+    const [turn] = buildTurns([{ kind: 'user', key: 'u', text: 'hi', command: null, images: 0 }, usage('a', 450_000), usage('b', 460_000)])
+    expect(turn.usage?.cacheRead).toBe(910_000)
+    expect(turn.usage?.context).toBe(461_002)
+    expect(tokens(4_918_000)).toBe('4.9M')
+    expect(tokens(461_002)).toBe('461k')
   })
 })
