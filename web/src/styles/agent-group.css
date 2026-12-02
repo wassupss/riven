@@ -9,29 +9,6 @@
   overflow: hidden;
 }
 
-/* ---- header ---- */
-.agp-head {
-  flex: 0 0 auto; /* never shrink under column pressure */
-  padding: 12px 14px 10px;
-}
-.agp-title {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--text-md);
-  font-weight: 600;
-  color: var(--fg);
-}
-.agp-title > svg {
-  color: var(--fg-dim);
-}
-.agp-hint {
-  margin-top: 5px;
-  font-size: var(--text-xs);
-  line-height: 1.45;
-  color: var(--fg-dim);
-}
-
 .agp-editnote {
   margin-top: 10px;
   padding: 8px 10px;
@@ -41,58 +18,6 @@
   background: var(--bg-2);
   border: 1px solid var(--edge);
   border-radius: var(--radius-sm);
-}
-
-/* ---- tab strip ---- */
-/* One scrolling row (never wraps to extra rows, which would eat the body's
-   vertical space as more group/pipeline/run tabs appear). */
-.agp-tabs {
-  /* flex-shrink:0 is critical: without it the column shrinks this strip under
-     pressure from a tall body (pipeline/run view), and overflow-y:hidden then
-     clips it — the tab height visibly collapses on selection. The body scrolls
-     to absorb pressure instead. */
-  flex: 0 0 auto;
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 4px;
-  padding: 0 14px 8px;
-  border-bottom: 1px solid var(--edge);
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-}
-.agp-tab {
-  flex: 0 0 auto;
-}
-.agp-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  outline: 1px solid transparent;
-  outline-offset: -1px;
-  color: var(--fg-dim);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-  transition:
-    background var(--dur-fast) ease,
-    color var(--dur-fast) ease,
-    outline-color var(--dur-fast) ease;
-}
-.agp-tab:not(.on):hover {
-  color: var(--fg);
-  background: var(--hover-strong);
-}
-/* Selected, like an active dock tab: raised a step and outlined, no accent. */
-.agp-tab.on {
-  color: var(--fg);
-  background: var(--bg-3);
-  outline-color: var(--edge);
 }
 .agp-tab-count {
   min-width: 16px;
@@ -148,24 +73,6 @@
   color: var(--fg-dim);
 }
 .agp-namerow .ui-input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* ---- member card grid ---- */
-.agp-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 10px;
-}
-
-/* ---- avatar picker (group editor) ---- */
-.agp-card-namerow {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.agp-card-namerow .ui-input {
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -250,29 +157,6 @@
   border: 1px solid var(--edge-strong);
   box-shadow: none;
 }
-.agp-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px;
-  border: 1px solid var(--edge-strong);
-  border-radius: var(--radius-md);
-  background: var(--bg-2);
-}
-/* The lead card is told apart by its badge; its frame is the same as the others. */
-.agp-card-head {
-  display: flex;
-  align-items: center;
-}
-.agp-card-badge {
-  font-size: var(--text-2xs);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--fg-dim);
-}
-.agp-card.agp-main .agp-card-badge {
-  color: var(--accent);
-}
 .agp-card-remove {
   margin-left: auto;
   display: inline-flex;
@@ -288,24 +172,6 @@
 .agp-card-remove:hover {
   background: var(--hover-strong);
   color: var(--danger);
-}
-.agp-card .ui-input,
-.agp-card .ui-select {
-  width: 100%;
-  min-width: 0;
-}
-.agp-card-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.agp-card-label {
-  flex: 0 0 44px;
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-}
-.agp-card-row .ui-select {
-  flex: 1 1 0;
 }
 
 /* ---- add tile ---- */
@@ -395,11 +261,6 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.agp-actions .ui-btn {
-  flex: 1 1 auto;
-  min-width: 0;
-  white-space: nowrap;
-}
 .agp-runbtn {
   flex: 1 1 auto;
 }
@@ -410,22 +271,6 @@
   border-color: var(--danger);
   background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
-
-/* ---- org chart ---- */
-.agp-chartwrap {
-  /* Sized to the tree, not stretched: three members used to sit in the middle of
-     a half-screen of dots. It grows when the team does, and the timeline below
-     gets the rest. */
-  flex: 0 1 auto;
-  min-height: 120px;
-  max-height: 46vh;
-  overflow: auto;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-md);
-  background:
-    radial-gradient(var(--edge) 1px, transparent 1px) 0 0 / 16px 16px;
-  padding: 14px 12px 16px;
-}
 .agp-chart-empty {
   display: flex;
   align-items: center;
@@ -435,288 +280,12 @@
   color: var(--fg-dim);
   font-size: var(--text-sm);
 }
-/* The chart flows left to right: an agent, then everyone reporting to it stacked
-   to its right off one rail. Cards are a fixed height so the joints can be drawn
-   at their exact centres (CARD_H / 2 = 31px) without measuring anything. */
-.agp-tree {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-start;
-  min-width: max-content;
-}
-.agp-tree-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0;
-}
-.agp-tree-self {
-  position: relative;
-  flex: 0 0 auto;
-}
-/* the stub leaving the parent card, meeting the children's rail */
-.agp-tree-row:has(> .agp-tree-kids) > .agp-tree-self::after {
-  content: '';
-  position: absolute;
-  top: 39px;
-  left: 100%;
-  width: 14px;
-  height: 1.5px;
-  background: var(--edge-strong);
-}
-/* Work in flight: the line it travels moves. A busy pane already says "this one
-   is working"; this says who it is working FOR, which is the thing a flow
-   diagram is supposed to show. */
-.agp-tree-row.flow > .agp-tree-self::after,
-.agp-tree-kid.flow::before {
-  background-image: repeating-linear-gradient(
-    90deg,
-    var(--accent) 0 5px,
-    transparent 5px 11px
-  );
-  background-color: transparent;
-  background-size: 11px 100%;
-  animation: agp-flow-x 0.55s linear infinite;
-}
-@keyframes agp-flow-x {
-  to {
-    background-position: 11px 0;
-  }
-}
-/* Only the path the work travels moves: from the parent's stub down the rail to
-   the joint of the child being asked. Moving the whole rail read as the lead
-   feeding every member. The path is its own element laid over the solid rail —
-   one element, one dash phase, so it cannot look severed where it ends. */
-.agp-tree-kids > .agp-tree-rail-flow {
-  background-image: repeating-linear-gradient(
-    180deg,
-    var(--accent) 0 5px,
-    transparent 5px 11px
-  );
-  background-color: transparent;
-  background-size: 100% 11px;
-  animation: agp-flow-y 0.55s linear infinite;
-}
-@keyframes agp-flow-y {
-  to {
-    background-position: 0 11px;
-  }
-}
-.agp-tree-kids {
-  position: relative; /* the rail measures its height against this box */
-  display: flex;
-  flex-direction: column;
-  /* No gap: spacing lives in each child's padding, so nothing sits between the
-     children for the rail to have to cross. */
-  gap: 0;
-  margin-left: 14px;
-}
-.agp-tree-kid {
-  position: relative;
-  padding-left: 20px;
-  padding-bottom: 10px;
-}
-.agp-tree-kid:last-child {
-  padding-bottom: 0;
-}
-/* ONE rail from the first child's joint to the last one's. It used to be a
-   segment per child, which broke the line twice over: a working child drew its
-   stretch as moving dashes while an idle sibling drew a solid one, and every
-   segment restarted the dash pattern at its own top. A single element has one
-   pattern and one phase, so there is nothing to misalign. Its height is measured
-   (see OrgBranch) because a child with a subtree of its own is taller than a
-   card, and CSS cannot ask how much taller. */
-.agp-tree-rail {
-  position: absolute;
-  left: 0;
-  top: 39px;
-  width: 1.5px;
-  background: var(--edge-strong);
-  pointer-events: none;
-}
-/* the joint into each child */
-.agp-tree-kid::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 39px;
-  width: 20px;
-  height: 1.5px;
-  background: var(--edge-strong);
-}
-
-.agp-node {
-  display: inline-flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 5px;
-  /* Every card the same height, so the rail's joints (CARD_H / 2 = 39px) always
-     land on a card's centre — see .agp-tree-kid. Tall enough for all three rows:
-     at 62px the role line was clipped between the name and the status. */
-  height: 78px;
-  box-sizing: border-box;
-  /* Fixed width so the tree connectors line up cleanly (variable widths made the
-     rows look misaligned). */
-  width: 196px;
-  padding: 9px 11px 8px;
-  text-align: left;
-  vertical-align: top;
-  white-space: normal;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-md);
-  background: var(--bg-2);
-  color: var(--fg);
-  font-family: inherit;
-  cursor: pointer;
-  transition:
-    background var(--dur-fast) ease,
-    border-color var(--dur-fast) ease;
-}
-.agp-node:hover {
-  border-color: var(--accent-border);
-  background: var(--hover);
-}
-/* The lead reads as the lead at a glance: brighter edge, a shoulder of accent. */
-.agp-node.agp-main {
-  border-color: var(--accent-border);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-.agp-node.closed {
-  opacity: 0.55;
-  border-style: dashed;
-}
-.agp-node.busy {
-  border-color: var(--accent-border);
-}
-.agp-node.attention {
-  border-color: var(--warning, var(--accent));
-}
-.agp-node.done {
-  border-color: color-mix(in srgb, var(--success) 60%, transparent);
-}
-/* An indeterminate bar along the card's bottom edge while the agent works. */
-.agp-node {
-  position: relative;
-  overflow: hidden;
-}
-.agp-node-run {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--accent) 35%,
-    var(--accent) 65%,
-    transparent 100%
-  );
-  background-size: 45% 100%;
-  background-repeat: no-repeat;
-  animation: agp-node-run 1.15s ease-in-out infinite;
-}
-@keyframes agp-node-run {
+@keyframes agp-row-run {
   0% {
     background-position: -45% 0;
   }
   100% {
     background-position: 145% 0;
-  }
-}
-.agp-node-state.attention {
-  color: var(--warning, var(--accent));
-}
-.agp-node-state.done {
-  color: var(--success);
-}
-
-.agp-node-top {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-/* The agent's colour — the same one its tab wears, so the chart and the dock
-   agree about who is who. */
-.agp-node-face {
-  flex: 0 0 auto;
-  width: 9px;
-  height: 9px;
-  border-radius: var(--radius-full);
-  background: var(--fg-dim);
-}
-.agp-node-name {
-  flex: 0 1 auto;
-  margin-right: auto;
-  max-width: 100%;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.agp-node-badge {
-  flex: 0 0 auto;
-  padding: 0 6px;
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-full);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  color: var(--accent);
-}
-.agp-node-sub {
-  font-size: var(--text-2xs);
-  line-height: 1.4;
-  color: var(--fg-dim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* What it runs on, and what it is doing right now. */
-.agp-node-foot {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 1px;
-}
-.agp-node-chip {
-  padding: 0 6px;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-full);
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-  white-space: nowrap;
-}
-.agp-node-state {
-  margin-left: auto;
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-  white-space: nowrap;
-}
-.agp-node-state.busy {
-  color: var(--accent);
-}
-.agp-node-state.busy::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 4px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  animation: agp-pulse 1.4s ease-in-out infinite;
-  vertical-align: 1px;
-}
-.agp-node-state.closed {
-  font-style: italic;
-}
-@keyframes agp-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.25;
   }
 }
 
@@ -840,43 +409,19 @@
 }
 
 /* ---- narrow panes -----------------------------------------------------------
-   This panel lives in a dock slot the user can drag to any width, and at ~380px
-   the two-column card grid, the hint line and the fixed-width chart cards all
-   fought each other. Container queries, not viewport ones: what matters is how
-   wide THIS pane is, not the window. */
+   This panel lives in a dock slot the user can drag to any width. Container
+   queries, not viewport ones: what matters is how wide THIS pane is. */
 .agent-group-panel {
   container-type: inline-size;
   container-name: agp;
 }
+.agp-tabs::-webkit-scrollbar {
+  display: none;
+}
 
 @container agp (max-width: 460px) {
-  /* The explainer under the title is for a first visit; the pane is too narrow
-     to spend three lines on it. */
-  .agp-hint {
-    display: none;
-  }
-  .agp-head {
-    padding: 10px 10px 8px;
-  }
-  .agp-tabs {
-    padding: 0 10px 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .agp-tabs::-webkit-scrollbar {
-    display: none;
-  }
   .agp-body {
     padding: 10px;
-  }
-  /* One member per row: at this width two columns left no room for the name. */
-  .agp-grid {
-    grid-template-columns: 1fr;
-  }
-  /* The chart keeps its card size (a squeezed card is unreadable) and scrolls
-     sideways instead, which is what the wrapper is for. */
-  .agp-chartwrap {
-    max-height: 38vh;
   }
   .agp-goal-meta {
     flex-wrap: wrap;
@@ -884,30 +429,362 @@
   }
 }
 
-@container agp (max-width: 320px) {
-  /* Below this the transcript is the only thing worth the room. */
-  .agp-chartwrap {
-    max-height: 30vh;
-  }
-  .agp-node {
-    width: 168px;
-  }
+/* ---- group switcher: pills ---- */
+/* One scrolling row: it never wraps to more rows, which would eat the body's
+   height as groups, pipelines and runs add up. flex-shrink 0 keeps a tall body
+   from squeezing it. */
+.agp-tabs {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+  padding: 10px 14px 9px;
+  border-bottom: 1px solid var(--edge);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.agp-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--fg-dim);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+.agp-tab:not(.on):hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.agp-tab.on {
+  color: var(--fg);
+  background: var(--bg-3);
+  border-color: var(--edge-strong);
+}
+.agp-actions .ui-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
 }
 
-/* A member that is a CLI in a riven terminal rather than a native chat pane. */
-.agp-node-term {
+/* ---- small shared parts ---- */
+.agp-tag {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  max-width: 130px;
+  padding: 0 6px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-full);
+  font-size: var(--text-2xs);
+  line-height: 16px;
+  color: var(--fg-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-
-/* ---- tie open panes together ---- */
+.agp-icon {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg-dim);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+.agp-icon:hover,
+.agp-icon.on {
+  background: var(--hover-strong);
+  color: var(--fg);
+}
+.agp-icon.danger:hover {
+  color: var(--danger);
+}
+.agp-icon[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.agp-chart-empty {
+  padding: 18px 10px;
+  text-align: center;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--fg-dim);
+}
 .agp-modehint {
   margin-top: -4px;
   font-size: var(--text-xs);
   line-height: 1.45;
   color: var(--fg-dim);
 }
+
+/* ---- the team as a list ---- */
+.agp-team {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.agp-team-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 4px 14px;
+}
+.agp-team-count {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--fg-dim);
+}
+.agp-team-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.agp-team-tools {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.agp-team-top {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 46%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 8px 10px;
+}
+.agp-team-top.editing {
+  flex: 1 1 auto;
+  max-height: none;
+  padding: 4px 14px 14px;
+}
+.agp-team-list {
+  display: flex;
+  flex-direction: column;
+}
+.agp-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.agp-row:hover {
+  background: var(--hover);
+}
+.agp-row.s-closed {
+  opacity: 0.55;
+}
+.agp-row-face {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+}
+.agp-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.agp-row-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.agp-row-name {
+  min-width: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agp-row-lead {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 16px;
+}
+.agp-row-state {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+.agp-row-state.s-busy {
+  color: var(--accent);
+}
+.agp-row-state.s-attention {
+  color: var(--warning, var(--accent));
+}
+.agp-row-state.s-done {
+  color: var(--success);
+}
+.agp-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+.agp-row-sub {
+  min-width: 0;
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agp-row-run {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, var(--accent) 35%, var(--accent) 65%, transparent 100%);
+  background-size: 45% 100%;
+  background-repeat: no-repeat;
+  animation: agp-row-run 1.15s ease-in-out infinite;
+}
+
+/* ---- composing a team: two lines a member ---- */
+.agp-mrows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.agp-mrow {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+}
+.agp-mrow-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.agp-mrow-head .ui-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.agp-mrow-badge {
+  flex: 0 0 auto;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--hover-strong);
+  color: var(--fg-dim);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+.agp-mrow.lead .agp-mrow-badge {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.agp-mrow-quick {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.agp-mrow-quick .ui-select,
+.agp-mrow-more .ui-input,
+.agp-field .ui-select {
+  width: 100%;
+  min-width: 0;
+}
+.agp-mrow-more {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--edge);
+}
+.agp-mrow-pair {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.agp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.agp-field > span {
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+}
+.agp-addrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  border: 1px dashed var(--edge-strong);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--fg-dim);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+.agp-addrow:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+
+/* ---- tie open panes together ---- */
 .agp-picks {
   display: flex;
   flex-direction: column;
@@ -993,14 +870,6 @@
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
-.agp-node-chip.agp-folder {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .agp-check {
   display: flex;
   align-items: center;
@@ -1021,19 +890,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px;
+  margin: 0 6px;
+  padding: 8px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-md);
-}
-.agp-adopt-head {
-  display: flex;
-  align-items: center;
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--fg-dim);
-}
-/* A card is a grid item: without this it grows to its widest field and the body
-   scrolls sideways in a narrow panel. */
-.agp-card {
-  min-width: 0;
 }
