@@ -918,6 +918,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   },
   'clichat.starting': { ko: 'CLI 시작 중…', en: 'Starting the CLI…' },
   'clichat.working': { ko: '작업 중…', en: 'Working…' },
+  'clichat.compacting': { ko: '대화 압축 중…', en: 'Compacting the conversation…' },
   'clichat.waiting': { ko: '응답을 기다리는 중', en: 'Waiting for you' },
   'clichat.exited': { ko: 'CLI가 종료되었습니다', en: 'The CLI exited' },
   'clichat.restart': { ko: '다시 시작', en: 'Restart' },
