@@ -1,6 +1,6 @@
 {
   "name": "riven",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "description": "riven - AI-first IDE with fully dockable panels, own Monaco editor, integrated terminals",
   "productName": "riven",
   "author": "riven",
