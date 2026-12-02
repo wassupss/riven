@@ -4,7 +4,7 @@
     "strict": true,
     "paths": {
       "@/*": ["./src/*"],
-      "@riven/remote": ["../src/renderer/src/lib/remote/core.ts"]
+      "@riven/remote": ["../web/src/lib/remote/core.ts"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx", ".expo/types/**/*.ts", "expo-env.d.ts"]
