@@ -1315,7 +1315,12 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
   // it (SessionStart does not reach http hooks), but every hook after it
   // carries the new id. Without following it the pane kept showing the old
   // conversation and never saw what was said next.
-  if st.codex.is_none() && !sub {
+  //
+  // Only a turn's opening hook is followed. A CLI that is being replaced
+  // (another conversation picked, a restart) still sends its SessionEnd, with
+  // ITS id, after the new process has taken the pane: following that put the
+  // pane back on the conversation it had just left, or on nothing at all.
+  if st.codex.is_none() && !sub && event == "UserPromptSubmit" {
     let id = payload.get("session_id").and_then(Value::as_str).filter(|i| transcript::is_uuid(i));
     if let Some(id) = id.filter(|i| !st.session_id.is_empty() && *i != st.session_id) {
       let path = payload
