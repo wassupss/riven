@@ -848,7 +848,11 @@ fn pump(st: &mut Sess) {
   // terminal view (or a menu card) can answer?
   let screen = crate::services::pty::screen_text(&st.key);
   let extract = if st.codex.is_some() { codex::extract } else { preview::extract };
-  if landed_now {
+  // What the screen shows of a reply while no turn runs is an old one: the
+  // last answer, or after a resume the conversation the CLI printed again.
+  // Without this the first tick of the next turn could take it for the
+  // reply in flight and stream it out a second time.
+  if landed_now || !st.busy {
     st.landed = screen.as_deref().and_then(extract);
   }
   if let Some(screen) = &screen {

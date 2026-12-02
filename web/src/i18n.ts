@@ -887,6 +887,12 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.tool.cancelled': { ko: '취소됨', en: 'Cancelled' },
   'clichat.tool.denied': { ko: '거부됨', en: 'Denied' },
   'clichat.thinking': { ko: '생각', en: 'Thinking' },
+  'clichat.compact.auto': { ko: '자동', en: 'automatic' },
+  'clichat.compact.manual': { ko: '수동', en: 'manual' },
+  'clichat.compactSummary': { ko: '압축 요약 (모델에게 넘긴 내용)', en: 'Compaction summary (what the model was given)' },
+  'clichat.interrupted': { ko: '사용자가 중단함', en: 'Interrupted by the user' },
+  'clichat.toolFold': { ko: '도구 {n}개', en: '{n} tool calls' },
+  'clichat.toolFoldFailed': { ko: '오류 {n}', en: '{n} failed' },
   'clichat.compact': { ko: '대화 압축됨 ({trigger}, {tokens} 토큰)', en: 'Conversation compacted ({trigger}, {tokens} tokens)' },
   'clichat.usage': {
     ko: '요청 {n} · 캐시 읽기 {read} · 캐시 쓰기 {write} · 출력 {out}',

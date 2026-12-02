@@ -266,6 +266,57 @@ export type Block =
   | { kind: 'note'; key: string; level: string; text: string }
   | { kind: 'compact'; key: string; trigger: string; preTokens: number }
 
+/** What a turn draws: a block, or a run of tool calls folded into one row. */
+export type Unit = { kind: 'block'; block: Block } | { kind: 'tools'; key: string; tools: Extract<Block, { kind: 'tool' }>[] }
+
+/** A run this long is folded: a turn of thirty calls is a page of rows nobody reads. */
+export const TOOL_FOLD_MIN = 4
+/** The calls left in view at the end of a turn still running: what it is doing now. */
+const TOOL_FOLD_TAIL = 2
+
+const isSubagent = (name: string): boolean => name === 'Agent' || name === 'Task'
+
+/**
+ * A turn's blocks with each long run of consecutive tool calls folded into
+ * one unit. Subagent calls stay out (they carry their own progress), and
+ * thinking that was withheld (no text, so no row) does not break a run.
+ * `live`: the turn is still running, so the last calls of a run at its end
+ * stay in view.
+ */
+export function foldTools(blocks: Block[], live: boolean): Unit[] {
+  const out: Unit[] = []
+  let run: Extract<Block, { kind: 'tool' }>[] = []
+  const flush = (tail: boolean): void => {
+    const keep = tail && live ? TOOL_FOLD_TAIL : 0
+    if (run.length >= TOOL_FOLD_MIN && run.length - keep >= TOOL_FOLD_MIN - 1) {
+      const folded = run.slice(0, run.length - keep)
+      out.push({ kind: 'tools', key: `fold:${folded[0].tool.key}`, tools: folded })
+      for (const b of run.slice(run.length - keep)) out.push({ kind: 'block', block: b })
+    } else for (const b of run) out.push({ kind: 'block', block: b })
+    run = []
+  }
+  for (const b of blocks) {
+    if (b.kind === 'tool' && !isSubagent(b.tool.name)) {
+      run.push(b)
+      continue
+    }
+    if (b.kind === 'thinking' && !b.text) continue
+    flush(false)
+    out.push({ kind: 'block', block: b })
+  }
+  flush(true)
+  return out
+}
+
+/** "Read 5 · Bash 3 · Grep 2": what a folded run was made of, most used first. */
+export function toolCounts(tools: Extract<Block, { kind: 'tool' }>[], max = 4): string {
+  const n = new Map<string, number>()
+  for (const b of tools) n.set(b.tool.name, (n.get(b.tool.name) ?? 0) + 1)
+  const sorted = [...n].sort((a, b) => b[1] - a[1])
+  const head = sorted.slice(0, max).map(([name, c]) => (c > 1 ? `${name} ${c}` : name))
+  return sorted.length > max ? `${head.join(' · ')} …` : head.join(' · ')
+}
+
 export interface Usage {
   requests: number
   input: number

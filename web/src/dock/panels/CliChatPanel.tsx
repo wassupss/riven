@@ -651,6 +651,7 @@ export default function CliChatPanel({
                 // The reply in flight lives at the end of the last turn, where its
                 // transcript text goes: the swap is the same spot, not a second block.
                 tail={i === shown.length - 1 && model.preview ? livePreview : undefined}
+                live={i === shown.length - 1 && state.busy}
               />
             ))}
             {!shown.length && model.preview && <div className="chat-turn assistant cli-chat-assistant">{livePreview}</div>}

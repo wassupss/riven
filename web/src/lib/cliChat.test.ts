@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  foldTools,
+  toolCounts,
+  type Unit,
+  type Block,
   withPending,
   type CliModel,
   buildTurns,
@@ -342,5 +346,31 @@ describe('pending messages', () => {
   it('lets go of what never landed when the turn ends', () => {
     const m = reduce(sent(initialModel(), 'a', 'x'), { key: 'k', kind: 'turnDone', reply: '', error: null, interrupted: false })
     expect(m.pending).toEqual([])
+  })
+})
+
+describe('folding tool calls', () => {
+  const tool = (i: number, name = 'Read'): Block => ({ kind: 'tool', tool: { key: `t${i}`, toolId: `id${i}`, name, input: {}, result: { text: '', isError: false } } })
+  const text = (k: string): Block => ({ kind: 'text', key: k, text: 'x' })
+  const shape = (u: Unit[]): string => u.map((x) => (x.kind === 'tools' ? `[${x.tools.length}]` : x.block.kind[0])).join('')
+  it('leaves a short run alone and folds a long one', () => {
+    expect(shape(foldTools([tool(1), tool(2), tool(3), text('a')], false))).toBe('tttt')
+    expect(shape(foldTools([tool(1), tool(2), tool(3), tool(4), text('a'), tool(5)], false))).toBe('[4]tt')
+  })
+  it('keeps the last calls of a running turn in view', () => {
+    const run = [1, 2, 3, 4, 5, 6].map((i) => tool(i))
+    expect(shape(foldTools(run, true))).toBe('[4]tt')
+    expect(shape(foldTools(run, false))).toBe('[6]')
+    // Not enough behind the two in view to be worth a fold yet.
+    expect(shape(foldTools(run.slice(0, 4), true))).toBe('tttt')
+    // The fold keeps its identity as the run grows.
+    expect((foldTools(run, true)[0] as { key: string }).key).toBe((foldTools(run, false)[0] as { key: string }).key)
+  })
+  it('does not fold subagents, and withheld thinking does not break a run', () => {
+    const blocks = [tool(1), tool(2), { kind: 'thinking', key: 'k', text: '' } as Block, tool(3), tool(4), tool(5, 'Agent'), tool(6)]
+    expect(shape(foldTools(blocks, false))).toBe('[4]tt')
+  })
+  it('says what a run was made of', () => {
+    expect(toolCounts([tool(1), tool(2), tool(3, 'Bash'), tool(4)] as Extract<Block, { kind: 'tool' }>[])).toBe('Read 3 · Bash')
   })
 })
