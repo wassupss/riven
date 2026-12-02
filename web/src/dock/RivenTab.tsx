@@ -144,13 +144,6 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
       }}
       title="더블클릭하여 이름 변경"
     >
-      {team && (
-        <span
-          className="riven-tab-team"
-          style={{ background: teamColor(team.color) }}
-          title={`${team.group}${team.members[0]?.chatKey === api.id ? ` · ${t('team.lead')}` : ''}`}
-        />
-      )}
       {editing ? (
         <input
           className="riven-tab-input"
@@ -165,7 +158,15 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
         />
       ) : (
         <span className="riven-tab-title">
-          <StatusIcon kind={dot} size={11} className="mr-1 align-[-2px]" />
+          {/* One row, one gap: the team's dot, the status, the name, where it runs. */}
+          {team && (
+            <span
+              className="riven-tab-team"
+              style={{ background: teamColor(team.color) }}
+              title={`${team.group}${team.members[0]?.chatKey === api.id ? ` · ${t('team.lead')}` : ''}`}
+            />
+          )}
+          <StatusIcon kind={dot} size={12} />
           {shared && (
             <span className="riven-tab-remote" title={t('remoteTerm.sharedTip')}>
               <Smartphone size={10} />

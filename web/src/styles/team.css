@@ -18,10 +18,8 @@
 }
 /* The team's colour as a dot before each of its tabs' titles. */
 .riven-tab-team {
-  flex: none;
   width: 6px;
   height: 6px;
-  margin-right: -2px;
   border-radius: 50%;
 }
 
