@@ -1,0 +1,212 @@
+/* A team: the colour its panes share, the bar above a member's composer, and
+   the dialog that ties panes together. Tokens only. */
+.team-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.team-lead {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  line-height: 16px;
+}
+/* The team's colour along the top of each of its tabs. */
+.riven-tab {
+  position: relative;
+}
+.riven-tab-team {
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  top: 0;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  pointer-events: auto;
+}
+
+/* ---- the bar above the composer ---- */
+.team-bar {
+  flex: 0 0 auto;
+  margin: 0 12px 6px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  overflow: hidden;
+}
+.team-bar-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 4px 4px 10px;
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+}
+.team-bar-name {
+  flex: 0 0 auto;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--fg);
+}
+.team-bar-sum {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.team-bar-btn {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.team-bar-btn:hover {
+  background: var(--hover-strong);
+  color: var(--fg);
+}
+.team-bar-btn[aria-expanded='false'] svg {
+  transform: rotate(180deg);
+}
+.team-bar-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+  border-top: 1px solid var(--edge);
+}
+.team-bar-row.s-closed {
+  opacity: 0.55;
+}
+.team-bar-go {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 4px 5px 10px;
+  border: none;
+  background: none;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+}
+.team-bar-go:hover {
+  background: var(--hover);
+}
+.team-bar-who {
+  flex: 0 0 auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.team-bar-doing {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-dim);
+}
+.team-bar-state {
+  flex: 0 0 auto;
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+.team-bar-state.s-busy {
+  color: var(--accent);
+}
+.team-bar-state.s-attention {
+  color: var(--warning, var(--accent));
+}
+.team-bar-state.s-done {
+  color: var(--success);
+}
+
+/* ---- tying panes together ---- */
+.team-bind {
+  width: 460px;
+}
+.team-bind-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--edge);
+}
+.team-bind-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: none;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: 600;
+  outline: none;
+}
+.team-bind-title {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.team-bind-list {
+  padding: 0;
+  gap: 0;
+}
+.team-bind-list .agp-pick-title.dim {
+  color: var(--fg-dim);
+}
+.team-plus {
+  color: var(--fg-dim);
+}
+.team-bind-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px 9px 14px;
+  border-top: 1px solid var(--edge);
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+}
+.team-bind-go {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--fg);
+  color: var(--bg);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.team-bind-go:disabled {
+  background: var(--hover-strong);
+  color: var(--fg-dim);
+  cursor: default;
+}

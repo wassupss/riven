@@ -8,17 +8,6 @@
   color: var(--fg);
   overflow: hidden;
 }
-
-.agp-editnote {
-  margin-top: 10px;
-  padding: 8px 10px;
-  font-size: var(--text-xs);
-  line-height: 1.45;
-  color: var(--fg-dim);
-  background: var(--bg-2);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
-}
 .agp-tab-count {
   min-width: 16px;
   height: 16px;
@@ -52,110 +41,6 @@
    direct child to its natural height and let .agp-body scroll instead. */
 .agp-body > *:not(.agp-run) {
   flex-shrink: 0;
-}
-.agp-modeseg {
-  flex: 0 0 auto;
-  align-self: stretch;
-}
-.agp-modeseg .ui-seg-btn {
-  flex: 1 1 0;
-}
-
-/* ---- name row ---- */
-.agp-namerow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.agp-namelabel {
-  flex: 0 0 auto;
-  font-size: var(--text-xs);
-  color: var(--fg-dim);
-}
-.agp-namerow .ui-input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.agp-avatarpick {
-  position: relative;
-  flex: 0 0 auto;
-}
-.agp-avatarpick-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: var(--radius-full);
-  color: #fff;
-  cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14);
-}
-.agp-avatarpop {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 6px);
-  left: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  width: max-content;
-  max-width: 220px;
-  border: 1px solid var(--edge-strong);
-  border-radius: var(--radius-md);
-  background: var(--bg-3);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
-}
-.agp-avatarpop-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.agp-avatarpop-glyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-sm);
-  background: var(--bg-2);
-  color: var(--fg);
-  cursor: pointer;
-}
-.agp-avatarpop-glyph:hover {
-  border-color: var(--accent-border);
-}
-.agp-avatarpop-glyph.on {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-.agp-avatarpop-color {
-  width: 18px;
-  height: 18px;
-  border: 2px solid transparent;
-  border-radius: var(--radius-full);
-  cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14);
-}
-.agp-avatarpop-color.on {
-  border-color: var(--fg);
-}
-/* "no colour" swatch: hollow with a diagonal slash */
-.agp-avatarpop-color.none,
-.agp-avatarpick-btn.none {
-  background:
-    linear-gradient(
-      to top left,
-      transparent calc(50% - 1px),
-      var(--danger) calc(50% - 1px),
-      var(--danger) calc(50% + 1px),
-      transparent calc(50% + 1px)
-    );
-  border: 1px solid var(--edge-strong);
-  box-shadow: none;
 }
 .agp-card-remove {
   margin-left: auto;
@@ -529,12 +414,6 @@
   line-height: 1.5;
   color: var(--fg-dim);
 }
-.agp-modehint {
-  margin-top: -4px;
-  font-size: var(--text-xs);
-  line-height: 1.45;
-  color: var(--fg-dim);
-}
 
 /* ---- the team as a list ---- */
 .agp-team {
@@ -549,16 +428,6 @@
   align-items: center;
   gap: 8px;
   padding: 8px 10px 4px 14px;
-}
-.agp-team-count {
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--fg-dim);
-}
-.agp-team-name {
-  flex: 1 1 auto;
-  min-width: 0;
 }
 .agp-team-tools {
   margin-left: auto;
@@ -575,11 +444,6 @@
   flex-direction: column;
   gap: 8px;
   padding: 0 8px 10px;
-}
-.agp-team-top.editing {
-  flex: 1 1 auto;
-  max-height: none;
-  padding: 4px 14px 14px;
 }
 .agp-team-list {
   display: flex;
@@ -688,102 +552,6 @@
   animation: agp-row-run 1.15s ease-in-out infinite;
 }
 
-/* ---- composing a team: two lines a member ---- */
-.agp-mrows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.agp-mrow {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  padding: 8px;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius-md);
-  background: var(--bg-2);
-}
-.agp-mrow-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.agp-mrow-head .ui-input {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.agp-mrow-badge {
-  flex: 0 0 auto;
-  min-width: 22px;
-  padding: 0 6px;
-  border-radius: var(--radius-full);
-  background: var(--hover-strong);
-  color: var(--fg-dim);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  line-height: 18px;
-  text-align: center;
-}
-.agp-mrow.lead .agp-mrow-badge {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
-}
-.agp-mrow-quick {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-.agp-mrow-quick .ui-select,
-.agp-mrow-more .ui-input,
-.agp-field .ui-select {
-  width: 100%;
-  min-width: 0;
-}
-.agp-mrow-more {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--edge);
-}
-.agp-mrow-pair {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-.agp-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.agp-field > span {
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-}
-.agp-addrow {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 34px;
-  border: 1px dashed var(--edge-strong);
-  border-radius: var(--radius-md);
-  background: none;
-  color: var(--fg-dim);
-  font-family: inherit;
-  font-size: var(--text-xs);
-  cursor: pointer;
-}
-.agp-addrow:hover {
-  color: var(--fg);
-  background: var(--hover);
-}
-
 /* ---- tie open panes together ---- */
 .agp-picks {
   display: flex;
@@ -870,28 +638,149 @@
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
-.agp-check {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--text-xs);
-  color: var(--fg-dim);
-  cursor: pointer;
+
+/* ---- the board: title, goal, members, what is left ---- */
+.agp-team-bar .team-dot {
+  margin-left: 2px;
 }
-.agp-check input {
-  accent-color: var(--accent);
-  margin: 0;
+.agp-team-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: 600;
+  outline: none;
 }
-.agp-perroot {
+.agp-team-title:hover,
+.agp-team-title:focus {
+  border-color: var(--edge);
+}
+.agp-goal-input {
   flex: 0 0 auto;
-  white-space: nowrap;
-}
-.agp-adopt {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   margin: 0 6px;
-  padding: 8px;
+  padding: 7px 10px;
   border: 1px solid var(--edge);
   border-radius: var(--radius-md);
+  background: var(--bg-2);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  outline: none;
+}
+.agp-goal-input:focus {
+  border-color: var(--accent-border);
+}
+.agp-goal-input::placeholder,
+.agp-task-add::placeholder {
+  color: var(--fg-dim);
+}
+.agp-tasks {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0 6px;
+}
+.agp-tasks-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 4px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--fg-dim);
+}
+.agp-tasks-head span {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.agp-task {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 4px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+}
+.agp-task:hover {
+  background: var(--hover);
+}
+.agp-task-box {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--edge-strong);
+  border-radius: 4px;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 0;
+}
+.agp-task.s-done .agp-task-box {
+  border-color: var(--success);
+  background: color-mix(in srgb, var(--success) 18%, transparent);
+  color: var(--success);
+}
+.agp-task-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agp-task.s-done .agp-task-text {
+  color: var(--fg-dim);
+  text-decoration: line-through;
+}
+.agp-task-x {
+  width: 20px;
+  height: 20px;
+  visibility: hidden;
+}
+.agp-task:hover .agp-task-x {
+  visibility: visible;
+}
+.agp-task-add {
+  margin-top: 2px;
+  padding: 5px 4px 5px 27px;
+  border: none;
+  background: none;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  outline: none;
+}
+.agp-tab-new {
+  border-style: dashed;
+}
+.agp-empty {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  color: var(--fg-dim);
+}
+.agp-empty-title {
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--fg);
+}
+.agp-empty-text {
+  max-width: 320px;
+  margin-bottom: 6px;
+  font-size: var(--text-xs);
+  line-height: 1.55;
 }

@@ -47,6 +47,10 @@ interface UIState {
   quickSplitDir: 'right' | 'below' | null
   setQuickPanel: (v: boolean, splitDir?: 'right' | 'below' | null) => void
   // Workspace awaiting an agent to be launched (send-to-LLM with none running).
+  // The "tie panes into a team" dialog: for which workspace, the pane it was
+  // opened from (it leads), or the team more panes are being put on.
+  teamBind: { ws: string; lead?: string; group?: string } | null
+  setTeamBind: (v: { ws: string; lead?: string; group?: string } | null) => void
   agentPicker: string | null
   setAgentPicker: (v: string | null) => void
 }
@@ -82,6 +86,8 @@ export const useUI = create<UIState>((set) => ({
         ? { quickPanel: true, quickSplitDir: splitDir, palette: null, agentPicker: null }
         : { quickPanel: false, quickSplitDir: null }
     ),
+  teamBind: null,
+  setTeamBind: (v) => set(v ? { teamBind: v, palette: null, quickPanel: false, agentPicker: null } : { teamBind: null }),
   agentPicker: null,
   setAgentPicker: (v) => set(v ? { agentPicker: v, palette: null, quickPanel: false } : { agentPicker: null })
 }))

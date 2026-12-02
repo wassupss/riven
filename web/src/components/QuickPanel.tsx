@@ -15,7 +15,8 @@ import {
   Database,
   Columns3,
   Egg,
-  Folder
+  Folder,
+  Link2
 } from 'lucide-react'
 import { useUI } from '../state/ui'
 import { useSettings } from '../state/settings'
@@ -167,6 +168,17 @@ export default function QuickPanel(): JSX.Element | null {
       icon: <Bot size={15} />,
       panelId: 'agentgroup',
       run: () => togglePanel('agentgroup')
+    })
+    // Tie open agent panes into a team (no panel of its own: a dialog).
+    arr.push({
+      id: 'teambind',
+      label: t('team.bindMenu'),
+      section: sAgent,
+      icon: <Link2 size={15} />,
+      run: () => {
+        const ws = useSession.getState().activeWorkspace
+        if (ws) setTimeout(() => useUI.getState().setTeamBind({ ws }), 0)
+      }
     })
     // Agents: the AI CLIs actually installed on this machine, each opening its own
     // panel (native chat for Claude, a terminal running the CLI otherwise). Custom

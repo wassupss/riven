@@ -289,6 +289,15 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     implemented: true
   },
   {
+    name: 'riven_team_tasks',
+    ko: '팀 작업 목록',
+    en: 'Team tasks',
+    description:
+      "The shared task list of the team your pane is on: what is left of the team's goal and who has what. action = list (default) | add (text) | claim (id) | done (id, note: one line on how it ended) | goal (text: set what the team is finishing). Every teammate sees the same list, and it is shown to the user. Returns the list.",
+    inputSchema: obj({ action: str, text: str, id: str, note: str }),
+    implemented: true
+  },
+  {
     name: 'riven_goal_start',
     ko: '목표 시작',
     en: 'Start a goal',

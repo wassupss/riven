@@ -30,10 +30,33 @@ export interface GroupMember {
   root?: string | null
 }
 
+// One piece of the team's work. Anyone on the team can add one, take one and
+// finish one: the list is how a team knows what is left of its goal.
+export interface TeamTask {
+  id: string
+  text: string
+  status: 'todo' | 'doing' | 'done'
+  /** Pane key of whoever took it. */
+  owner?: string | null
+  /** Pane key of whoever added it, or 'user'. */
+  by: string
+  at: number
+  /** One line on how it ended. */
+  note?: string
+}
+
 export interface AgentGroup {
   group: string
   members: GroupMember[]
+  // The team's colour (an index into the avatar hues), shown on its panes' tabs.
+  color?: number
+  // What the team is finishing together.
+  goal?: string
+  tasks?: TeamTask[]
 }
+
+/** Old tasks fall off rather than growing sessions.json without end. */
+export const TASKS_KEPT = 60
 
 type Store = Record<string, AgentGroup[]>
 
@@ -125,6 +148,10 @@ interface AgentGroupsState {
   renameGroup: (ws: string, oldName: string, newName: string) => void
   // Remove the whole group from the roster (panes are closed by the caller).
   deleteGroup: (ws: string, group: string) => void
+  // The team's own fields: colour, goal, tasks.
+  patchGroup: (ws: string, group: string, patch: Partial<Pick<AgentGroup, 'color' | 'goal' | 'tasks'>>) => void
+  // Make another member the lead: it moves to the front and everyone reports to it.
+  setLead: (ws: string, group: string, chatKey: string) => void
 }
 
 export const useAgentGroups = create<AgentGroupsState>((set) => ({
@@ -227,8 +254,37 @@ export const useAgentGroups = create<AgentGroupsState>((set) => ({
       const next = { ...s.byWorkspace, [ws]: list }
       persist(next, ws)
       return { byWorkspace: next }
+    }),
+
+  patchGroup: (ws, group, patch) =>
+    set((s) => {
+      const tasks = patch.tasks && patch.tasks.length > TASKS_KEPT ? patch.tasks.slice(-TASKS_KEPT) : patch.tasks
+      const list = (s.byWorkspace[ws] ?? []).map((g) =>
+        g.group === group ? { ...g, ...patch, ...(tasks ? { tasks } : {}) } : g
+      )
+      const next = { ...s.byWorkspace, [ws]: list }
+      persist(next, ws)
+      return { byWorkspace: next }
+    }),
+
+  setLead: (ws, group, chatKey) =>
+    set((s) => {
+      const list = (s.byWorkspace[ws] ?? []).map((g) => {
+        if (g.group !== group || !g.members.some((m) => m.chatKey === chatKey)) return g
+        const lead = g.members.find((m) => m.chatKey === chatKey)!
+        const rest = g.members.filter((m) => m.chatKey !== chatKey)
+        return { ...g, members: [{ ...lead, parent: null }, ...rest.map((m) => ({ ...m, parent: 0 }))] }
+      })
+      const next = { ...s.byWorkspace, [ws]: list }
+      persist(next, ws)
+      return { byWorkspace: next }
     })
 }))
+
+/** The team a pane is on, if any. */
+export function teamOfPane(ws: string, chatKey: string): AgentGroup | null {
+  return (useAgentGroups.getState().byWorkspace[ws] ?? []).find((g) => g.members.some((m) => m.chatKey === chatKey)) ?? null
+}
 
 // Non-reactive selector for imperative code.
 export function groupsForWorkspace(ws: string): AgentGroup[] {

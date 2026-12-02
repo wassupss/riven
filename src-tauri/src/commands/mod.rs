@@ -211,6 +211,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
     clichat::clichat_question,
     clichat::clichat_reconfigure,
     clichat::clichat_rename,
+    clichat::clichat_context,
     clichat::clichat_attach,
     clichat::clichat_image,
     agentcli::chat_restart,

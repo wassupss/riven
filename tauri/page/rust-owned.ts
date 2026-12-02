@@ -86,6 +86,7 @@ export const RUST_INVOKE: Record<string, readonly string[]> = {
   'clichat:question': ['key', 'id', 'answers'],
   'clichat:reconfigure': ['key', 'model', 'mode'],
   'clichat:rename': ['key', 'title'],
+  'clichat:context': ['key', 'text'],
   'clichat:attach': ['key', 'name', 'dataUrl'],
   'clichat:image': ['key', 'uuid', 'index'],
   // chat titles and the restart every CLI chat shares (commands/chat.rs, agentcli.rs)

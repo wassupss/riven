@@ -19,7 +19,8 @@ import {
 } from '../dock/registry'
 import { rosterFor, rootOfPane, type RosterEntry } from './roster'
 import { terminalReply } from './askAgent'
-import { useAgentGroups } from './agentGroups'
+import { useAgentGroups, teamOfPane, type TeamTask } from './agentGroups'
+import { taskLine } from './teamContext'
 import { useGroupLog } from './groupLog'
 import { useGoals, findGoal, boardText, boardUpdateFor, clipPost, BOARD_CAP, type PostKind } from './goals'
 import { classifyTerminalCommand } from '../lib/terminalCommand'
@@ -71,6 +72,7 @@ export const MCP_TOOL_LABELS: Array<{ name: string; ko: string; en: string }> = 
   { name: 'riven_group_remove_agent', ko: '그룹에서 제거', en: 'Remove agent' },
   { name: 'riven_group_delete', ko: '그룹 삭제', en: 'Delete group' },
   { name: 'riven_group_broadcast', ko: '그룹 전체에 전달', en: 'Broadcast to group' },
+  { name: 'riven_team_tasks', ko: '팀 작업 목록', en: 'Team tasks' },
   { name: 'riven_goal_start', ko: '목표 시작', en: 'Start a goal' },
   { name: 'riven_goal_state', ko: '목표판 읽기', en: 'Read the goal board' },
   { name: 'riven_goal_post', ko: '목표판에 올리기', en: 'Post to the goal board' },
@@ -977,6 +979,47 @@ async function groupBroadcast(args: Args, c: Ctx): Promise<string> {
 // The goal board (see docs/agent-collab.md)
 // ---------------------------------------------------------------------------
 
+// The team's shared list of work: what is left of the goal, and who has what.
+// The caller's team is the one its pane is on, so there is nothing to address.
+function teamTasks(args: Args, c: Ctx): string {
+  if (!c.ws) return unattributed(c)
+  const me = c.self ?? c.pane
+  const team = me ? teamOfPane(c.ws, me) : null
+  if (!me || !team) return 'error: this pane is on no team (a team is made in riven by tying panes together)'
+  const nameOf = (key: string): string => (key === 'user' ? 'user' : (team.members.find((m) => m.chatKey === key)?.name ?? key))
+  const tasks = [...(team.tasks ?? [])]
+  const action = s(args.action) || 'list'
+  const patch = useAgentGroups.getState().patchGroup
+  const find = (): TeamTask | undefined => tasks.find((t) => t.id === s(args.id).replace(/^#/, ''))
+  const show = (list: TeamTask[], goal = team.goal): string =>
+    `goal: ${goal?.trim() || '(not set)'}\n` + (list.length ? list.map((t) => taskLine(t, nameOf) + (t.note ? ` => ${t.note}` : '')).join('\n') : '(no tasks)')
+  if (action === 'list') return show(tasks)
+  if (action === 'goal') {
+    const goal = s(args.text).trim()
+    if (!goal) return 'error: text is required'
+    patch(c.ws, team.group, { goal })
+    note(c.ws, 'roster', me, `목표: ${goal}`)
+    return show(tasks, goal)
+  }
+  if (action === 'add') {
+    const text = s(args.text).trim()
+    if (!text) return 'error: text is required'
+    const id = String(tasks.reduce((n, t) => Math.max(n, Number(t.id) || 0), 0) + 1)
+    tasks.push({ id, text, status: 'todo', by: me, at: Date.now() })
+    patch(c.ws, team.group, { tasks })
+    return show(tasks)
+  }
+  const task = find()
+  if (!task) return `error: no task ${s(args.id) || '(id missing)'}\n${show(tasks)}`
+  const i = tasks.indexOf(task)
+  if (action === 'claim') tasks[i] = { ...task, status: 'doing', owner: me }
+  else if (action === 'done') tasks[i] = { ...task, status: 'done', owner: task.owner ?? me, ...(s(args.note).trim() ? { note: s(args.note).trim().slice(0, 300) } : {}) }
+  else return 'error: action is one of list | goal | add | claim | done'
+  patch(c.ws, team.group, { tasks })
+  if (action === 'done') note(c.ws, 'roster', me, `완료 #${task.id}: ${task.text.slice(0, 80)}`)
+  return show(tasks)
+}
+
 // Members are named on the board by their group name, not their pane key.
 function memberNamer(ws: string, group: string): (key: string) => string {
   const roster = useAgentGroups.getState().byWorkspace[ws]?.find((g) => g.group === group)
@@ -1405,6 +1448,8 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
       return groupDelete(args, c)
     case 'riven_group_broadcast':
       return groupBroadcast(args, c)
+    case 'riven_team_tasks':
+      return teamTasks(args, c)
     case 'riven_goal_start':
       return goalStart(args, c)
     case 'riven_goal_state':
