@@ -25,6 +25,9 @@ export interface GroupMember {
   avatar?: string | null
   // Custom agent (.claude/agents/<name>.md) this member runs as. null = plain chat.
   agent?: string | null
+  // The folder this member works in, when it is not the workspace's own: one root
+  // of a several-root workspace (a member per repo). Absent = the workspace folder.
+  root?: string | null
 }
 
 export interface AgentGroup {

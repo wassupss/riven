@@ -17,7 +17,7 @@ import {
   getApiFor,
   type SplitDir
 } from '../dock/registry'
-import { rosterFor, type RosterEntry } from './roster'
+import { rosterFor, rootOfPane, type RosterEntry } from './roster'
 import { terminalReply } from './askAgent'
 import { useAgentGroups } from './agentGroups'
 import { useGroupLog } from './groupLog'
@@ -766,6 +766,7 @@ function agentList(ws: string, self: string | null): Array<{
   status: RosterEntry['status']
   replies: boolean
   group?: string
+  folder?: string
 }> {
   // Which group each pane belongs to, so an agent can see the team it is in
   // rather than a flat list of everything open (and so it can name a group to
@@ -773,6 +774,8 @@ function agentList(ws: string, self: string | null): Array<{
   const groups = useAgentGroups.getState().byWorkspace[ws] ?? []
   const groupOf = new Map<string, string>()
   for (const g of groups) for (const m of g.members) groupOf.set(m.chatKey, g.group)
+  const roots = rootsOfWid(ws, useSession.getState().sessions)
+  const multi = roots.length > 1
   return rosterFor(ws)
     .filter((e) => e.id !== self)
     .map((e) => ({
@@ -783,7 +786,10 @@ function agentList(ws: string, self: string | null): Array<{
       busy: e.busy,
       status: e.status,
       replies: e.kind === 'chat' ? true : !!e.replies,
-      ...(groupOf.has(e.id) ? { group: groupOf.get(e.id) } : {})
+      ...(groupOf.has(e.id) ? { group: groupOf.get(e.id) } : {}),
+      // Which folder it works in, when the workspace has several: who to hand a
+      // repo's work to.
+      ...(multi ? { folder: rootOfPane(e.id) ?? roots[0] } : {})
     }))
 }
 

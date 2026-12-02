@@ -900,3 +900,140 @@
   align-items: center;
   gap: 3px;
 }
+
+/* ---- tie open panes together ---- */
+.agp-modehint {
+  margin-top: -4px;
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  color: var(--fg-dim);
+}
+.agp-picks {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.agp-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+  min-width: 0;
+}
+.agp-pick + .agp-pick {
+  border-top: 1px solid var(--edge);
+}
+.agp-pick.on {
+  background: var(--hover);
+}
+.agp-pick-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px 8px 10px;
+  border: none;
+  background: none;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.agp-pick-check {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--edge-strong);
+  border-radius: 4px;
+  color: var(--bg);
+}
+.agp-pick.on .agp-pick-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.agp-pick-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agp-pick-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+.agp-pick-lead {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border: 1px solid var(--edge-strong);
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--fg-dim);
+  font-family: inherit;
+  font-size: var(--text-2xs);
+  cursor: pointer;
+}
+.agp-pick-lead:hover {
+  color: var(--fg);
+}
+.agp-pick-lead.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.agp-node-chip.agp-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agp-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.agp-check input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+.agp-perroot {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.agp-adopt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-md);
+}
+.agp-adopt-head {
+  display: flex;
+  align-items: center;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--fg-dim);
+}
+/* A card is a grid item: without this it grows to its widest field and the body
+   scrolls sideways in a narrow panel. */
+.agp-card {
+  min-width: 0;
+}

@@ -215,7 +215,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '에이전트 목록',
     en: 'List agents',
     description:
-      "List this workspace's agents, chat panes and terminals running a CLI agent: id, title, kind, cli (claude|codex), busy, replies (whether riven_ask_agent returns its answer). Check before delegating.",
+      "List this workspace's agents, chat panes and terminals running a CLI agent: id, title, kind, cli (claude|codex), busy, replies (whether riven_ask_agent returns its answer), group (the team it is in) and, in a workspace with several root folders, folder (the one it works in: hand a repo's work to the agent whose folder it is). Check before delegating.",
     inputSchema: obj({}),
     implemented: true
   },

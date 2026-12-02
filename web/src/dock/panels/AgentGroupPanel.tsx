@@ -17,7 +17,9 @@ import {
   Square,
   User,
   Target,
-  TerminalSquare
+  TerminalSquare,
+  Folder,
+  Link2
 } from 'lucide-react'
 import { askChatTurn, useAgents, agentsForWorkspace, resolveAgent, interruptPane } from '../../state/agents'
 import {
@@ -27,11 +29,11 @@ import {
 } from '../../state/agentGroups'
 import { addChat,
   reopenChat, getActiveApi, getApiFor, setChatTitle, setChatAvatar, type SplitDir } from '../registry'
-import { pathOf } from '../../state/session'
+import { pathOf, rootsOfWid, loadPaneState, useSession } from '../../state/session'
 import { usePipelineRuns, type RunStage } from '../../state/pipelineRuns'
 import { useGroupLog, activeEdges } from '../../state/groupLog'
 import { askAnyAgent, rosterEntry } from '../../state/askAgent'
-import { rosterFor, useRoster } from '../../state/roster'
+import { rosterFor, useRoster, rootOfPane } from '../../state/roster'
 import { useGoals, goalsFor, type Goal } from '../../state/goals'
 import { modelForCli, type Cli } from '../../lib/models'
 import { ModelSelect } from '../../components/ModelOptions'
@@ -125,6 +127,76 @@ interface Draft {
   model: string
   parent: number | null // index of another draft this one reports to
   agent: string // custom agent (.claude/agents) or '' for a plain chat
+  root: string // the folder it works in, or '' for the workspace's own
+}
+
+// A folder's short name: what a chip can hold.
+const folderName = (p: string): string => p.replace(/\/+$/, '').split('/').pop() || p
+
+// An open agent pane that could join a group.
+interface OpenPane {
+  id: string
+  title: string
+  cli: string
+  folder: string
+  terminal: boolean
+  busy: boolean
+}
+
+// Open agent panes to pick from: tick the ones to tie together and, when a lead
+// is asked for, say which one leads. Nothing here spawns anything.
+function PanePicker({
+  panes,
+  picked,
+  lead,
+  showFolder,
+  onToggle,
+  onLead
+}: {
+  panes: OpenPane[]
+  picked: string[]
+  lead?: string | null
+  showFolder: boolean
+  onToggle: (id: string) => void
+  onLead?: (id: string) => void
+}): JSX.Element {
+  const t = useT()
+  return (
+    <div className="agp-picks">
+      {panes.map((p) => {
+        const on = picked.includes(p.id)
+        return (
+          <div className={`agp-pick${on ? ' on' : ''}`} key={p.id}>
+            <button className="agp-pick-main" onClick={() => onToggle(p.id)} aria-pressed={on}>
+              <span className="agp-pick-check" aria-hidden>
+                {on && <Check size={11} />}
+              </span>
+              <span className="agp-pick-title">{p.title}</span>
+              <span className="agp-pick-meta">
+                {showFolder && (
+                  <span className="agp-node-chip agp-folder" title={p.folder}>
+                    <Folder size={9} /> {folderName(p.folder)}
+                  </span>
+                )}
+                <span className="agp-node-chip">
+                  {p.terminal && <TerminalSquare size={9} />} {p.cli}
+                </span>
+              </span>
+            </button>
+            {on && onLead && (
+              <button
+                className={`agp-pick-lead${lead === p.id ? ' on' : ''}`}
+                onClick={() => onLead(p.id)}
+                title={t('team.makeLead')}
+              >
+                {t('team.lead')}
+              </button>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 interface Stage {
@@ -163,6 +235,8 @@ interface TreeItem {
   attention?: boolean
   /** Answered, and nobody has looked yet. */
   done?: boolean
+  /** The folder it works in, shown when the workspace has several. */
+  folder?: string | null
 }
 
 interface TreeNode extends TreeItem {
@@ -250,6 +324,11 @@ function OrgCard({ node, closedLabel, onPick }: {
       </span>
       <span className="agp-node-sub">{node.sub}</span>
       <span className="agp-node-foot">
+        {node.folder && (
+          <span className="agp-node-chip agp-folder" title={node.folder}>
+            <Folder size={9} /> {folderName(node.folder)}
+          </span>
+        )}
         {node.model && node.model !== 'default' && <span className="agp-node-chip">{node.model}</span>}
         {node.cli === 'codex' && <span className="agp-node-chip">codex</span>}
         {node.terminal && (
@@ -369,11 +448,13 @@ function priming(
   persona: string,
   group: string,
   parentName: string | null,
-  t: TFn
+  t: TFn,
+  folder?: string | null
 ): string {
   const lines: string[] = []
   lines.push(`[${t('agentGroup.name')}] ${name.trim()}`)
   lines.push(`[${t('agentGroup.role')}] ${persona.trim() || t('team.noPersona')}`)
+  if (folder) lines.push(`[${t('team.folder')}] ${folder}`)
   if (group.trim()) lines.push(`[${t('agentGroup.groupName')}] ${group.trim()}`)
   // Make the pane's position explicit so it actually knows it's the lead vs a
   // member (before it just got a name and often didn't realise its role).
@@ -430,7 +511,17 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
 
   // null = the "새 그룹" draft tab; otherwise the shown group's name.
   const [activeTab, setActiveTab] = useState<string | null>(null)
-  const [mode, setMode] = useState<'group' | 'pipeline'>('group')
+  const [mode, setMode] = useState<'bind' | 'group' | 'pipeline'>('bind')
+  // The folders of this workspace. With several, a member can be given one.
+  const sessions = useSession((s) => s.sessions)
+  const roots = rootsOfWid(workspace, sessions)
+  const multiRoot = roots.length > 1
+  // Tying open panes together: which ones, who leads, and the group they join
+  // when this is the group tab's "add an open agent".
+  const [bindPicked, setBindPicked] = useState<string[]>([])
+  const [bindLead, setBindLead] = useState<string | null>(null)
+  const [bindIntro, setBindIntro] = useState(true)
+  const [adopting, setAdopting] = useState(false)
   const shownGoal = activeTab?.startsWith('goal:')
     ? goals.find((g) => g.id === activeTab.slice('goal:'.length))
     : undefined
@@ -489,9 +580,9 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
   // ---- normal-group draft ----
   const [groupName, setGroupName] = useState(() => t('team.nameDefault'))
   const [drafts, setDrafts] = useState<Draft[]>(() => [
-    { name: t('team.mainDefault'), persona: '', cli: 'claude', model: 'default', parent: null, agent: '' },
-    { name: t('team.memberDefault', { n: 1 }), persona: '', cli: 'claude', model: 'default', parent: 0, agent: '' },
-    { name: t('team.memberDefault', { n: 2 }), persona: '', cli: 'claude', model: 'default', parent: 0, agent: '' }
+    { name: t('team.mainDefault'), persona: '', cli: 'claude', model: 'default', parent: null, agent: '', root: '' },
+    { name: t('team.memberDefault', { n: 1 }), persona: '', cli: 'claude', model: 'default', parent: 0, agent: '', root: '' },
+    { name: t('team.memberDefault', { n: 2 }), persona: '', cli: 'claude', model: 'default', parent: 0, agent: '', root: '' }
   ])
 
   // ---- pipeline draft ----
@@ -524,7 +615,10 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
   // Task text entered for the next run of the shown pipeline. Cleared when the
   // active tab changes so one pipeline's task doesn't bleed into another.
   const [runTask, setRunTask] = useState('')
-  useEffect(() => setRunTask(''), [activeTab])
+  useEffect(() => {
+    setRunTask('')
+    setAdopting(false)
+  }, [activeTab])
   // Uniform stage list for the pipeline view: live run stages when running, else
   // the saved plan (as pending). Avoids mapping over a union of array types.
   const shownPipelineStages: RunStage[] = shownPipeline
@@ -587,7 +681,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
       ds.length < MAX
         ? [
             ...ds,
-            { name: t('team.memberDefault', { n: ds.length }), persona: '', cli: 'claude' as Cli, model: 'default', parent: 0, agent: '' }
+            { name: t('team.memberDefault', { n: ds.length }), persona: '', cli: 'claude' as Cli, model: 'default', parent: 0, agent: '', root: '' }
           ]
         : ds
     )
@@ -606,9 +700,9 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
   const resetDraft = (): void => {
     setGroupName(t('team.nameDefault'))
     setDrafts([
-      { name: t('team.mainDefault'), persona: '', cli: 'claude', model: 'default', parent: null, agent: '' },
-      { name: t('team.memberDefault', { n: 1 }), persona: '', cli: 'claude', model: 'default', parent: 0, agent: '' },
-      { name: t('team.memberDefault', { n: 2 }), persona: '', cli: 'claude', model: 'default', parent: 0, agent: '' }
+      { name: t('team.mainDefault'), persona: '', cli: 'claude', model: 'default', parent: null, agent: '', root: '' },
+      { name: t('team.memberDefault', { n: 1 }), persona: '', cli: 'claude', model: 'default', parent: 0, agent: '', root: '' },
+      { name: t('team.memberDefault', { n: 2 }), persona: '', cli: 'claude', model: 'default', parent: 0, agent: '', root: '' }
     ])
     setPreviewing(false)
   }
@@ -651,9 +745,10 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
         memberTitle(draftNames[i], g),
         true, // don't steal focus while the team is being spawned
         d.agent || undefined,
-        priming(draftNames[i], d.persona, g, parentName, t) || undefined,
-        undefined, // this workspace
-        d.cli
+        priming(draftNames[i], d.persona, g, parentName, t, multiRoot ? d.root || roots[0] : null) || undefined,
+        workspace,
+        d.cli,
+        d.root || undefined
       )
       created.push(chatKey)
       if (i > 0 && (i - 1) % MAX_PER_COL === 0) columnTops.push(chatKey)
@@ -664,7 +759,8 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
         model: d.model,
         parent: parentIdx,
         chatKey,
-        agent: d.agent || null
+        agent: d.agent || null,
+        root: d.root || null
       }
     })
     createGroup(workspace, g, members)
@@ -813,9 +909,10 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
       memberTitle(m.name, g.group),
       true,
       m.agent || undefined,
-      priming(m.name, m.persona ?? '', g.group, parentName, t) || undefined,
-      undefined,
-      m.cli
+      priming(m.name, m.persona ?? '', g.group, parentName, t, multiRoot ? m.root || roots[0] : null) || undefined,
+      workspace,
+      m.cli,
+      m.root || undefined
     )
     // Carry the member's avatar override to the new pane so its tab keeps the face.
     if (m.avatar) setChatAvatar(newKey, m.avatar)
@@ -826,30 +923,93 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
   // in a riven terminal, which could be delegated to but never belonged to a
   // team. Nothing is spawned: the pane keeps its conversation and just gains a
   // place in the org chart.
-  const doAdoptIntoGroup = async (g: AgentGroup): Promise<void> => {
+  // Open agent panes that belong to no group yet.
+  const freePanes = (): OpenPane[] => {
     const taken = new Set(groups.flatMap((x) => x.members.map((m) => m.chatKey)))
-    const free = rosterFor(workspace).filter((e) => !taken.has(e.id) && (e.kind === 'chat' || e.agent))
-    if (!free.length) {
-      window.alert(t('team.noneToAdopt'))
-      return
-    }
-    // A numbered list the user answers with one number: one prompt beats a new
-    // dialog for something this small.
-    const menu = free
-      .map((e, i) => `${i + 1}. ${e.title}${e.kind === 'terminal' ? ` (${e.agent ?? 'cli'})` : ''}`)
-      .join('\n')
-    const pick = await promptInput({ title: `${t('team.adoptTitle')}\n${menu}`, initial: '1' })
-    const idx = Number((pick ?? '').trim()) - 1
-    const entry = free[idx]
-    if (!entry) return
-    addMember(workspace, g.group, {
-      name: entry.title.split(' · ')[0].slice(0, 24),
-      persona: null,
-      model: 'default',
-      parent: 0,
-      chatKey: entry.id
-    })
+    return rosterFor(workspace)
+      .filter((e) => !taken.has(e.id) && (e.kind === 'chat' || e.agent))
+      .map((e) => ({
+        id: e.id,
+        title: e.title,
+        cli: e.kind === 'chat' ? (loadPaneState(workspace, e.id).cli === 'codex' ? 'codex' : 'claude') : (e.agent ?? 'cli'),
+        folder: rootOfPane(e.id) ?? roots[0],
+        terminal: e.kind === 'terminal',
+        busy: e.busy
+      }))
   }
+  const memberOf = (p: OpenPane, parent: number | null): GroupMember => ({
+    name: p.title.split(' · ')[0].slice(0, 24),
+    persona: null,
+    cli: p.cli === 'codex' ? 'codex' : 'claude',
+    model: 'default',
+    parent,
+    chatKey: p.id,
+    root: p.folder === roots[0] ? null : p.folder
+  })
+  const togglePick = (id: string): void =>
+    setBindPicked((cur) => {
+      const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+      // The lead is always one of the picked; the first picked leads until told otherwise.
+      setBindLead((l) => (l && next.includes(l) ? l : (next[0] ?? null)))
+      return next
+    })
+
+  // Tie open panes into a group. Nothing is spawned: each pane keeps its
+  // conversation and its folder, and gains a place in the org chart.
+  const doBind = (): void => {
+    const free = freePanes().filter((p) => bindPicked.includes(p.id))
+    if (free.length < MIN) return
+    const leadId = bindLead && free.some((p) => p.id === bindLead) ? bindLead : free[0].id
+    const ordered = [...free.filter((p) => p.id === leadId), ...free.filter((p) => p.id !== leadId)]
+    let g = groupName.trim() || t('team.nameDefault')
+    // A second team with the default name must not replace the first.
+    for (let n = 2; groups.some((x) => x.group === g); n++) g = `${groupName.trim() || t('team.nameDefault')} ${n}`
+    const members = ordered.map((p, i) => memberOf(p, i === 0 ? null : 0))
+    createGroup(workspace, g, members)
+    if (bindIntro) {
+      // The lead was not started as one, so it is told who its team is: once, as
+      // a message, which is the only way to tell a conversation already under way.
+      const list = members
+        .slice(1)
+        .map((m, i) => `- ${m.name} (${m.chatKey})${multiRoot ? `: ${ordered[i + 1].folder}` : ''}`)
+        .join('\n')
+      const msg = t('team.bindIntro', { group: g, list })
+      const entry = rosterEntry(workspace, leadId)
+      // The timeline says that it was told, not the whole briefing.
+      useGroupLog.getState().add({ ws: workspace, group: g, kind: 'ask', from: 'user', text: t('team.bindLogged', { n: members.length - 1 }) })
+      if (entry)
+        void askAnyAgent(entry, msg, workspace, { timeoutText: t('team.noReply') }).then((reply) =>
+          useGroupLog.getState().add({ ws: workspace, group: g, kind: 'reply', from: leadId, text: reply })
+        )
+    }
+    setBindPicked([])
+    setBindLead(null)
+    resetDraft()
+    setActiveTab(g)
+  }
+
+  // The group tab's "add an open agent": the same picker, into an existing group.
+  const doAdoptIntoGroup = (g: AgentGroup): void => {
+    const free = freePanes().filter((p) => bindPicked.includes(p.id))
+    for (const p of free.slice(0, Math.max(0, MAX - g.members.length))) addMember(workspace, g.group, memberOf(p, 0))
+    setBindPicked([])
+    setAdopting(false)
+  }
+
+  // One member per folder of the workspace, under one lead.
+  const fillPerRoot = (): void =>
+    setDrafts([
+      { name: t('team.mainDefault'), persona: '', cli: 'claude', model: 'default', parent: null, agent: '', root: '' },
+      ...roots.slice(0, MAX - 1).map((r) => ({
+        name: folderName(r),
+        persona: t('team.ownsFolder', { folder: folderName(r) }),
+        cli: 'claude' as Cli,
+        model: 'default',
+        parent: 0,
+        agent: '',
+        root: r
+      }))
+    ])
 
   const doAddToGroup = async (g: AgentGroup): Promise<void> => {
     const n = g.members.length
@@ -934,7 +1094,8 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
       sub: subText(d.persona, d.model, i === 0),
       parent: i === 0 ? null : (d.parent ?? 0),
       open: true,
-      busy: false
+      busy: false,
+      folder: multiRoot ? d.root || roots[0] : null
     }))
   )
   const groupTree = (g: AgentGroup): TreeNode[] => {
@@ -954,6 +1115,7 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
         terminal: m.chatKey.startsWith('term-'),
         terminalCli: paneRoster.find((e) => e.id === m.chatKey)?.agent ?? null,
         flowIn: flowingInto.has(m.chatKey),
+        folder: multiRoot ? m.root || roots[0] : null,
         attention: statusOf(m.chatKey) === 'waiting',
         done: statusOf(m.chatKey) === 'done'
       }))
@@ -1065,6 +1227,15 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
         <div className="agp-body">
           <div className="ui-seg agp-modeseg">
             <button
+              className={`ui-seg-btn${mode === 'bind' ? ' on' : ''}`}
+              onClick={() => {
+                setMode('bind')
+                setPreviewing(false)
+              }}
+            >
+              {t('team.modeBind')}
+            </button>
+            <button
               className={`ui-seg-btn${mode === 'group' ? ' on' : ''}`}
               onClick={() => {
                 setMode('group')
@@ -1084,6 +1255,51 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
             </button>
           </div>
 
+          <div className="agp-modehint">
+            {t(mode === 'bind' ? 'team.bindHint' : mode === 'group' ? 'team.newHint' : 'pipe.createHint')}
+          </div>
+
+          {/* Tie open panes together */}
+          {mode === 'bind' &&
+            (() => {
+              const free = freePanes()
+              const n = free.filter((p) => bindPicked.includes(p.id)).length
+              return (
+                <>
+                  <div className="agp-namerow">
+                    <label className="agp-namelabel">{t('team.name')}</label>
+                    <input
+                      className="ui-input"
+                      value={groupName}
+                      placeholder={t('team.nameDefault')}
+                      onChange={(e) => setGroupName(e.target.value)}
+                    />
+                  </div>
+                  {free.length === 0 ? (
+                    <div className="agp-chart-empty">{t('team.noneToAdopt')}</div>
+                  ) : (
+                    <PanePicker
+                      panes={free}
+                      picked={bindPicked}
+                      lead={bindLead}
+                      showFolder={multiRoot}
+                      onToggle={togglePick}
+                      onLead={setBindLead}
+                    />
+                  )}
+                  <label className="agp-check">
+                    <input type="checkbox" checked={bindIntro} onChange={(e) => setBindIntro(e.target.checked)} />
+                    {t('team.bindIntroOpt')}
+                  </label>
+                  <div className="agp-actions">
+                    <Button variant="primary" className="flex-auto min-w-0" disabled={n < MIN} onClick={doBind}>
+                      <Link2 size={13} /> {n < MIN ? t('team.bindNeed') : t('team.bindGo', { n })}
+                    </Button>
+                  </div>
+                </>
+              )
+            })()}
+
           {/* Normal group */}
           {mode === 'group' && !previewing && (
             <>
@@ -1095,6 +1311,11 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                   placeholder={t('team.nameDefault')}
                   onChange={(e) => setGroupName(e.target.value)}
                 />
+                {multiRoot && (
+                  <Button className="agp-perroot" onClick={fillPerRoot} title={t('team.perRootTip')}>
+                    <Folder size={13} /> {t('team.perRoot')}
+                  </Button>
+                )}
               </div>
 
               <div className="agp-grid">
@@ -1170,6 +1391,22 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                         </Select>
                       )}
                     </div>
+                    {multiRoot && (
+                      <div className="agp-card-row">
+                        <label className="agp-card-label">{t('team.folder')}</label>
+                        <Select
+                          className="ui-select"
+                          value={d.root}
+                          onChange={(e) => setDraft(i, { root: e.target.value })}
+                        >
+                          {roots.map((r, k) => (
+                            <option key={r} value={k === 0 ? '' : r}>
+                              {folderName(r)}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    )}
                     {agentSelectEl(d.agent, (v) => setDraft(i, { agent: v }))}
                   </div>
                 ))}
@@ -1255,13 +1492,12 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                   {t('pipe.addStage')}
                 </button>
               </div>
-              <div className="agp-editnote">{t('pipe.createHint')}</div>
             </>
           )}
 
           {/* Draft actions */}
           <div className="agp-actions">
-            {mode === 'group' ? (
+            {mode === 'bind' ? null : mode === 'group' ? (
               <>
                 <Button className="flex-auto min-w-0" onClick={() => setPreviewing((p) => !p)}>
                   {previewing ? <ArrowLeft size={13} /> : <Eye size={13} />}
@@ -1421,6 +1657,33 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
               )}
             </div>
           )}
+          {!editing && adopting && (
+            <div className="agp-adopt">
+              <div className="agp-adopt-head">
+                <span>{t('team.adopt')}</span>
+                <button className="agp-card-remove" onClick={() => setAdopting(false)} title={t('common.close')}>
+                  <X size={12} />
+                </button>
+              </div>
+              {freePanes().length === 0 ? (
+                <div className="agp-chart-empty">{t('team.noneToAdopt')}</div>
+              ) : (
+                <PanePicker
+                  panes={freePanes()}
+                  picked={bindPicked}
+                  showFolder={multiRoot}
+                  onToggle={(id) => setBindPicked((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))}
+                />
+              )}
+              <Button
+                variant="primary"
+                disabled={!freePanes().some((p) => bindPicked.includes(p.id))}
+                onClick={() => doAdoptIntoGroup(shown)}
+              >
+                <Link2 size={13} /> {t('team.adoptGo')}
+              </Button>
+            </div>
+          )}
           {!editing && <GroupTalk workspace={workspace} group={shown.group} />}
           <div className="agp-actions">
             {editing ? (
@@ -1435,8 +1698,14 @@ export default function AgentGroupPanel({ workspace }: { workspace: string }): J
                 <Button className="flex-auto min-w-0" onClick={() => doAddToGroup(shown)}>
                   <UserPlus size={13} /> {t('team.addToGroup')}
                 </Button>
-                <Button className="flex-auto min-w-0" onClick={() => void doAdoptIntoGroup(shown)}>
-                  <TerminalSquare size={13} /> {t('team.adopt')}
+                <Button
+                  className="flex-auto min-w-0"
+                  onClick={() => {
+                    setBindPicked([])
+                    setAdopting((a) => !a)
+                  }}
+                >
+                  <Link2 size={13} /> {t('team.adopt')}
                 </Button>
                 <Button
                   className="agp-danger flex-auto min-w-0"

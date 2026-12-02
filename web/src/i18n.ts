@@ -109,9 +109,35 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   },
   'agentGroup.prevOutput': { ko: '이전 단계 산출물', en: 'Previous stage output' },
   'team.hint': {
-    ko: '에이전트를 여러 개 만들어 서로 일을 넘기게 합니다. 첫 번째가 메인이고, 나머지는 보고 대상을 정해 조직을 이룹니다. 이름은 에이전트끼리 서로를 부를 때 씁니다.',
-    en: 'Create several agents that hand work to each other. The first is the main agent; the rest report to someone to form an org. Names are how agents address each other.'
+    ko: '에이전트 패널을 팀으로 엮어 서로 일을 넘기게 합니다. 이미 열린 패널을 엮거나, 새로 만들 수 있습니다.',
+    en: 'Tie agent panes into a team that hands work to each other: from panes already open, or new ones.'
   },
+  'team.modeBind': { ko: '패널 엮기', en: 'Tie panes' },
+  'team.bindHint': {
+    ko: '열려 있는 에이전트 패널을 골라 한 팀으로 엮습니다. 새로 띄우지 않으므로 각 패널의 대화와 폴더가 그대로 유지됩니다.',
+    en: 'Pick open agent panes and tie them into one team. Nothing is spawned: each pane keeps its conversation and folder.'
+  },
+  'team.newHint': {
+    ko: '새 에이전트를 만들어 팀을 꾸립니다. 첫 번째가 리드이고 나머지는 보고 대상을 정합니다.',
+    en: 'Start new agents as a team. The first leads; the rest report to someone.'
+  },
+  'team.bindIntroOpt': { ko: '리드에게 팀 구성을 알리는 메시지 보내기', en: 'Tell the lead who is on the team' },
+  'team.bindNeed': { ko: '패널을 2개 이상 고르세요', en: 'Pick at least 2 panes' },
+  'team.bindGo': { ko: '{n}개 패널 엮기', en: 'Tie {n} panes' },
+  'team.bindIntro': {
+    ko: '[팀 구성] 당신은 이제 그룹 "{group}"의 리드입니다. 멤버(패널 id와 담당 폴더):\n{list}\n각 멤버의 폴더에 속한 일은 riven_ask_agent 또는 riven_ask_agents로 그 멤버에게 맡기고, 전체 공지는 riven_group_broadcast("{group}", ...)를 쓰세요. 이 메시지에는 "확인"이라고만 답하세요.',
+    en: '[Team] You now lead the group "{group}". Members (pane id and folder):\n{list}\nHand work that belongs to a member\'s folder to that member with riven_ask_agent or riven_ask_agents, and use riven_group_broadcast("{group}", ...) for everyone. Reply to this message with just "ok".'
+  },
+  'team.bindLogged': { ko: '리드에게 팀 구성(멤버 {n}명과 담당 폴더)을 알렸습니다', en: 'Told the lead who is on the team ({n} members and their folders)' },
+  'team.makeLead': { ko: '이 패널을 리드로', en: 'Make this pane the lead' },
+  'team.folder': { ko: '담당 폴더', en: 'Folder' },
+  'team.perRoot': { ko: '폴더마다 한 명', en: 'One per folder' },
+  'team.perRootTip': {
+    ko: '리드 한 명과, 워크스페이스의 폴더마다 담당 멤버 한 명으로 채웁니다',
+    en: 'Fill with one lead and one member for each folder of the workspace'
+  },
+  'team.ownsFolder': { ko: '{folder} 담당', en: 'Owns {folder}' },
+  'team.adoptGo': { ko: '그룹에 넣기', en: 'Add to group' },
   'team.add': { ko: '에이전트 추가', en: 'Add agent' },
   'team.none': { ko: '아직 만든 그룹이 없습니다', en: 'No groups yet' },
   'team.draft': { ko: '새 그룹', en: 'New group' },
@@ -1907,8 +1933,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'team.ev.error': { ko: '실패', en: 'failed' },
   'team.ev.roster': { ko: '구성', en: 'roster' },
   'team.lead': { ko: '리드', en: 'Lead' },
-  'team.adopt': { ko: '열린 에이전트 넣기', en: 'Adopt an open agent' },
-  'team.adoptTitle': { ko: '그룹에 넣을 에이전트 번호', en: 'Number of the agent to adopt' },
+  'team.adopt': { ko: '열린 패널 넣기', en: 'Add an open pane' },
   'team.noneToAdopt': {
     ko: '그룹에 넣을 수 있는 열린 에이전트가 없습니다. 채팅 패널이나 CLI가 도는 터미널을 먼저 여세요.',
     en: 'No open agent to adopt. Open a chat pane, or a terminal running a CLI, first.'
