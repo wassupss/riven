@@ -25,6 +25,25 @@ export function useRetainedValue<T>(value: T, active: boolean): T {
   return active ? value : held.current
 }
 
+/**
+ * Whether the pane is showing, as state: a component that only reads
+ * `api.isVisible` while rendering is not drawn again when its tab comes to
+ * the front, so whatever it held back while hidden stays held back.
+ */
+export function usePanelVisible(api?: DockviewPanelApi): boolean {
+  const [visible, setVisible] = useState(() => (api ? api.isVisible : true))
+  useEffect(() => {
+    if (!api) return
+    setVisible(api.isVisible)
+    const subs = [
+      api.onDidVisibilityChange(() => setVisible(api.isVisible)),
+      api.onDidActiveChange(() => setVisible(api.isVisible))
+    ]
+    return () => subs.forEach((s) => s.dispose())
+  }, [api])
+  return visible
+}
+
 export function RetainedPanel({
   api,
   children
@@ -32,15 +51,6 @@ export function RetainedPanel({
   api?: DockviewPanelApi
   children: ReactNode
 }): JSX.Element {
-  const [active, setActive] = useState(() => (api ? api.isVisible : true))
-  useEffect(() => {
-    if (!api) return
-    setActive(api.isVisible)
-    const subs = [
-      api.onDidVisibilityChange(() => setActive(api.isVisible)),
-      api.onDidActiveChange(() => setActive(api.isVisible))
-    ]
-    return () => subs.forEach((s) => s.dispose())
-  }, [api])
+  const active = usePanelVisible(api)
   return <RetainedActiveContext.Provider value={active}>{children}</RetainedActiveContext.Provider>
 }

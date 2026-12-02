@@ -23,7 +23,7 @@ import { useAskUser } from '../../state/askUser'
 import { useUI } from '../../state/ui'
 import { mentionHandle, parseMentions } from '../../lib/mention'
 import { setDelegator, takeInitialText } from '../registry'
-import { useRetainedValue } from '../RetainedPanel'
+import { useRetainedValue, usePanelVisible } from '../RetainedPanel'
 import AskInline from './AskInline'
 import { McpCard, ModelCard } from './chatkit/Cards'
 import { modelCommand, nativeCommand } from './chatkit/slash'
@@ -272,7 +272,8 @@ export default function CliChatPanel({
   // nodes); scrolling to the top shows more. Frozen while the pane is hidden:
   // a background agent's updates are drawn when it is shown again.
   const [limit, setLimit] = useState(WINDOW_STEP)
-  const shown = useRetainedValue(limit >= turns.length ? turns : turns.slice(-limit), api.isVisible)
+  const visible = usePanelVisible(api)
+  const shown = useRetainedValue(limit >= turns.length ? turns : turns.slice(-limit), visible)
 
   const toggleTerminal = (): void => window.api.cliChat.terminal(key, !state.terminal)
   const toTerminal = (): void => {

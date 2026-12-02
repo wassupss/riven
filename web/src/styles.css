@@ -428,8 +428,8 @@ select {
 .workbench-wrap {
   margin: calc(var(--dock-gap) + var(--dock-snap-y, 0px)) var(--dock-gap) var(--dock-gap)
     calc(var(--dock-gap) + var(--dock-snap-x, 0px));
-  width: calc(100% - 2 * var(--dock-gap) - var(--dock-snap-x, 0px));
-  height: calc(100% - 2 * var(--dock-gap) - var(--dock-snap-y, 0px));
+  width: var(--dock-snap-w, calc(100% - 2 * var(--dock-gap) - var(--dock-snap-x, 0px)));
+  height: var(--dock-snap-h, calc(100% - 2 * var(--dock-gap) - var(--dock-snap-y, 0px)));
 }
 /* The space between cards is chrome, the same surface as the sidebar and top bar,
    so each card reads as a well set into it. */

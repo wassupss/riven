@@ -147,9 +147,20 @@ fn tag<'a>(text: &'a str, name: &str) -> Option<&'a str> {
   Some(&text[a..b])
 }
 
+/// A message without the CLI's paste markers. Text that reaches the prompt as
+/// a paste (riven types a message in that way) is recorded between
+/// `<pasted_content id="..">` and `</pasted_content id="..">`: that is for the
+/// model, and the person only wrote what is between them.
+pub fn unwrap_pastes(text: &str) -> std::borrow::Cow<'_, str> {
+  static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+  let re = RE.get_or_init(|| regex::Regex::new(r#"<pasted_content(?: id="[^"]*")?>\n?|\n?</pasted_content(?: id="[^"]*")?>"#).unwrap());
+  re.replace_all(text, "")
+}
+
 // A user record's own text: what the person typed, a slash command, or the
 // output of a local command.
 fn user_text_items(uuid: &str, text: &str, images: u32, out: &mut Vec<Item>) {
+  let text = &*unwrap_pastes(text);
   let key = |i: usize| format!("{uuid}:{i}");
   let n = out.len();
   if let Some(name) = tag(text, "command-name") {
@@ -570,6 +581,17 @@ pub fn turn_usage(items: &[Item]) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn paste_markers_are_not_shown() {
+    let t = "see this\n<pasted_content id=\"14b0\">\nline 1\nline 2\n</pasted_content id=\"14b0\">\nthanks";
+    assert_eq!(unwrap_pastes(t), "see this\nline 1\nline 2\nthanks");
+    assert_eq!(unwrap_pastes("<pasted_content>a</pasted_content>"), "a");
+    assert_eq!(unwrap_pastes("plain <b>text</b>"), "plain <b>text</b>");
+    let mut out = Vec::new();
+    user_text_items("u", "<pasted_content id=\"c4fd\">\nhello\n</pasted_content id=\"c4fd\">", 0, &mut out);
+    assert!(matches!(&out[0], Item::User { text, .. } if text == "hello"));
+  }
   use serde_json::json;
 
   #[test]
