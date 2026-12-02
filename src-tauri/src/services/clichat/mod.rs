@@ -1266,6 +1266,18 @@ fn settle(st: &mut Sess, call: Option<(&str, &Value)>) {
   }
 }
 
+/// Empty the pane: what it showed belongs to a conversation that is over.
+fn wipe(st: &mut Sess) {
+  st.store = Store::default();
+  st.sent.clear();
+  st.fresh = false;
+  st.shown = None;
+  st.landed = None;
+  st.preview = None;
+  st.suggestion = None;
+  emit(&st.label, json!({ "key": st.key, "kind": "items", "reset": true, "items": [] }));
+}
+
 /// POST /clichat?event=: a hook of a CLI chat session (the pane is in the
 /// X-Riven-Pane header). Returns the status and an optional JSON body. Runs
 /// on the connection's own thread, so a permission request may block here
@@ -1298,8 +1310,39 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
       emit_state(&st);
     }
   }
+  // Claude: /clear (and /resume inside the CLI) ends the conversation and goes
+  // on in a NEW one, with a new id and a new transcript file. Nothing announces
+  // it (SessionStart does not reach http hooks), but every hook after it
+  // carries the new id. Without following it the pane kept showing the old
+  // conversation and never saw what was said next.
+  if st.codex.is_none() && !sub {
+    let id = payload.get("session_id").and_then(Value::as_str).filter(|i| transcript::is_uuid(i));
+    if let Some(id) = id.filter(|i| !st.session_id.is_empty() && *i != st.session_id) {
+      let path = payload
+        .get("transcript_path")
+        .and_then(Value::as_str)
+        .map(PathBuf::from)
+        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(id)))
+        .unwrap_or_else(|| transcript::transcript_path(&st.opts.cwd, st.opts.config_dir.as_deref(), id));
+      st.session_id = id.to_string();
+      st.agents = agents::Agents::new(&path);
+      st.tail = Tail::new(path);
+      wipe(&mut st);
+      emit_state(&st);
+    }
+  }
   let tool = payload.get("tool_name").and_then(Value::as_str).unwrap_or("").to_string();
   match event {
+    // /clear: the conversation on screen is over the moment it is run, before
+    // anything is said in the new one.
+    "SessionEnd" if !sub && st.codex.is_none() && payload.get("reason").and_then(Value::as_str) == Some("clear") => {
+      st.busy = false;
+      st.waiting = false;
+      st.plan = None;
+      settle(&mut st, None);
+      wipe(&mut st);
+      emit_state(&st);
+    }
     "UserPromptSubmit" => {
       // A message sent while a reply streams: that reply stays on screen, its
       // preview and landed state with it (the page settles it). A new turn starts clean.
