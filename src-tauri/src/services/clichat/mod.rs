@@ -205,6 +205,8 @@ struct Sess {
   menu: Option<preview::Menu>,
   /// The plan of an ExitPlanMode waiting in the TUI's approval menu.
   plan: Option<String>,
+  /// The next prompt the CLI suggests in its idle input box.
+  suggestion: Option<String>,
   started: Instant,
   queue: Vec<Outgoing>,
   // MessageDisplay: (message id, text so far) of the reply on screen.
@@ -315,7 +317,7 @@ fn emit_state(s: &Sess) {
       "key": s.key, "kind": "state", "busy": s.busy, "waiting": s.waiting, "ready": s.ready,
       "blocked": s.blocked, "sessionId": s.session_id, "dead": s.dead, "terminal": s.terminal,
       "parked": s.parked, "mode": s.mode.clone().or_else(|| s.opts.permission_mode.clone()),
-      "model": s.opts.model, "background": s.background, "menu": s.menu, "plan": s.plan,
+      "model": s.opts.model, "background": s.background, "menu": s.menu, "plan": s.plan, "suggestion": s.suggestion,
       "restartPending": s.reconfigure || s.updated
     }),
   );
@@ -527,6 +529,7 @@ async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing
     menu_since: None,
     menu: None,
     plan: None,
+    suggestion: None,
     started: now,
     queue,
     shown: None,
@@ -867,10 +870,15 @@ fn pump(st: &mut Sess) {
     // the dialog is not a second menu.
     let menu = if blocked.is_some() && st.perms.is_empty() { preview::menu(screen) } else { None };
     let ready = boxed && blocked.is_none();
-    if blocked != st.blocked || ready != st.ready || menu != st.menu {
+    // Only while the box is the CLI's alone: idle, nothing of ours on its
+    // way in, and the person not typing in the terminal view.
+    let quiet = ready && !st.busy && !st.terminal && st.queue.is_empty() && !codex;
+    let suggestion = if quiet { preview::input_text(screen) } else { None };
+    if blocked != st.blocked || ready != st.ready || menu != st.menu || suggestion != st.suggestion {
       st.blocked = blocked;
       st.ready = ready;
       st.menu = menu;
+      st.suggestion = suggestion;
       emit_state(st);
     }
   }
@@ -952,6 +960,7 @@ fn type_message(st: &mut Sess, m: Outgoing) {
     st.busy = true;
   }
   st.waiting = false;
+  st.suggestion = None;
   st.last_active = Instant::now();
   emit_state(st);
   // Pushed in now only into a turn that is running: otherwise the message

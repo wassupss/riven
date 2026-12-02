@@ -268,12 +268,41 @@ export default function CliChatPanel({
     followBottom()
   }, [turns, model.preview, model.permissions, model.questions, state.busy, state.menu, followBottom])
 
+  // Where the conversation was when it went out of sight, put back when it
+  // returns. A scroller that is not displayed (another tab or workspace in
+  // front, the terminal view) comes back at the top, and the scroll event
+  // that reports it would read as "the person scrolled up": the pane then
+  // sat at the first turn and stopped following.
+  const lastTop = useRef(0)
+  const away = useRef<{ bottom: boolean; top: number } | null>(null)
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => {
+      if (el.clientHeight === 0) {
+        away.current ??= { bottom: atBottom.current, top: lastTop.current }
+        return
+      }
+      const was = away.current
+      away.current = null
+      if (was) atBottom.current = was.bottom
+      if (atBottom.current) el.scrollTop = el.scrollHeight
+      else if (was) el.scrollTop = was.top
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   // Only the recent turns are drawn (a long transcript is thousands of DOM
   // nodes); scrolling to the top shows more. Frozen while the pane is hidden:
   // a background agent's updates are drawn when it is shown again.
   const [limit, setLimit] = useState(WINDOW_STEP)
   const visible = usePanelVisible(api)
   const shown = useRetainedValue(limit >= turns.length ? turns : turns.slice(-limit), visible)
+  // Turns held back while hidden are drawn on the way back: follow them too.
+  useEffect(() => {
+    followBottom()
+  }, [shown, visible, followBottom])
 
   const toggleTerminal = (): void => window.api.cliChat.terminal(key, !state.terminal)
   const toTerminal = (): void => {
@@ -517,6 +546,7 @@ export default function CliChatPanel({
     .map((a) => ({ id: a.toolId, label: a.description || a.agentType, steps: a.tools }))
 
   const lastNotice = model.notices[model.notices.length - 1]
+  const inTerminal = state.terminal && !state.dead
   const showNotice = lastNotice && (lastNotice.level === 'error' || lastNotice.level === 'update') && Date.now() - lastNotice.at < 60_000
 
   return (
@@ -561,7 +591,7 @@ export default function CliChatPanel({
         />
       )}
 
-      {state.terminal && !state.dead ? (
+      {inTerminal && (
         <div className="cli-chat-term">
           {/* The terminal view replaces the whole chat, composer included, so the way
               back lives here: without it the pane could not return to the chat. */}
@@ -574,13 +604,19 @@ export default function CliChatPanel({
               draw is answered here. */}
           <TerminalPane sessionKey={key} cwd={cwd} configDir={configDir} />
         </div>
-      ) : (
-        <>
+      )}
+      {/* Kept while the terminal view is up: what was typed in the box, the
+          queue and the reading position are still there on the way back. */}
+      <div className="cli-chat-body" hidden={inTerminal}>
+        <div className="cli-chat-view">
           <div
             className="chat-scroll cli-chat-scroll"
             ref={scrollRef}
             onScroll={(e) => {
               const el = e.currentTarget
+              // Not displayed, or just back and not yet put where it was.
+              if (away.current || el.clientHeight === 0) return
+              lastTop.current = el.scrollTop
               const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40
               atBottom.current = bottom
               if (bottom !== pinnedBottom) setPinnedBottom(bottom)
@@ -677,6 +713,7 @@ export default function CliChatPanel({
               <ChevronDown size={16} />
             </button>
           )}
+        </div>
 
           <AgentsStrip agents={liveAgents} />
           <QueueStrip
@@ -701,6 +738,7 @@ export default function CliChatPanel({
             busy={state.busy}
             dead={state.dead}
             parked={!!state.parked}
+            suggestion={state.busy ? null : state.suggestion}
             getTitle={() => api.title || titleRef.current}
             controls={
               <CliControls
@@ -725,8 +763,7 @@ export default function CliChatPanel({
             }}
             onStop={stop}
           />
-        </>
-      )}
+      </div>
     </div>
   )
 }

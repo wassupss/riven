@@ -41,6 +41,30 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+/* The chat itself (kept mounted behind the terminal view) and, inside it, the
+   conversation with the jump button over its own bottom edge: anchored to
+   the panel it sat on the composer whenever that grew (a long message, the
+   queue, the work strip). */
+.cli-chat-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cli-chat-body[hidden] {
+  display: none;
+}
+.cli-chat-view {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cli-chat-view > .chat-jump-bottom {
+  right: 14px;
+  bottom: 12px;
+}
 .cli-chat-empty {
   color: var(--fg-dim);
   font-size: var(--text-sm);

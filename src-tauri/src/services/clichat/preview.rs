@@ -103,6 +103,18 @@ pub fn has_input_box(screen: &str) -> bool {
   (1..lines.len()).any(|i| lines[i].trim_start().starts_with(PROMPT) && is_rule(lines[i - 1]))
 }
 
+/// What the CLI shows in its input box while nobody has typed there: the
+/// next prompt it suggests after a turn (greyed in the TUI; Tab or Right
+/// arrow takes it). riven types a message only as it is sent, so text in an
+/// idle input box is the CLI's own. The example a new session opens with
+/// ("Try ...") is not a suggestion and is left out.
+pub fn input_text(screen: &str) -> Option<String> {
+  let lines: Vec<&str> = screen.lines().collect();
+  let i = (1..lines.len()).rev().find(|&i| lines[i].trim_start().starts_with(PROMPT) && is_rule(lines[i - 1]))?;
+  let text = lines[i].trim_start().trim_start_matches(PROMPT).trim();
+  (!text.is_empty() && !text.starts_with("Try \"")).then(|| text.to_string())
+}
+
 /// A full-screen question the chat view cannot render: the folder trust
 /// dialog on first run in a directory, a login prompt.
 pub fn blocked(screen: &str) -> Option<&'static str> {
@@ -221,6 +233,16 @@ pub fn menu_keys(from: usize, to: usize, text: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn the_suggested_prompt_is_read_from_the_input_box() {
+    let rule = "─".repeat(40);
+    let screen = |input: &str| format!("⏺ 있습니다.\n\n✻ Cogitated for 1s\n\n{rule}\n❯ {input}\n{rule}\n\n  ⏵⏵ auto mode on");
+    assert_eq!(input_text(&screen("pricing.css 내용 보여줘")).as_deref(), Some("pricing.css 내용 보여줘"));
+    assert_eq!(input_text(&screen("")), None);
+    assert_eq!(input_text(&screen("Try \"fix lint errors\"")), None);
+    assert_eq!(input_text("no box here"), None);
+  }
 
   const RULE: &str = "────────────────────────────────────────────────────────────";
 

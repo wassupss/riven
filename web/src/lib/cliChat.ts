@@ -43,6 +43,8 @@ export interface CliState {
   terminal: boolean
   /** Stopped for being idle; the next message resumes it. */
   parked?: boolean
+  /** The next prompt the CLI suggests in its idle input box. */
+  suggestion?: string | null
   /** The permission mode the CLI reports (hooks), else the one asked for. */
   mode?: string | null
   /** The model the process was started with (null: the account default). */

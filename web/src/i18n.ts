@@ -897,6 +897,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
     ko: '30분 동안 쓰지 않아 CLI를 멈췄습니다. 다음 메시지를 보내면 이 대화로 다시 시작합니다.',
     en: 'The CLI was stopped after 30 idle minutes. The next message resumes this conversation.'
   },
+  'clichat.suggestionHint': { ko: 'Tab 또는 → 로 제안을 입력창에 넣습니다', en: 'Tab or → puts the suggestion in the box' },
   'clichat.parkedPlaceholder': { ko: '메시지를 보내면 대화를 이어서 시작합니다', en: 'Send a message to resume the conversation' },
   'clichat.updated': {
     ko: 'CLI가 업데이트되어 이 대화를 새 버전으로 다시 시작했습니다.',
