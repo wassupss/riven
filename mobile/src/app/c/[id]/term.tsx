@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,15 +17,14 @@ import { Ionicons } from '@expo/vector-icons'
 import { TERM_LINE_MAX, cleanTermLine, type TermGone, type TermKey } from '@riven/remote'
 import { useComputerCtx } from '@/lib/ComputerContext'
 import { reason } from '@/lib/reason'
-import { C, R } from '@/lib/theme'
+import { Banner } from '@/components/ui'
+import { C, MONO, RM } from '@/lib/theme'
 
 // One of the computer's terminals, read only unless the computer allows more:
 // the last lines of its screen (secrets already hidden by the computer), kept
 // current while this is open. When the computer allows this phone to type,
 // a bar below offers one line of prompt text and the keys a CLI's prompt
 // asks for. There is no way to send anything else, Ctrl+C included.
-
-const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' })
 
 const GONE: Record<TermGone, string> = {
   'not-shared': '컴퓨터에서 이 터미널을 휴대폰에 보이지 않게 했거나, 에이전트가 종료됐어요.',
@@ -91,8 +89,13 @@ export default function Term(): JSX.Element {
       <Stack.Screen options={{ title: term?.title ?? '터미널' }} />
       {gone && (
         <View style={s.banner}>
-          <Ionicons name="eye-off-outline" size={16} color={C.warn} />
-          <Text style={s.bannerText}>{GONE[gone] ?? gone}</Text>
+          <Banner icon="eye-off-outline">{GONE[gone] ?? gone}</Banner>
+        </View>
+      )}
+      {!gone && screen && !screen.canInput && (
+        <View style={s.readonly}>
+          <Ionicons name="eye-outline" size={13} color={C.dim} />
+          <Text style={s.readonlyText}>보기 전용</Text>
         </View>
       )}
       <ScrollView
@@ -128,26 +131,30 @@ export default function Term(): JSX.Element {
             ))}
           </ScrollView>
           <View style={s.composer}>
-            <TextInput
-              style={s.input}
-              value={text}
-              onChangeText={setText}
-              placeholder="에이전트에게 보낼 한 줄 (Enter 포함)"
-              placeholderTextColor={C.dim}
-              maxLength={TERM_LINE_MAX}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="send"
-              onSubmitEditing={submit}
-              submitBehavior="submit"
-            />
-            <Pressable
-              style={[s.send, (!cleanTermLine(text) || sending) && { opacity: 0.4 }]}
-              disabled={!cleanTermLine(text) || sending}
-              onPress={submit}
-            >
-              <Text style={s.sendText}>보내기</Text>
-            </Pressable>
+            <View style={s.field}>
+              <TextInput
+                style={s.input}
+                value={text}
+                onChangeText={setText}
+                placeholder="에이전트에게 보낼 한 줄"
+                placeholderTextColor={C.dim}
+                maxLength={TERM_LINE_MAX}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="send"
+                onSubmitEditing={submit}
+                submitBehavior="submit"
+              />
+              <Pressable
+                style={[s.round, cleanTermLine(text) && !sending ? s.send : s.sendOff]}
+                disabled={!cleanTermLine(text) || sending}
+                onPress={submit}
+                hitSlop={6}
+                accessibilityLabel="보내기"
+              >
+                <Ionicons name="return-down-back" size={16} color={cleanTermLine(text) && !sending ? C.onPrimary : C.dim} />
+              </Pressable>
+            </View>
           </View>
         </View>
       )}
@@ -157,54 +164,56 @@ export default function Term(): JSX.Element {
 
 const s = StyleSheet.create({
   flex: { flex: 1 },
-  screen: { flex: 1, backgroundColor: C.bg },
+  screen: { flex: 1, backgroundColor: C.well },
   body: { padding: 12 },
-  mono: { color: C.fg, fontFamily: MONO, fontSize: 11, lineHeight: 15 },
+  mono: { color: C.fg, fontFamily: MONO, fontSize: 11.5, lineHeight: 16 },
   empty: { color: C.dim, fontSize: 14, textAlign: 'center', marginTop: 24 },
-  banner: {
+  banner: { marginHorizontal: 12, marginBottom: 6 },
+  readonly: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginHorizontal: 12,
-    marginBottom: 6,
-    padding: 10,
-    borderRadius: R,
-    backgroundColor: C.bg3
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingBottom: 8,
+    backgroundColor: C.bg
   },
-  bannerText: { flex: 1, color: C.fg, fontSize: 13, lineHeight: 18 },
+  readonlyText: { color: C.dim, fontSize: 12.5 },
   inputBar: {
-    borderTopColor: C.edge,
+    borderTopColor: C.hairline,
     borderTopWidth: 1,
-    paddingTop: 8,
-    gap: 8,
+    paddingTop: 10,
+    gap: 10,
     backgroundColor: C.bg
   },
   keys: { gap: 6, paddingHorizontal: 12 },
   key: {
-    minWidth: 38,
+    minWidth: 40,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: C.bg2,
+    backgroundColor: C.bg3,
     borderColor: C.edge,
     borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 10
+    borderBottomColor: C.edgeStrong,
+    borderRadius: RM,
+    paddingHorizontal: 11
   },
   keyText: { color: C.fg, fontSize: 14, fontFamily: MONO },
-  composer: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
-  input: {
-    flex: 1,
-    minHeight: 42,
-    color: C.fg,
+  composer: { paddingHorizontal: 12 },
+  field: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: C.bg2,
-    borderColor: C.edge,
+    borderColor: C.edgeStrong,
     borderWidth: 1,
-    borderRadius: R,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    fontSize: 15
+    borderRadius: 22,
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 6
   },
-  send: { backgroundColor: C.accent, borderRadius: R, paddingVertical: 11, paddingHorizontal: 16 },
-  sendText: { color: '#fff', fontSize: 15, fontWeight: '600' }
+  input: { flex: 1, minHeight: 32, color: C.fg, paddingVertical: 4, fontSize: 15, fontFamily: MONO },
+  round: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  send: { backgroundColor: C.primary },
+  sendOff: { backgroundColor: C.bg3 }
 })

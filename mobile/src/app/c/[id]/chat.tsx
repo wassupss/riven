@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { useHeaderHeight } from 'expo-router/react-navigation'
@@ -12,7 +23,7 @@ import { isSubagent, SubagentCard, ToolGroup, type Tool } from '@/components/Too
 import WorkStrip from '@/components/WorkStrip'
 import { reason } from '@/lib/reason'
 import type { LogLine } from '@/lib/useComputer'
-import { C, R } from '@/lib/theme'
+import { C, R, RL } from '@/lib/theme'
 
 // Messages to one chat agent, and its replies. A screen of its own rather than
 // a Modal: an Android Modal is a separate window that the edge-to-edge layout
@@ -27,6 +38,22 @@ export default function Chat(): JSX.Element {
   const [text, setText] = useState('')
   const [picking, setPicking] = useState<'model' | 'mode' | null>(null)
   const scroll = useRef<ScrollView>(null)
+  // Follow the newest message unless the reader scrolled up. It used to jump
+  // to the bottom on every change, pulling the page away from what was being
+  // read each time the agent wrote a line.
+  const follow = useRef(true)
+  const [away, setAway] = useState(false)
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>): void => {
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent
+    const atEnd = contentOffset.y + layoutMeasurement.height >= contentSize.height - 40
+    follow.current = atEnd
+    setAway(!atEnd)
+  }
+  const toEnd = (animated: boolean): void => {
+    follow.current = true
+    setAway(false)
+    scroll.current?.scrollToEnd({ animated })
+  }
   const agent = link.agents.find((a) => a.id === key)
   const lines = link.logs[key] ?? []
   const info = link.chatInfo[key]
@@ -68,6 +95,7 @@ export default function Chat(): JSX.Element {
     if (!t) return
     link.send(key, t)
     setText('')
+    toEnd(true)
   }
 
   return (
@@ -81,75 +109,107 @@ export default function Chat(): JSX.Element {
       <Stack.Screen options={{ title: agent?.title ?? '' }} />
       <View style={s.bar}>
         <Pressable style={[s.chip, !info && s.off]} disabled={!info} onPress={() => setPicking('model')}>
-          <Ionicons name="sparkles-outline" size={14} color={C.dim} />
           <Text style={s.chipText} numberOfLines={1}>
             {info ? labelOf(info.models, info.model) : '모델'}
           </Text>
+          <Ionicons name="chevron-down" size={12} color={C.dim} />
         </Pressable>
         <Pressable style={[s.chip, !info && s.off]} disabled={!info} onPress={() => setPicking('mode')}>
-          <Ionicons name="shield-checkmark-outline" size={14} color={C.dim} />
+          <Ionicons name="shield-checkmark-outline" size={13} color={C.dim} />
           <Text style={s.chipText} numberOfLines={1}>
             {info ? labelOf(info.modes, info.mode) : '권한'}
           </Text>
+          <Ionicons name="chevron-down" size={12} color={C.dim} />
         </Pressable>
-        <View style={s.flex} />
-        {busy && (
-          <Pressable style={s.stop} onPress={stop} hitSlop={6}>
-            <Ionicons name="stop" size={13} color={C.bad} />
-            <Text style={s.stopText}>중지</Text>
+      </View>
+      <View style={s.flex}>
+        <ScrollView
+          ref={scroll}
+          style={s.flex}
+          contentContainerStyle={s.log}
+          keyboardDismissMode="interactive"
+          onScroll={onScroll}
+          scrollEventThrottle={100}
+          onContentSizeChange={() => {
+            // Not animated: a scroll event from the middle of an animation
+            // would read as "the reader left the bottom" and stop the follow.
+            if (follow.current) scroll.current?.scrollToEnd({ animated: false })
+          }}
+        >
+          {lines.length === 0 && (
+            <Text style={s.empty}>{link.loaded[key] ? '아직 대화가 없어요.' : '대화를 불러오는 중…'}</Text>
+          )}
+          {blocks.map((b, i) =>
+            b.k === 'turn' ? (
+              // The agent's turn, laid out like riven's chat: full width, rendered,
+              // its tool calls folded where they happened.
+              <View key={i} style={s.reply}>
+                {b.parts.map((p, j) =>
+                  p.k === 'text' ? (
+                    <Markdown key={j} text={p.text} />
+                  ) : p.k === 'agent' ? (
+                    <SubagentCard key={j} task={p.task} kids={[]} />
+                  ) : (
+                    <ToolGroup key={j} tools={p.tools} />
+                  )
+                )}
+              </View>
+            ) : b.line.who === 'wait' ? (
+              <View key={i} style={s.wait}>
+                <ActivityIndicator size="small" color={C.dim} />
+                <Text style={s.waitText}>답변을 기다리는 중…</Text>
+              </View>
+            ) : b.line.who === 'error' ? (
+              <View key={i} style={s.error}>
+                <Ionicons name="alert-circle-outline" size={16} color={C.bad} />
+                <Text style={s.errorText} selectable>
+                  {b.line.text}
+                </Text>
+              </View>
+            ) : (
+              <View key={i} style={[s.bubble, b.line.who === 'me' ? s.me : s.it]}>
+                <Text style={s.bubbleText} selectable>
+                  {b.line.text}
+                </Text>
+              </View>
+            )
+          )}
+        </ScrollView>
+        {away && (
+          <Pressable style={s.jump} onPress={() => toEnd(true)} hitSlop={8}>
+            <Ionicons name="arrow-down" size={18} color={C.fg} />
           </Pressable>
         )}
       </View>
-      <ScrollView
-        ref={scroll}
-        style={s.flex}
-        contentContainerStyle={s.log}
-        keyboardDismissMode="interactive"
-        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
-      >
-        {lines.length === 0 && (
-          <Text style={s.empty}>{link.loaded[key] ? '아직 대화가 없어요.' : '대화를 불러오는 중…'}</Text>
-        )}
-        {blocks.map((b, i) =>
-          b.k === 'turn' ? (
-            // The agent's turn, laid out like riven's chat: full width, rendered,
-            // its tool calls folded where they happened.
-            <View key={i} style={s.reply}>
-              {b.parts.map((p, j) =>
-                p.k === 'text' ? (
-                  <Markdown key={j} text={p.text} />
-                ) : p.k === 'agent' ? (
-                  <SubagentCard key={j} task={p.task} kids={[]} />
-                ) : (
-                  <ToolGroup key={j} tools={p.tools} />
-                )
-              )}
-            </View>
-          ) : (
-            <View
-              key={i}
-              style={[s.bubble, b.line.who === 'me' ? s.me : s.it, b.line.who === 'error' && s.error]}
-            >
-              <Text style={[s.bubbleText, b.line.who === 'wait' && { color: C.dim }]} selectable>
-                {b.line.who === 'wait' ? '답변을 기다리는 중…' : b.line.text}
-              </Text>
-            </View>
-          )
-        )}
-      </ScrollView>
       <WorkStrip work={link.work[key]} />
-      <View style={[s.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <TextInput
-          style={s.input}
-          value={text}
-          onChangeText={setText}
-          placeholder="에이전트에게 보낼 메시지"
-          placeholderTextColor={C.dim}
-          multiline
-        />
-        <Pressable style={[s.send, !text.trim() && { opacity: 0.4 }]} disabled={!text.trim()} onPress={submit}>
-          <Text style={s.sendText}>보내기</Text>
-        </Pressable>
+      <View style={[s.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        <View style={s.field}>
+          <TextInput
+            style={s.input}
+            value={text}
+            onChangeText={setText}
+            placeholder="에이전트에게 보낼 메시지"
+            placeholderTextColor={C.dim}
+            multiline
+          />
+          {/* One round button, as on the computer: it sends, and while the
+              agent is working with nothing typed, it stops. */}
+          {busy && !text.trim() ? (
+            <Pressable style={[s.round, s.stop]} onPress={stop} hitSlop={6} accessibilityLabel="중지">
+              <Ionicons name="stop" size={14} color={C.bad} />
+            </Pressable>
+          ) : (
+            <Pressable
+              style={[s.round, s.send, !text.trim() && s.sendOff]}
+              disabled={!text.trim()}
+              onPress={submit}
+              hitSlop={6}
+              accessibilityLabel="보내기"
+            >
+              <Ionicons name="arrow-up" size={18} color={text.trim() ? C.onPrimary : C.dim} />
+            </Pressable>
+          )}
+        </View>
       </View>
       {picking && info && (
         <Sheet
@@ -208,82 +268,101 @@ const labelOf = (list: Choice[], value: string): string => list.find((x) => x.va
 const s = StyleSheet.create({
   flex: { flex: 1 },
   screen: { flex: 1, backgroundColor: C.bg },
-  log: { padding: 16, gap: 10 },
+  log: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 18, gap: 14 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 12,
-    paddingBottom: 8,
-    borderBottomColor: C.edge,
+    paddingBottom: 10,
+    borderBottomColor: C.hairline,
     borderBottomWidth: 1
   },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    maxWidth: '42%',
-    backgroundColor: C.bg2,
+    maxWidth: '48%',
+    height: 32,
+    backgroundColor: C.bg3,
     borderColor: C.edge,
     borderWidth: 1,
     borderRadius: 999,
-    paddingVertical: 6,
-    paddingHorizontal: 11
+    paddingHorizontal: 12
   },
   off: { opacity: 0.5 },
   chipText: { color: C.fg, fontSize: 13, flexShrink: 1 },
-  stop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    borderColor: C.bad,
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingVertical: 5,
-    paddingHorizontal: 11
-  },
-  stopText: { color: C.bad, fontSize: 13, fontWeight: '600' },
   empty: { color: C.dim, fontSize: 14, textAlign: 'center', marginTop: 24 },
-  bubble: {
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 13,
-    maxWidth: '88%'
+  // What you said: a quiet raised bubble on the right. The agent's reply has no
+  // bubble at all; it is the page.
+  bubble: { borderRadius: RL, paddingVertical: 9, paddingHorizontal: 13, maxWidth: '86%' },
+  me: {
+    alignSelf: 'flex-end',
+    backgroundColor: C.bg3,
+    borderColor: C.edge,
+    borderWidth: 1,
+    borderBottomRightRadius: 4
   },
-  me: { alignSelf: 'flex-end', backgroundColor: '#3b3466' },
-  it: { alignSelf: 'flex-start', backgroundColor: C.bg3 },
-  error: { borderColor: C.bad, borderWidth: 1 },
-  reply: { alignSelf: 'stretch', gap: 6, paddingVertical: 2 },
-  tools: { color: C.dim, fontSize: 12 },
-  bubbleText: { color: C.fg, fontSize: 15, lineHeight: 21 },
-  composer: {
+  it: { alignSelf: 'flex-start', backgroundColor: C.bg2 },
+  bubbleText: { color: C.fg, fontSize: 15, lineHeight: 22 },
+  reply: { alignSelf: 'stretch', gap: 8 },
+  wait: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 },
+  waitText: { color: C.dim, fontSize: 14 },
+  error: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    padding: 12,
+    borderRadius: R,
+    borderColor: 'rgba(229,83,75,0.4)',
+    borderWidth: 1,
+    backgroundColor: 'rgba(229,83,75,0.08)'
+  },
+  errorText: { flex: 1, color: C.fg, fontSize: 14, lineHeight: 20 },
+  jump: {
+    position: 'absolute',
+    right: 14,
+    bottom: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: C.bg3,
+    borderColor: C.edgeStrong,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 4
+  },
+  composer: { paddingHorizontal: 12, paddingTop: 8, backgroundColor: C.bg },
+  // The message box and its button are one control.
+  field: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    borderTopColor: C.edge,
-    borderTopWidth: 1,
-    backgroundColor: C.bg
+    gap: 6,
+    backgroundColor: C.bg2,
+    borderColor: C.edgeStrong,
+    borderWidth: 1,
+    borderRadius: 22,
+    paddingLeft: 14,
+    paddingRight: 6,
+    paddingVertical: 6
   },
   input: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 32,
     maxHeight: 140,
     color: C.fg,
-    backgroundColor: C.bg2,
-    borderColor: C.edge,
-    borderWidth: 1,
-    borderRadius: R,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15
+    paddingTop: 6,
+    paddingBottom: 6,
+    fontSize: 15.5,
+    lineHeight: 20
   },
-  send: {
-    backgroundColor: C.accent,
-    borderRadius: R,
-    paddingVertical: 12,
-    paddingHorizontal: 16
-  },
-  sendText: { color: '#fff', fontSize: 15, fontWeight: '600' }
+  round: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  send: { backgroundColor: C.primary },
+  sendOff: { backgroundColor: C.bg3 },
+  stop: { backgroundColor: 'rgba(229,83,75,0.12)', borderColor: 'rgba(229,83,75,0.45)', borderWidth: 1 }
 })

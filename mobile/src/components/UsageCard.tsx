@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import type { RemoteLimit, RemoteUsage } from '@riven/remote'
 import type { UsageView } from '@/lib/useComputer'
-import { C, R } from '@/lib/theme'
+import { C, RL } from '@/lib/theme'
 
 // The computer's plan usage, the same figures as its own usage readout: how
 // full each account's short and long windows are and when they reset.
@@ -14,7 +14,8 @@ function used(l: RemoteLimit): number {
 // High usage is what needs attention, so the color follows what is left.
 function usedColor(pct: number): string {
   const left = 100 - pct
-  return left < 20 ? C.bad : left < 50 ? C.warn : C.accent
+  // Plenty left is not news: it stays neutral. Colour is for running low.
+  return left < 20 ? C.bad : left < 50 ? C.warn : C.fg
 }
 
 function resetIn(iso: string | null): string {
@@ -23,7 +24,7 @@ function resetIn(iso: string | null): string {
   if (Number.isNaN(ms) || ms <= 0) return ''
   const h = Math.floor(ms / 3600000)
   if (h >= 24) return `${Math.round(h / 24)}일 후 초기화`
-  if (h >= 1) return `${h}시간 ${Math.round((ms % 3600000) / 60000)}분 후 초기화`
+  if (h >= 1) return `${h}시간 ${Math.floor((ms % 3600000) / 60000)}분 후 초기화`
   return `${Math.max(1, Math.round(ms / 60000))}분 후 초기화`
 }
 
@@ -87,16 +88,19 @@ export function UsageCard({
   return (
     <View style={s.card}>
       <View style={s.head}>
-        <Ionicons name="speedometer-outline" size={18} color={C.accent} />
         <Text style={s.title}>사용량</Text>
         <Pressable onPress={onRefresh} hitSlop={10} disabled={!online}>
-          <Ionicons name="refresh" size={18} color={online ? C.dim : C.edge} />
+          <Ionicons name="refresh" size={16} color={online ? C.dim : C.edgeStrong} />
         </Pressable>
       </View>
       {!usage ? (
         <Text style={s.none}>불러오는 중…</Text>
       ) : usage.accounts.length ? (
-        usage.accounts.map((a) => <Account key={a.id} a={a} />)
+        usage.accounts.map((a, i) => (
+          <View key={a.id} style={i > 0 && s.next}>
+            <Account a={a} />
+          </View>
+        ))
       ) : (
         <Text style={s.none}>사용량을 확인할 계정이 없어요.</Text>
       )}
@@ -109,24 +113,24 @@ const s = StyleSheet.create({
     backgroundColor: C.bg2,
     borderColor: C.edge,
     borderWidth: 1,
-    borderRadius: R,
-    paddingVertical: 13,
+    borderRadius: RL,
+    paddingVertical: 14,
     paddingHorizontal: 14,
-    marginTop: 6,
     gap: 12
   },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { flex: 1, color: C.fg, fontSize: 15 },
-  account: { gap: 8 },
+  title: { flex: 1, color: C.title, fontSize: 12, fontWeight: '600', letterSpacing: 0.4 },
+  next: { borderTopColor: C.hairline, borderTopWidth: 1, paddingTop: 12 },
+  account: { gap: 9 },
   accountHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  accountName: { flex: 1, color: C.fg, fontSize: 14, fontWeight: '600' },
-  today: { color: C.dim, fontSize: 12 },
-  bar: { gap: 5 },
+  accountName: { flex: 1, color: C.fg, fontSize: 15, fontWeight: '600' },
+  today: { color: C.dim, fontSize: 12, fontVariant: ['tabular-nums'] },
+  bar: { gap: 6 },
   barHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-  barName: { color: C.dim, fontSize: 12, width: 36 },
-  barPct: { fontSize: 13, fontWeight: '600' },
-  reset: { flex: 1, color: C.dim, fontSize: 12, textAlign: 'right' },
-  track: { height: 6, borderRadius: 3, backgroundColor: C.bg3, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: 3 },
+  barName: { color: C.dim, fontSize: 12.5, width: 34 },
+  barPct: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  reset: { flex: 1, color: C.dim, fontSize: 12, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  track: { height: 4, borderRadius: 2, backgroundColor: C.bg3, overflow: 'hidden' },
+  fill: { height: 4, borderRadius: 2 },
   none: { color: C.dim, fontSize: 13 }
 })

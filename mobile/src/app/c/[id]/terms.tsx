@@ -4,7 +4,8 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Ionicons } from '@expo/vector-icons'
 import type { RemoteTerm } from '@riven/remote'
 import { useComputerCtx } from '@/lib/ComputerContext'
-import { C, R } from '@/lib/theme'
+import { Empty, SectionLabel, Status } from '@/components/ui'
+import { C, GUTTER, RL } from '@/lib/theme'
 import { STATUS } from '@/lib/status'
 
 // The computer's terminals that run a CLI agent and that its user chose to
@@ -44,22 +45,35 @@ export default function Terms(): JSX.Element {
         keyExtractor={(t) => t.id}
         contentContainerStyle={s.list}
         stickySectionHeadersEnabled={false}
-        ListEmptyComponent={<Text style={s.empty}>{empty}</Text>}
-        renderSectionHeader={({ section }) => <Text style={s.section}>{section.title}</Text>}
-        renderItem={({ item }) => {
+        ListEmptyComponent={<Empty icon="terminal-outline" text={empty} />}
+        renderSectionHeader={({ section }) => <SectionLabel>{section.title}</SectionLabel>}
+        renderItem={({ item, index, section }) => {
           const st = STATUS[item.status] ?? STATUS.idle
+          const first = index === 0
+          const last = index === section.data.length - 1
           return (
             <Pressable
-              style={s.row}
+              style={({ pressed }) => [
+                s.row,
+                first && s.first,
+                last && s.last,
+                !first && s.divide,
+                pressed && s.pressed
+              ]}
               onPress={() => router.push({ pathname: '/c/[id]/term', params: { id, key: item.id } })}
             >
               <Ionicons name="terminal-outline" size={16} color={C.dim} />
-              <Text style={s.title} numberOfLines={1}>
-                {item.title}
-              </Text>
-              <Text style={s.agent}>{item.agent}</Text>
-              {item.canInput && <Ionicons name="create-outline" size={14} color={C.accent} />}
-              <Text style={[s.status, { color: st.color }]}>{st.label}</Text>
+              <View style={s.body}>
+                <Text style={s.title} numberOfLines={1}>
+                  {item.title}
+                </Text>
+                <Text style={s.sub} numberOfLines={1}>
+                  {item.agent}
+                  {item.canInput ? ' · 입력 가능' : ' · 보기 전용'}
+                </Text>
+              </View>
+              <Status color={st.color} label={item.status === 'idle' ? undefined : st.label} />
+              <Ionicons name="chevron-forward" size={16} color={C.dim} />
             </Pressable>
           )
         }}
@@ -70,22 +84,24 @@ export default function Terms(): JSX.Element {
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  list: { padding: 16, paddingTop: 4 },
-  section: { color: C.dim, fontSize: 12, fontWeight: '600', letterSpacing: 0.6, marginTop: 14, marginBottom: 8 },
+  list: { paddingHorizontal: GUTTER, paddingBottom: 32 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
+    minHeight: 56,
     backgroundColor: C.bg2,
     borderColor: C.edge,
-    borderWidth: 1,
-    borderRadius: R,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    marginBottom: 8
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    paddingVertical: 11,
+    paddingHorizontal: 14
   },
-  title: { flex: 1, color: C.fg, fontSize: 15 },
-  agent: { color: C.dim, fontSize: 12 },
-  status: { fontSize: 12, fontWeight: '600' },
-  empty: { color: C.dim, fontSize: 14, textAlign: 'center', marginTop: 24, lineHeight: 20, paddingHorizontal: 8 }
+  first: { borderTopWidth: 1, borderTopLeftRadius: RL, borderTopRightRadius: RL },
+  last: { borderBottomWidth: 1, borderBottomLeftRadius: RL, borderBottomRightRadius: RL },
+  divide: { borderTopWidth: 1, borderTopColor: C.hairline },
+  pressed: { backgroundColor: C.bg3 },
+  body: { flex: 1, gap: 2 },
+  title: { color: C.fg, fontSize: 15.5 },
+  sub: { color: C.dim, fontSize: 12.5 }
 })

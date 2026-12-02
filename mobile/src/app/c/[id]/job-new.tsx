@@ -9,7 +9,8 @@ import Sheet from '@/components/Sheet'
 import { useComputerCtx } from '@/lib/ComputerContext'
 import { reason } from '@/lib/reason'
 import { DAYS, clock } from '@/lib/schedule'
-import { C, R } from '@/lib/theme'
+import { Button } from '@/components/ui'
+import { C, GUTTER, R } from '@/lib/theme'
 
 // A new scheduled job, made here and kept on the computer: the same fields as
 // riven's own scheduler, with every time chosen from a list (no typing a clock).
@@ -279,9 +280,7 @@ export default function NewJob(): JSX.Element {
       </ScrollView>
 
       <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-        <Pressable style={[s.save, !ready && s.dim]} disabled={!ready} onPress={save}>
-          <Text style={s.saveText}>{saving ? '저장 중…' : '저장'}</Text>
-        </Pressable>
+        <Button label="저장" busy={saving} disabled={!ready} onPress={save} />
       </View>
 
       {sheet && (
@@ -327,60 +326,55 @@ function Select({ label, onPress }: { label: string; onPress: () => void }): JSX
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.bg },
-  form: { padding: 16, gap: 18 },
-  field: { gap: 8 },
-  label: { color: C.dim, fontSize: 12, fontWeight: '600', letterSpacing: 0.6 },
+  form: { padding: GUTTER, gap: 22 },
+  field: { gap: 9 },
+  label: { color: C.title, fontSize: 12, fontWeight: '600', letterSpacing: 0.4, paddingHorizontal: 4 },
   input: {
     color: C.fg,
     backgroundColor: C.bg2,
     borderColor: C.edge,
     borderWidth: 1,
     borderRadius: R,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    fontSize: 15
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    fontSize: 15.5
   },
-  multi: { minHeight: 96, maxHeight: 200, textAlignVertical: 'top' },
+  multi: { minHeight: 104, maxHeight: 200, textAlignVertical: 'top', lineHeight: 21 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
+    height: 36,
+    justifyContent: 'center',
     backgroundColor: C.bg2,
     borderColor: C.edge,
     borderWidth: 1,
     borderRadius: 999,
-    paddingVertical: 8,
-    paddingHorizontal: 14
+    paddingHorizontal: 15
   },
-  chipOn: { backgroundColor: 'rgba(139,124,246,0.18)', borderColor: C.accent },
+  // Chosen is a solid neutral fill, the same as the main button: a choice, not
+  // an alert, so it does not take the accent.
+  chipOn: { backgroundColor: C.primary, borderColor: C.primary },
   chipText: { color: C.fg, fontSize: 14 },
-  chipTextOn: { color: C.accent, fontWeight: '600' },
+  chipTextOn: { color: C.onPrimary, fontWeight: '600' },
   row: { flexDirection: 'row', gap: 8 },
   select: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    minHeight: 46,
     backgroundColor: C.bg2,
     borderColor: C.edge,
     borderWidth: 1,
     borderRadius: R,
-    paddingHorizontal: 12,
-    paddingVertical: 12
+    paddingHorizontal: 13
   },
-  selectText: { flex: 1, color: C.fg, fontSize: 15 },
-  note: { color: C.dim, fontSize: 14 },
+  selectText: { flex: 1, color: C.fg, fontSize: 15.5 },
+  note: { color: C.dim, fontSize: 14, paddingHorizontal: 4 },
   footer: {
-    paddingHorizontal: 16,
+    paddingHorizontal: GUTTER,
     paddingTop: 10,
-    borderTopColor: C.edge,
+    borderTopColor: C.hairline,
     borderTopWidth: 1,
     backgroundColor: C.bg
-  },
-  save: {
-    backgroundColor: C.accent,
-    borderRadius: R,
-    paddingVertical: 15,
-    alignItems: 'center'
-  },
-  saveText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  dim: { opacity: 0.45 }
+  }
 })

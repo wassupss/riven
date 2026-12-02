@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
-import { C } from '@/lib/theme'
+import { C, MONO, RM } from '@/lib/theme'
 
 // Tool calls the way riven's chat shows a finished turn (ChatPanel ToolGroup /
 // ToolItem / SubagentCard): consecutive calls fold into one outlined group,
@@ -52,16 +52,35 @@ function ToolItem({ t }: { t: Tool }): JSX.Element {
   )
 }
 
+// What a run of calls was, at a glance: a count per kind, most used first,
+// in the words the tools go by ("Read 3 · Edit 2"), as the desktop's fold does.
+function tally(tools: Tool[]): string {
+  const by = new Map<string, number>()
+  for (const t of tools) by.set(t.name, (by.get(t.name) ?? 0) + 1)
+  return [...by]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([n, c]) => (c > 1 ? `${n} ${c}` : n))
+    .join(' · ')
+}
+
 export function ToolGroup({ tools }: { tools: Tool[] }): JSX.Element {
   const [open, setOpen] = useState(false)
-  const changed = tools.filter((t) => CHANGES.has(t.name)).length
+  // A single call needs no fold: it is its own line.
+  if (tools.length === 1)
+    return (
+      <View style={[s.group, s.single]}>
+        <ToolItem t={tools[0]} />
+      </View>
+    )
   return (
     <View style={s.group}>
       <Pressable style={s.head} onPress={() => setOpen((o) => !o)} hitSlop={4}>
-        <Ionicons name="construct-outline" size={13} color={C.dim} />
+        <Ionicons name="checkmark-circle-outline" size={14} color={C.dim} />
         <Text style={s.title} numberOfLines={1}>
-          명령 {tools.length}개{changed > 0 ? ` · ${changed} 변경` : ''}
+          {tally(tools)}
         </Text>
+        <Text style={s.n}>{tools.length}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={C.dim} />
       </Pressable>
       {open && (
@@ -80,13 +99,12 @@ export function SubagentCard({ task, kids }: { task: Tool; kids: Tool[] }): JSX.
   return (
     <View style={s.agent}>
       <Pressable style={s.head} onPress={() => setOpen((o) => !o)} disabled={!kids.length} hitSlop={4}>
-        <Ionicons name="git-branch-outline" size={14} color={C.accent} />
+        <Ionicons name="git-branch-outline" size={14} color={C.accent2} />
         <Text style={s.agentTitle}>서브에이전트</Text>
         <Text style={s.agentDesc} numberOfLines={1}>
           {task.detail}
         </Text>
-        <Ionicons name="checkmark" size={13} color={C.ok} />
-        <Text style={s.agentDone}>완료</Text>
+        <Ionicons name="checkmark" size={13} color={C.dim} />
         {kids.length > 0 && <Text style={s.count}>{kids.length}</Text>}
         {kids.length > 0 && <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={C.dim} />}
       </Pressable>
@@ -102,44 +120,56 @@ export function SubagentCard({ task, kids }: { task: Tool; kids: Tool[] }): JSX.
 }
 
 const s = StyleSheet.create({
-  // Finished: the desktop's done border, success at half strength.
+  // Finished work is quiet: a neutral outline, nothing coloured.
   group: {
-    borderColor: C.ok + '80',
+    borderColor: C.edge,
     borderWidth: 1,
-    borderRadius: 8,
-    backgroundColor: 'rgba(232,232,234,0.04)',
+    borderRadius: RM,
+    backgroundColor: C.bg2,
     overflow: 'hidden'
   },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 10 },
+  single: { paddingVertical: 8, paddingHorizontal: 10 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 8, paddingHorizontal: 10 },
   title: { flex: 1, color: C.dim, fontSize: 13 },
+  n: {
+    color: C.dim,
+    fontSize: 11,
+    fontWeight: '600',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 999,
+    backgroundColor: C.bg3,
+    overflow: 'hidden',
+    fontVariant: ['tabular-nums']
+  },
   body: {
-    gap: 6,
-    paddingTop: 6,
+    gap: 7,
+    paddingTop: 8,
     paddingBottom: 9,
     paddingHorizontal: 10,
-    borderTopColor: C.edge,
-    borderTopWidth: StyleSheet.hairlineWidth
+    borderTopColor: C.hairline,
+    borderTopWidth: 1
   },
   item: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   name: { color: C.fg, fontSize: 13, fontWeight: '500', flexShrink: 0 },
-  detail: { flex: 1, color: C.dim, fontSize: 12, fontFamily: 'monospace' },
+  detail: { flex: 1, color: C.dim, fontSize: 12, fontFamily: MONO },
+  // A subagent is agent work: the violet, and only here.
   agent: {
-    borderColor: C.accent + '66',
+    borderColor: C.accent2Border,
     borderWidth: 1,
-    borderLeftWidth: 3,
-    borderRadius: 8,
-    backgroundColor: C.accent + '10',
+    borderRadius: RM,
+    backgroundColor: C.accent2Muted,
     overflow: 'hidden'
   },
-  agentTitle: { color: C.accent, fontSize: 13, fontWeight: '600' },
-  agentDesc: { flex: 1, color: C.dim, fontSize: 13 },
-  agentDone: { color: C.ok, fontSize: 12, fontWeight: '500' },
+  agentTitle: { color: C.accent2, fontSize: 13, fontWeight: '600' },
+  agentDesc: { flex: 1, color: C.fg, fontSize: 13 },
+  agentDone: { color: C.dim, fontSize: 12 },
   count: {
-    color: C.accent,
+    color: C.accent2,
     fontSize: 11,
     paddingHorizontal: 6,
     borderRadius: 999,
-    backgroundColor: C.accent + '26',
+    backgroundColor: C.accent2Muted,
     overflow: 'hidden'
   }
 })

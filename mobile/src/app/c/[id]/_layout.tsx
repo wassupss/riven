@@ -32,6 +32,8 @@ export default function ComputerLayout(): JSX.Element {
           screenOptions={{
             headerStyle: { backgroundColor: C.bg },
             headerTintColor: C.fg,
+            headerTitleStyle: { fontSize: 17, fontWeight: '600' },
+            headerBackButtonDisplayMode: 'minimal',
             headerShadowVisible: false,
             contentStyle: { backgroundColor: C.bg }
           }}
@@ -62,12 +64,18 @@ const s = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
-    bottom: 96,
+    bottom: 104,
     backgroundColor: C.bg3,
-    borderColor: C.edge,
+    borderColor: C.edgeStrong,
     borderWidth: 1,
     borderRadius: R,
-    padding: 14
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    shadowColor: '#000',
+    shadowOpacity: 0.4,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8
   },
-  toastText: { color: C.fg, fontSize: 14 }
+  toastText: { color: C.fg, fontSize: 14, lineHeight: 20 }
 })
