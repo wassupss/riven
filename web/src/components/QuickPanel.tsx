@@ -261,8 +261,6 @@ export default function QuickPanel(): JSX.Element | null {
         icon: <Folder size={15} />,
         run: () => setRootPick(r)
       }))
-    } else if (askRoot) {
-      base = all.filter((it) => it.runIn)
     }
     // In split mode only panels can be placed beside the active one.
     if (splitDir && !(askRoot && rootPick == null)) base = base.filter((it) => it.panelId)
@@ -288,7 +286,20 @@ export default function QuickPanel(): JSX.Element | null {
     return () => keymap.setModalOpen(false)
   }, [open])
 
-  useEffect(() => setIdx(0), [query])
+  useEffect(() => setIdx(0), [query, rootPick])
+
+  // Custom agents are per folder: once a root is picked, list that root's.
+  useEffect(() => {
+    if (!open || !rootPick || typeof window.api.chat.agents !== 'function') return
+    let live = true
+    window.api.chat
+      .agents(rootPick)
+      .then((a) => live && setAgents(a))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [open, rootPick])
 
   const run = (i: number): void => {
     const it = items[i]
@@ -364,6 +375,7 @@ export default function QuickPanel(): JSX.Element | null {
                       className={`qp-item${i === idx ? ' active' : ''}`}
                       onMouseMove={() => setIdx(i)}
                       onClick={() => run(i)}
+                      title={it.hint && it.hint.length > 24 ? it.hint : undefined}
                     >
                       <span className="qp-icon">{it.icon}</span>
                       <span className="qp-label">{it.label}</span>
