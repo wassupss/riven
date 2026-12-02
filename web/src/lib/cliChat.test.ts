@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   currentTool,
   foldTools,
-  toolCounts,
+  toolLabel,
+  toolTally,
+  shortStep,
   type Unit,
   type Block,
   withPending,
@@ -378,6 +380,19 @@ describe('folding tool calls', () => {
     expect(currentTool(done, false)).toBeNull()
   })
   it('says what a run was made of', () => {
-    expect(toolCounts([tool(1), tool(2), tool(3, 'Bash'), tool(4)] as ToolBlock[])).toBe('Read 3 · Bash')
+    expect(toolTally([tool(1), tool(2), tool(3, 'Bash'), tool(4)] as ToolBlock[])).toEqual([
+      ['Read', 3],
+      ['Bash', 1]
+    ])
+  })
+  it('drops the server prefix of an MCP tool', () => {
+    expect(toolLabel('mcp__riven__riven_add_root')).toBe('riven_add_root')
+    expect(toolLabel('mcp__claude_ai_Notion__notion-search')).toBe('notion-search')
+    expect(toolLabel('Bash')).toBe('Bash')
+  })
+  it('keeps the file name of a long path in a step', () => {
+    expect(shortStep('Read: /a/b/c/src/README.md')).toBe('Read …/src/README.md')
+    expect(shortStep('Bash: sleep 4')).toBe('Bash: sleep 4')
+    expect(shortStep('SubagentHandback')).toBe('SubagentHandback')
   })
 })

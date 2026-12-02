@@ -43,6 +43,8 @@ export const MCP_TOOL_LABELS: Array<{ name: string; ko: string; en: string }> = 
   { name: 'riven_close_panel', ko: '패널 닫기', en: 'Close panel' },
   { name: 'riven_workspaces', ko: '워크스페이스 목록', en: 'List workspaces' },
   { name: 'riven_open_workspace', ko: '워크스페이스 열기', en: 'Open workspace' },
+  { name: 'riven_add_root', ko: '워크스페이스에 루트 폴더 추가', en: 'Add a root folder' },
+  { name: 'riven_remove_root', ko: '워크스페이스에서 루트 폴더 제거', en: 'Remove a root folder' },
   { name: 'riven_api_request', ko: 'HTTP 요청 실행', en: 'HTTP request' },
   { name: 'riven_db_connections', ko: 'DB: 데이터 소스 목록', en: 'DB: data sources' },
   { name: 'riven_db_browse', ko: 'DB: 스키마/객체 탐색', en: 'DB: browse' },
@@ -427,6 +429,33 @@ function openWorkspace(args: Args): string {
   if (!p) return 'error: path is required'
   useSession.getState().openWorkspace(p)
   return `opened workspace ${p}`
+}
+
+/**
+ * Add a folder to a workspace's roots, or take one out. The workspace is the
+ * caller's own unless one is named (by its folder), and only an open one.
+ */
+async function changeRoots(args: Args, c: Ctx, add: boolean): Promise<string> {
+  const path = s(args.path).replace(/\/+$/, '')
+  if (!path.startsWith('/')) return 'error: path must be an absolute folder path'
+  const st = useSession.getState()
+  const named = s(args.workspace).replace(/\/+$/, '')
+  const wid = named ? st.openWorkspaces.find((w) => pathOf(w) === named) : c.ws
+  if (!wid) return named ? `error: no open workspace at ${named} (see riven_workspaces)` : unattributed(c)
+  const roots = rootsOfWid(wid, st.sessions)
+  if (add) {
+    if (roots.includes(path)) return `${path} is already a root of ${pathOf(wid)}`
+    // Its parent's listing says whether it is there and a folder.
+    const cut = path.lastIndexOf('/')
+    const siblings = await window.api.workspace.readDir(path.slice(0, cut) || '/').catch(() => [])
+    if (!siblings.some((e) => e.name === path.slice(cut + 1) && e.isDirectory)) return `error: ${path} is not a folder that exists`
+    st.addRoot(wid, path)
+  } else {
+    if (path === pathOf(wid)) return "error: a workspace's own folder cannot be removed from it"
+    if (!roots.includes(path)) return `error: ${path} is not a root of ${pathOf(wid)}`
+    st.removeRoot(wid, path)
+  }
+  return JSON.stringify({ workspace: pathOf(wid), roots: rootsOfWid(wid, useSession.getState().sessions) })
 }
 
 // ---- browser tools (riven_browser_*) ----
@@ -1134,6 +1163,10 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
       return listWorkspaces()
     case 'riven_open_workspace':
       return openWorkspace(args)
+    case 'riven_add_root':
+      return changeRoots(args, c, true)
+    case 'riven_remove_root':
+      return changeRoots(args, c, false)
     case 'riven_open_browser':
       return browserOpen({ url: args.url }, c)
     case 'riven_browser_open':

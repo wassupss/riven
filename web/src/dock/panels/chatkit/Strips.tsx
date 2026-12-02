@@ -84,6 +84,8 @@ export interface LiveAgent {
   id: string
   label: string
   steps: number
+  /** What it is doing now (its last step), if known. */
+  step?: string
   /** When it started, if known: the strip shows how long it has run. */
   since?: number
   quiet?: boolean
@@ -113,6 +115,7 @@ export function AgentsStrip({ agents }: { agents: LiveAgent[] }): JSX.Element | 
         >
           <Bot size={11} className={a.quiet ? undefined : 'spin-slow'} />
           <span className="cal-label">{a.label}</span>
+          <span className="cal-step">{a.step ?? ''}</span>
           {a.steps > 0 && <span className="cal-steps">{a.steps}</span>}
           {a.since && <span className="cal-time">{fmtDur(now - a.since)}</span>}
         </button>

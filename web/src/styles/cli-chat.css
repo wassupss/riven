@@ -220,10 +220,53 @@
 .cli-chat-note.interrupted {
   font-style: italic;
 }
-.cli-chat-toolfold-cur {
+/* A run of tool calls as one quiet row: no box of its own, the call in hand
+   (or, done, a chip for each kind of call) and a chevron. */
+.cli-chat-tool.cli-chat-toolfold {
+  padding: 5px 10px;
+  background: transparent;
+}
+.cli-chat-toolfold-fill {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cli-chat-toolfold-chips {
+  display: flex;
+  gap: 4px;
+  overflow: hidden;
+}
+.cli-chat-toolfold-chip {
+  display: inline-flex;
   flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: var(--radius-full);
+  background: var(--bg-3);
   color: var(--fg-dim);
   font-family: var(--font-mono, monospace);
+  font-size: var(--text-2xs);
+}
+.cli-chat-toolfold-chip > b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.cli-chat-toolfold-n {
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--bg-3);
+  color: var(--fg-dim);
+  font-size: var(--text-2xs);
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.cli-chat-toolfold-bad {
+  color: var(--danger);
 }
 /* A folded run of tool calls: the same row as a call, its rows inside when open. */
 .cli-chat-toolfold-body {

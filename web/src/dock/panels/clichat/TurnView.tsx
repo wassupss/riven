@@ -1,5 +1,5 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
-import { Ban, CheckCircle2, ChevronDown, Clock, FileText, Forward, Wrench, XCircle } from 'lucide-react'
+import { Ban, CheckCircle2, ChevronDown, Clock, FileText, Forward, Loader2, Wrench, XCircle } from 'lucide-react'
 import Markdown from '../../../components/Markdown'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Badge } from '@/components/ui/badge'
@@ -13,7 +13,8 @@ import { ChatCode, CopyBtn } from '../chatkit/Code'
 import {
   currentTool,
   foldTools,
-  toolCounts,
+  toolLabel,
+  toolTally,
   recordOf,
   tokens,
   toolCode,
@@ -142,7 +143,7 @@ const ToolRowView = memo(function ToolRowView({
     <Collapsible className={`cli-chat-tool ${state}`} data-agent-id={isAgent ? tool.toolId : undefined}>
       <CollapsibleTrigger className="cli-chat-tool-trigger">
         <Wrench size={13} className="cli-chat-tool-icon" aria-hidden />
-        <span className="cli-chat-tool-name">{tool.name}</span>
+        <span className="cli-chat-tool-name" title={tool.name}>{toolLabel(tool.name)}</span>
         {summary && <span className="cli-chat-tool-arg">{summary}</span>}
         <Badge variant="default" className={`cli-chat-tool-badge ${state}`}>
           {state === 'running' ? <Clock size={11} /> : state === 'error' ? <XCircle size={11} /> : state === 'cancelled' || state === 'denied' ? <Ban size={11} /> : <CheckCircle2 size={11} />}
@@ -185,26 +186,34 @@ const ToolFold = memo(function ToolFold({
   const arg = cur ? toolSummary(cur.tool.name, cur.tool.input) : ''
   return (
     <Collapsible className={`cli-chat-tool cli-chat-toolfold${running ? ' running' : ''}`}>
-      <CollapsibleTrigger className="cli-chat-tool-trigger">
-        <Wrench size={13} className="cli-chat-tool-icon" aria-hidden />
-        <span className="cli-chat-tool-name">{t('clichat.toolFold', { n: tools.length })}</span>
+      <CollapsibleTrigger className="cli-chat-tool-trigger" title={t('clichat.toolFold', { n: tools.length })}>
         {cur ? (
+          <Loader2 size={13} className="cli-chat-tool-icon spin" aria-hidden />
+        ) : failed > 0 ? (
+          <XCircle size={13} className="cli-chat-tool-icon cli-chat-toolfold-bad" aria-hidden />
+        ) : (
+          <CheckCircle2 size={13} className="cli-chat-tool-icon" aria-hidden />
+        )}
+        {cur ? (
+          // In hand: the call itself, and how far into the run it is.
           <>
-            <span className="cli-chat-toolfold-cur">{cur.tool.name}</span>
-            {arg && <span className="cli-chat-tool-arg">{arg}</span>}
-            {running && (
-              <Badge variant="default" className="cli-chat-tool-badge running">
-                <Clock size={11} />
-                {t('clichat.tool.running')}
-              </Badge>
-            )}
+            <span className="cli-chat-tool-name chat-shimmer-text">{toolLabel(cur.tool.name)}</span>
+            <span className="cli-chat-tool-arg cli-chat-toolfold-fill">{arg}</span>
+            <span className="cli-chat-toolfold-n">{tools.length}</span>
           </>
         ) : (
-          <span className="cli-chat-tool-arg">{toolCounts(tools)}</span>
+          // Done: what it was made of, a chip for each kind of call.
+          <span className="cli-chat-toolfold-chips cli-chat-toolfold-fill">
+            {toolTally(tools).map(([name, n]) => (
+              <span key={name} className="cli-chat-toolfold-chip">
+                {name}
+                {n > 1 && <b>{n}</b>}
+              </span>
+            ))}
+          </span>
         )}
         {failed > 0 && (
           <Badge variant="default" className="cli-chat-tool-badge error">
-            <XCircle size={11} />
             {t('clichat.toolFoldFailed', { n: failed })}
           </Badge>
         )}

@@ -312,13 +312,27 @@ export function currentTool(tools: Extract<Block, { kind: 'tool' }>[], live: boo
   return tools.find((b) => !b.tool.result) ?? (live ? tools[tools.length - 1] : null)
 }
 
-/** "Read 5 · Bash 3 · Grep 2": what a folded run was made of, most used first. */
-export function toolCounts(tools: Extract<Block, { kind: 'tool' }>[], max = 4): string {
+/** A tool's name as read: an MCP tool without its "mcp__server__" prefix. */
+export const toolLabel = (name: string): string => name.replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '')
+
+/** What a folded run was made of, most used first: [name, how many]. */
+export function toolTally(tools: Extract<Block, { kind: 'tool' }>[]): [string, number][] {
   const n = new Map<string, number>()
-  for (const b of tools) n.set(b.tool.name, (n.get(b.tool.name) ?? 0) + 1)
-  const sorted = [...n].sort((a, b) => b[1] - a[1])
-  const head = sorted.slice(0, max).map(([name, c]) => (c > 1 ? `${name} ${c}` : name))
-  return sorted.length > max ? `${head.join(' · ')} …` : head.join(' · ')
+  for (const b of tools) n.set(toolLabel(b.tool.name), (n.get(toolLabel(b.tool.name)) ?? 0) + 1)
+  return [...n].sort((a, b) => b[1] - a[1])
+}
+
+/**
+ * A subagent's step ("Read: /a/long/path/file.ts") short enough for one line
+ * of a strip: a path keeps its last two parts, where the name is.
+ */
+export function shortStep(step: string): string {
+  const i = step.indexOf(': ')
+  if (i < 0) return step
+  const arg = step.slice(i + 2)
+  if (!/^[~/][^\s]*$/.test(arg)) return step
+  const parts = arg.split('/').filter(Boolean)
+  return `${step.slice(0, i)} ${parts.length > 2 ? '…/' + parts.slice(-2).join('/') : arg}`
 }
 
 export interface Usage {

@@ -7,7 +7,7 @@ import { DoneRing } from '../../components/DoneRing'
 import { useT } from '../../i18n'
 import { pathOf, loadPaneState, setPaneState } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
-import { buildTurns, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type Turn } from '../../lib/cliChat'
+import { buildTurns, shortStep, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type Turn } from '../../lib/cliChat'
 import { TurnView } from './clichat/TurnView'
 import { BlockedNotice, MenuCard, PermissionCard, QuestionCard } from './clichat/Cards'
 import Composer, { type ComposerHandle, type Outgoing } from './clichat/Composer'
@@ -531,6 +531,8 @@ export default function CliChatPanel({
   // subagents still running.
   const delegations = useDelegations((s) => delegationsOf(s, key))
   const bgSince = useRef(new Map<string, number>())
+  // When each subagent was first seen running, for the strip's clock.
+  const agentSince = useRef(new Map<string, number>())
   // A background subagent is already a row in the agents strip above (its own
   // transcript says what it is doing), so the same run must not appear here too.
   // The hook's entry does not say it is an agent in every shape, so it is matched
@@ -547,7 +549,17 @@ export default function CliChatPanel({
     })
   const liveAgents: LiveAgent[] = Object.values(model.agents)
     .filter((a) => !a.done)
-    .map((a) => ({ id: a.toolId, label: a.description || a.agentType, steps: a.tools }))
+    .map((a) => {
+      if (!agentSince.current.has(a.toolId)) agentSince.current.set(a.toolId, Date.now())
+      const last = (a.steps ?? [])[(a.steps ?? []).length - 1]
+      return {
+        id: a.toolId,
+        label: a.description || a.agentType,
+        steps: a.tools,
+        step: last ? shortStep(last) : undefined,
+        since: agentSince.current.get(a.toolId)
+      }
+    })
 
   const lastNotice = model.notices[model.notices.length - 1]
   const inTerminal = state.terminal && !state.dead
