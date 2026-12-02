@@ -4,9 +4,9 @@ import { isPaneBusy } from '../state/workspaceStatus'
 import { focusPane, focusEditor, requestPaneFocusOnOpen } from '../keybindings/focus'
 import { getSettings } from '../state/settings'
 import { useSession, setPaneState, clearPaneState, widForPane, flushSessionSaveSync } from '../state/session'
-import { renameAgent, getAgentStatus } from '../state/agents'
+import { renameAgent, getAgentStatus, setAgentStatus } from '../state/agents'
 import { useAgentGroups } from '../state/agentGroups'
-import { useRoster } from '../state/roster'
+import { useRoster, markPaneSeen } from '../state/roster'
 import { splitPrimaryRight } from '../state/editorSplit'
 
 // Is an agent mid-turn in this pane? Chat panes and terminals both count: the
@@ -680,6 +680,7 @@ export function cycleGroupTab(delta: number): void {
   const i = panels.findIndex((p) => p.id === group.activePanel?.id)
   const next = panels[(((i < 0 ? 0 : i) + delta) % panels.length + panels.length) % panels.length]
   next.api.setActive()
+  arriveByKeyboard(next)
 }
 
 // Focus the nth terminal (1-based) in the active workspace.
@@ -696,10 +697,26 @@ export function selectPanelInGroup(n: number): void {
   const api = activeApi
   if (!api) return
   const group = api.activeGroup ?? api.groups[0]
-  group?.panels[n - 1]?.api.setActive()
+  const panel = group?.panels[n - 1]
+  if (!panel) return
+  panel.api.setActive()
+  arriveByKeyboard(panel)
 }
 
 export type FocusDir = 'left' | 'right' | 'up' | 'down'
+
+// The person moved to this pane with the keyboard. That is looking at it as much
+// as a click is: a finished turn there is acknowledged, where it used to stay
+// marked done until a key was typed into the pane. The caret also leaves the
+// pane it came from when the new one takes no focus of its own (a Git or notes
+// panel), so typing does not land in a chat that is no longer the active pane.
+function arriveByKeyboard(panel: { id: string; view?: { content?: { element?: HTMLElement } } }): void {
+  markPaneSeen(panel.id)
+  if (getAgentStatus(panel.id) === 'done') setAgentStatus(panel.id, 'idle')
+  const here = panel.view?.content?.element
+  const active = document.activeElement as HTMLElement | null
+  if (here && active && active !== document.body && !here.contains(active)) active.blur()
+}
 
 // Move focus to the split group spatially adjacent to the active one, in the
 // given direction (Ctrl+Cmd+Arrow). Uses the groups' on-screen rects so it's
@@ -739,6 +756,7 @@ export function focusGroupInDirection(dir: FocusDir): void {
   // lands there — dockview's panel.focus() only calls setActive(), which shows
   // the pane but leaves keyboard focus in the group you came from.
   panel.api.setActive()
+  arriveByKeyboard(panel)
   if (panel.id.startsWith('term-')) {
     const paneId = Number(panel.id.slice('term-'.length))
     if (Number.isFinite(paneId)) focusPane(paneId)
@@ -758,6 +776,7 @@ export function cyclePanel(delta: number): void {
   const i = panels.findIndex((p) => p.id === api.activePanel?.id)
   const next = panels[(((i < 0 ? 0 : i) + delta) % panels.length + panels.length) % panels.length]
   next.api.setActive()
+  arriveByKeyboard(next)
 }
 
 // Pop the active panel's group out into a separate OS window (useful when the
