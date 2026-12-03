@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { browserUrl, pageCall, pageClick, pageFill, panelKind } from './browserPage'
+import {
+  browserUrl,
+  pageCall,
+  pageCapture,
+  pageClick,
+  pageFill,
+  pageLogs,
+  pageOutline,
+  pageScroll,
+  panelKind
+} from './browserPage'
 
 describe('browserUrl', () => {
   it('gives a bare host http://', () => {
@@ -32,6 +42,18 @@ describe('page functions as source', () => {
   it('reports a selector that matches nothing', () => {
     expect(run(pageCall(pageClick, '#nope'), null)).toBe('(no match)')
     expect(run(pageCall(pageFill, '#nope', 'v', false), null)).toBe('(no match)')
+  })
+  it('says when a ref is from an outline that is gone', () => {
+    expect(run(pageCall(pageClick, '@e3'), null)).toBe('(stale ref: read the outline again)')
+    expect(run(pageCall(pageFill, '@e3', 'v', false), null)).toBe('(stale ref: read the outline again)')
+    expect(run(pageCall(pageScroll, '@e3', null), null)).toBe('(stale ref: read the outline again)')
+  })
+  it('reads no logs before the recorder is installed', () => {
+    expect(run(pageCall(pageLogs, 'console', '', false), null)).toBe('(off)')
+  })
+  it('stands alone as source', () => {
+    for (const code of [pageCall(pageOutline, '', 400), pageCall(pageCapture), pageCall(pageLogs, 'network', 'x', true)])
+      expect(() => new Function(`return ${code}`)).not.toThrow()
   })
   it('quotes its arguments', () => {
     const code = pageCall(pageFill, 'a[title="x\'y"]', 'line1\nline2 `${z}`', true)

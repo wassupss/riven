@@ -35,6 +35,8 @@ export interface CliMenu {
 
 export interface CliState {
   busy: boolean
+  /** The CLI is compacting the conversation: working, with nothing to show for it yet. */
+  compacting?: boolean
   waiting: boolean
   ready: boolean
   blocked: string | null

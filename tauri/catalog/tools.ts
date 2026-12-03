@@ -161,8 +161,8 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '브라우저: 페이지 내용 읽기',
     en: 'Browser: read page',
     description:
-      "Read the current page (it waits for a page that is still loading). Without a selector you get the page's visible text; with a CSS selector you get just that element, or (no match). Set html=true for markup. Output over 8000 characters is cut: narrow it with a selector. Content inside an iframe is not included.",
-    inputSchema: obj({ selector: str, html: bool }),
+      "Read the current page (it waits for a page that is still loading). outline=true is the way to read a page you are going to act on: one line per landmark, heading, text and control, each control with a ref (@e7) that click/fill/scroll take in place of a selector. Without it you get the page's visible text; with a CSS selector just that element (or that part's outline), or (no match). Set html=true for markup. Output over 8000 characters is cut: narrow it with a selector. Content inside an iframe is not included.",
+    inputSchema: obj({ selector: str, html: bool, outline: bool }),
     implemented: true
   },
   {
@@ -170,7 +170,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '브라우저: 클릭',
     en: 'Browser: click',
     description:
-      'Click the first element matching a CSS selector (scrolled into view, with the pointer and mouse events a real click has). If the click leaves the page, it waits for the new one and names it in the answer. (no match) when nothing matches.',
+      'Click an element: a ref from an outline read (@e7), or the first match of a CSS selector (scrolled into view, with the pointer and mouse events a real click has). If the click leaves the page, it waits for the new one and names it in the answer. (no match) when nothing matches.',
     inputSchema: obj({ selector: str }, ['selector']),
     implemented: true
   },
@@ -179,7 +179,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '브라우저: 입력/제출',
     en: 'Browser: fill',
     description:
-      "Set a form control matching a CSS selector and fire input+change (works on React-style controlled inputs). An input/textarea takes text; a select takes an option's value or label; a checkbox/radio takes true|false; a contenteditable takes text. submit=true submits its form (or presses Enter when there is none) and waits for the page it leads to.",
+      "Set a form control (a ref from an outline read such as @e7, or a CSS selector) and fire input+change (works on React-style controlled inputs). An input/textarea takes text; a select takes an option's value or label; a checkbox/radio takes true|false; a contenteditable takes text. submit=true submits its form (or presses Enter when there is none) and waits for the page it leads to.",
     inputSchema: obj({ selector: str, value: str, submit: bool }, ['selector', 'value']),
     implemented: true
   },
@@ -197,8 +197,17 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '브라우저: 스크롤',
     en: 'Browser: scroll',
     description:
-      'Scroll the page: pass a selector to scroll it into view, y for an absolute position, or neither to jump to the bottom.',
+      'Scroll the page: pass a selector or an @ref to scroll it into view, y for an absolute position, or neither to jump to the bottom.',
     inputSchema: obj({ selector: str, y: num }),
+    implemented: true
+  },
+  {
+    name: 'riven_browser_logs',
+    ko: '브라우저: 콘솔·네트워크 로그',
+    en: 'Browser: console & network',
+    description:
+      "What the current page wrote to its console (with uncaught errors, unhandled rejections and resources that failed to load) or what it requested with fetch/XHR (method, status, time, URL). kind: console (default) | network. pattern keeps matching lines (a regex, case ignored); clear=true empties both after reading. Recording begins with the first call for a tab and goes on across its later pages, so the first answer is empty: reload or repeat the action, then ask again. The last 80 lines are returned.",
+    inputSchema: obj({ kind: str, pattern: str, clear: bool }),
     implemented: true
   },
   {
@@ -520,7 +529,7 @@ export const PROMPT_LINES: Array<[string[], string]> = [
   [['riven_panels', 'riven_open_panel', 'riven_close_panel', 'riven_workspaces', 'riven_open_workspace'], "- riven의 패널/워크스페이스를 파악·조작할 수 있습니다: riven_panels(현재 패널 목록, 각 패널의 root 포함), riven_open_panel(kind, command?, dir?, root?), riven_close_panel(id), riven_workspaces(워크스페이스와 roots: 그룹이면 여러 폴더), riven_open_workspace(path), riven_add_root(path)·riven_remove_root(path)(워크트리 같은 폴더를 워크스페이스 루트로 추가/제거). 루트가 여럿인 워크스페이스에서는 riven_open_panel에 root(riven_workspaces의 roots 중 하나)를 주세요. 주지 않으면 패널이 어느 폴더에서 열릴지 헷갈릴 수 있습니다. 에이전트(Claude Code·Codex)를 새로 띄울 땐 터미널이 아니라 채팅 패널로 엽니다: riven_open_panel(kind='chat', agent='codex', message='첫 지시', dir='right'), 돌려받은 패널 id로 riven_ask_agent를 쓸 수 있습니다. 터미널(kind='terminal', command=...)은 사용자가 터미널/CLI를 원할 때나 에이전트가 아닌 명령에만 씁니다."],
   [['riven_api_request'], "- HTTP/API 테스트는 riven_api_request(method, url, headers?, body?)로 실행하고 상태/본문을 돌려받습니다."],
   [['riven_db_connections', 'riven_db_browse', 'riven_db_describe', 'riven_db_query', 'riven_db_execute'], "- 사용자가 riven에 등록한 DB를 직접 볼 수 있습니다: riven_db_connections로 데이터 소스를 확인하고, riven_db_browse(connection, schema?)·riven_db_describe(connection, table)로 구조를 파악한 뒤 riven_db_query(connection, sql)로 읽기 쿼리를 실행합니다. 데이터·스키마 변경은 riven_db_execute(connection, statements)만 쓰며, 사용자가 SQL을 보고 승인해야 실행됩니다."],
-  [['riven_browser_open', 'riven_browser_state', 'riven_browser_read', 'riven_browser_click', 'riven_screenshot'], "- riven 브라우저를 직접 운전할 수 있습니다: riven_browser_open(url, new_tab?), riven_browser_state(), riven_browser_read(selector?, html?), riven_browser_click/fill/wait/scroll, riven_browser_go(action), riven_browser_tab(action, index?), riven_screenshot(url?). 열기·이동·클릭은 페이지 로드를 기다린 뒤 답합니다. 페이지는 쿠키·세션을 유지합니다."],
+  [['riven_browser_open', 'riven_browser_state', 'riven_browser_read', 'riven_browser_click', 'riven_screenshot'], "- riven 브라우저를 직접 운전할 수 있습니다: riven_browser_open(url, new_tab?), riven_browser_state(), riven_browser_read(selector?, html?, outline?), riven_browser_click/fill/wait/scroll, riven_browser_go(action), riven_browser_tab(action, index?), riven_browser_logs(kind?), riven_screenshot(url?). 조작할 페이지는 riven_browser_read(outline=true)로 읽고, 거기 나온 @ref를 click/fill에 넘기면 셀렉터를 추측하지 않아도 됩니다. 콘솔 오류와 요청 실패는 riven_browser_logs로 봅니다. 열기·이동·클릭은 페이지 로드를 기다린 뒤 답합니다. 페이지는 쿠키·세션을 유지합니다."],
   [['riven_note_write', 'riven_note_append', 'riven_note_read', 'riven_note_list', 'riven_doc_write'], "- 긴 결과(요약·계획·조사)는 대화에 쏟지 말고 riven_note_write(title, body, note?)로 메모에 남기세요(note 주면 갈아끼움). 이어쓰기 riven_note_append, 읽기 riven_note_read, 목록 riven_note_list. 문서로 저장소에 남길 땐 riven_doc_write(path, body)(.claude/docs 기준), 메모를 파일로는 riven_note_save_file."],
   [['riven_agents', 'riven_ask_agent', 'riven_ask_agents', 'riven_group_add_agent', 'riven_start_pipeline'], "- 다른 에이전트와 협업: riven_agents로 열린 동료(채팅·터미널의 Claude Code, Codex 등, cli 필드로 구분)를 확인하고, riven_ask_agent(agent, message)로 위임한 뒤 답을 받습니다. 다른 모델에게 검토·반론을 맡기면 서로의 결과를 교차 확인할 수 있습니다. 여러 명에 동시에는 riven_ask_agents(tasks=[{agent,message}…]). 새 동료는 riven_group_add_agent(group, name, persona?). 여러 단계를 순서대로 거칠 일은 riven_start_pipeline(name, task, stages=[{name, instruction}…])로 직렬 파이프라인을 돌립니다."]
 ]

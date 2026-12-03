@@ -70,6 +70,8 @@ const MENU_SETTLE: Duration = Duration::from_millis(800);
 /// message still sitting in the input box gets its Enter again.
 const UNSENT_CHECK: Duration = Duration::from_millis(2500);
 const UNSENT_TRIES: u8 = 3;
+/// Longer than any compaction takes; past it the pane stops waiting for its end.
+const COMPACT_LIMIT: Duration = Duration::from_secs(600);
 // Subagent folders are looked at this often while anything runs.
 const AGENTS_EVERY: Duration = Duration::from_secs(1);
 // The CLI binary is compared with what this process started from.
@@ -200,6 +202,11 @@ struct Sess {
   /// The next items emit replaces what the page has (a fresh process).
   fresh: bool,
   busy: bool,
+  /// The CLI is compacting the conversation (PreCompact .. PostCompact), since when.
+  compacting: Option<Instant>,
+  /// That compaction is all the CLI is doing (/compact, not one in mid-turn):
+  /// `busy` is ours to put down when it ends, as no Stop follows it.
+  compact_own: bool,
   waiting: bool,
   ready: bool,
   blocked: Option<&'static str>,
@@ -337,13 +344,24 @@ fn emit_state(s: &Sess) {
   emit(
     &s.label,
     json!({
-      "key": s.key, "kind": "state", "busy": s.busy, "waiting": s.waiting, "ready": s.ready,
+      "key": s.key, "kind": "state", "busy": s.busy, "compacting": s.compacting.is_some(), "waiting": s.waiting, "ready": s.ready,
       "blocked": s.blocked, "sessionId": s.session_id, "dead": s.dead, "terminal": s.terminal,
       "parked": s.parked, "mode": s.mode.clone().or_else(|| s.opts.permission_mode.clone()),
       "model": s.opts.model, "background": s.background, "menu": s.menu, "plan": s.plan, "suggestion": s.suggestion,
       "restartPending": s.reconfigure || s.updated
     }),
   );
+}
+
+/// The compaction is over (or given up on). True if anything changed.
+fn end_compact(st: &mut Sess) -> bool {
+  if st.compacting.take().is_none() {
+    return false;
+  }
+  if std::mem::take(&mut st.compact_own) {
+    st.busy = false;
+  }
+  true
 }
 
 fn emit_ask(s: &Sess, p: &Pending) {
@@ -545,6 +563,8 @@ async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing
     sent: Vec::new(),
     fresh: true,
     busy: false,
+    compacting: None,
+    compact_own: false,
     waiting: false,
     ready: false,
     blocked: None,
@@ -936,6 +956,11 @@ fn pump(st: &mut Sess) {
       type_message(st, m);
     }
   }
+  // A compaction whose end never arrived (it failed, or this CLI has no
+  // PostCompact) must not leave the pane working for good.
+  if st.compacting.is_some_and(|t| t.elapsed() > COMPACT_LIMIT) && end_compact(st) {
+    emit_state(st);
+  }
   // 5. The reply in flight.
   if st.busy {
     let from_screen = if st.reply_landed {
@@ -1112,6 +1137,7 @@ pub fn interrupt(key: &str) {
     emit_turn_done(&st, None, None, true);
   }
   st.busy = false;
+  end_compact(&mut st);
   st.shown = None;
   st.last_active = Instant::now();
   for p in st.perms.drain(..) {
@@ -1410,6 +1436,7 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
     // anything is said in the new one.
     "SessionEnd" if !sub && st.codex.is_none() && payload.get("reason").and_then(Value::as_str) == Some("clear") => {
       st.busy = false;
+      end_compact(&mut st);
       st.waiting = false;
       st.plan = None;
       settle(&mut st, None);
@@ -1450,6 +1477,7 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
         codex_title(&mut st);
       }
       st.busy = false;
+      end_compact(&mut st);
       st.waiting = false;
       st.plan = None;
       settle(&mut st, None);
@@ -1480,8 +1508,27 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
         _ => st.shown = Some((id, delta.to_string())),
       }
     }
-    "PreCompact" | "PostCompact" => {
-      emit(&st.label, json!({ "key": pane, "kind": "notice", "level": "compact", "text": event }));
+    // A compaction takes a minute or more and says nothing meanwhile. /compact
+    // is not a prompt (no UserPromptSubmit, no Stop), so nothing else marks the
+    // pane as working: it looked idle, and took messages the CLI then held.
+    "PreCompact" if !sub => {
+      st.compacting = Some(Instant::now());
+      if !st.busy {
+        st.busy = true;
+        st.compact_own = true;
+        st.waiting = false;
+        // Nothing is being said: keep the screen's old reply out of the preview.
+        st.reply_landed = true;
+        st.shown = None;
+        st.preview = None;
+      }
+      emit_state(&st);
+    }
+    "PostCompact" if !sub => {
+      if end_compact(&mut st) {
+        pump_transcript(&mut st);
+        emit_state(&st);
+      }
     }
     "PreToolUse" if !sub && hooks::is_plan(&tool) => {
       st.plan = payload.pointer("/tool_input/plan").and_then(Value::as_str).map(str::to_string);

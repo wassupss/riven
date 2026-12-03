@@ -4,7 +4,17 @@ import { useNav } from './nav'
 import { useAskUser } from './askUser'
 import { useConfirmDialog } from './confirmDialog'
 import { useBrowser, activeTab, activeTabId, type BrowserTab } from './browser'
-import { browserUrl, pageCall, pageClick, pageFill, panelKind } from '../lib/browserPage'
+import {
+  browserUrl,
+  pageCall,
+  pageCapture,
+  pageClick,
+  pageFill,
+  pageLogs,
+  pageOutline,
+  pageScroll,
+  panelKind
+} from '../lib/browserPage'
 import { askChatTurn, listAgents, resolveAgent, returnToCaller } from './agents'
 import { useDelegations } from './delegations'
 import { contextBus } from '../bridge/contextBus'
@@ -65,6 +75,7 @@ export const MCP_TOOL_LABELS: Array<{ name: string; ko: string; en: string }> = 
   { name: 'riven_browser_fill', ko: '브라우저: 입력/제출', en: 'Browser: fill' },
   { name: 'riven_browser_wait', ko: '브라우저: 대기', en: 'Browser: wait' },
   { name: 'riven_browser_scroll', ko: '브라우저: 스크롤', en: 'Browser: scroll' },
+  { name: 'riven_browser_logs', ko: '브라우저: 콘솔·네트워크 로그', en: 'Browser: console & network' },
   { name: 'riven_browser_eval', ko: '브라우저: JS 실행', en: 'Browser: eval JS' },
   { name: 'riven_agents', ko: '에이전트 목록', en: 'List agents' },
   { name: 'riven_ask_agent', ko: '에이전트에 위임', en: 'Delegate to an agent' },
@@ -744,6 +755,22 @@ async function browserWait(args: Args, c: Ctx): Promise<string> {
     await sleep(150)
   }
   return `timeout: "${sel}" did not appear in ${timeout}ms`
+}
+
+// Console output and requests of the caller's page. Nothing is recorded until
+// an agent first asks: that call installs the recorder (now, and at the start
+// of every later document of the tab), so it can only show what came after.
+async function browserLogs(args: Args, c: Ctx): Promise<string> {
+  const kind = s(args.kind) || 'console'
+  if (kind !== 'console' && kind !== 'network') return `error: unknown kind "${kind}" (console | network)`
+  const read = pageCall(pageLogs, kind, s(args.pattern), !!args.clear)
+  const out = await browserEval(read, c)
+  if (out !== '(off)') return out
+  const b = await ensureBrowser(c)
+  if (typeof b === 'string') return b
+  const on = await window.api.browser.addScript(b.tabId, pageCall(pageCapture))
+  if (typeof on === 'string' && on.startsWith('error:')) return on
+  return 'recording started just now, so there is nothing to show yet. Reload the page (riven_browser_go reload) or repeat the action, then ask again.'
 }
 
 // ---- agent delegation tools ----
@@ -1448,6 +1475,7 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
     case 'riven_browser_read': {
       const sel = s(args.selector)
       const html = !!args.html
+      if (args.outline) return browserEval(pageCall(pageOutline, sel, 400), c)
       const code = sel
         ? `(()=>{const el=document.querySelector(${JSON.stringify(sel)});return el?(${html}?el.outerHTML:(el.innerText??el.textContent??'')):'(no match)'})()`
         : `(${html}?document.documentElement.outerHTML:(document.body?document.body.innerText:''))`
@@ -1463,16 +1491,10 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
       if (!sel) return 'error: selector is required'
       return browserEval(pageCall(pageFill, sel, s(args.value), !!args.submit), c, !!args.submit)
     }
-    case 'riven_browser_scroll': {
-      const sel = s(args.selector)
-      const y = typeof args.y === 'number' ? args.y : null
-      const code = sel
-        ? `(()=>{const el=document.querySelector(${JSON.stringify(sel)});if(!el)return'(no match)';el.scrollIntoView({block:'center'});return'scrolled'})()`
-        : y != null
-          ? `(window.scrollTo(0,${y}),'scrolled')`
-          : `(window.scrollTo(0,document.body.scrollHeight),'scrolled')`
-      return browserEval(code, c)
-    }
+    case 'riven_browser_scroll':
+      return browserEval(pageCall(pageScroll, s(args.selector), typeof args.y === 'number' ? args.y : null), c)
+    case 'riven_browser_logs':
+      return browserLogs(args, c)
     case 'riven_browser_eval':
       return browserEval(s(args.js), c)
     case 'riven_note_list':

@@ -65,23 +65,43 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A chip never shrinks: squeezed, its name ran under its own @ button and into
+   the next chip. One that does not fit wraps to a second line, which the bar
+   does not show, and is counted into "+N" instead. */
 .team-bar-chips {
   flex: 0 1 auto;
   margin-left: auto;
   min-width: 0;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
+  height: 22px;
   overflow: hidden;
 }
 .team-chip {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  height: 22px;
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--edge);
   border-radius: var(--radius-full);
   overflow: hidden;
+}
+.team-more {
+  gap: 5px;
+  padding: 0 8px;
+  background: none;
+  color: var(--fg-dim);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+}
+.team-more:hover {
+  background: var(--hover);
+  color: var(--fg);
 }
 .team-chip.s-closed {
   opacity: 0.5;
@@ -138,10 +158,13 @@ body.win-hidden .team-chip-dot,
 body.browser-active .team-chip-dot {
   animation-play-state: paused;
 }
-/* When the line is tight the folder gives way first, then the chips clip: a
-   teammate's name is the one thing a chip cannot do without. */
+/* A long name is cut with an ellipsis rather than pushing teammates off the line. */
 .team-chip-name {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--fg);
   font-weight: 500;
   white-space: nowrap;
