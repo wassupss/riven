@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Bot, Forward, Pencil, TerminalSquare, X as XIcon } from 'lucide-react'
+import { Bot, ChevronDown, Forward, Pencil, TerminalSquare, X as XIcon } from 'lucide-react'
 import { useT } from '../../../i18n'
 import type { Delegation } from '../../../state/delegations'
 import { scrollWithin } from '../../../lib/scrollWithin'
@@ -22,8 +22,9 @@ export function useTicker(on: boolean): number {
 
 // Work this pane handed to another agent without waiting (riven_ask_agent
 // wait=false). Same row as a background command: something is still going on
-// that this conversation will hear back from.
-export function DelegationChip({ d }: { d: Delegation }): JSX.Element {
+// that this conversation will hear back from. Several hand-offs to the same
+// agent are one row with a count, timed from the oldest.
+export function DelegationChip({ d, count = 1, onDismiss }: { d: Delegation; count?: number; onDismiss?: () => void }): JSX.Element {
   const t = useT()
   const now = useTicker(true)
   return (
@@ -34,7 +35,13 @@ export function DelegationChip({ d }: { d: Delegation }): JSX.Element {
       <span className="chat-bgtask-label">
         {t('chat.delegating')} · {d.toTitle}
       </span>
+      {count > 1 && <span className="chat-bgtask-count">×{count}</span>}
       <span className="chat-bgtask-time">{fmtDur(now - d.startedAt)}</span>
+      {onDismiss && (
+        <button className="chat-bgtask-x" title={t('chat.delegationDismiss')} onClick={onDismiss}>
+          <XIcon size={10} />
+        </button>
+      )}
     </div>
   )
 }
@@ -56,25 +63,61 @@ export function BgTaskChip({ task, since }: { task: { id: string; label: string 
   )
 }
 
-/** Background commands and delegations, in one row (nothing when empty). */
+/** More rows than this and the strip folds into one line that opens on a click. */
+const WORK_ROWS = 2
+
+// Background commands and delegations above the composer (nothing when empty).
+// A lead with a team hands off many things at once: past a couple of rows they
+// fold into one line (how many, to whom, the longest running), so the strip
+// never pushes the conversation off the pane.
 export function WorkStrip({
   tasks,
   since,
-  delegations
+  delegations,
+  onDismiss
 }: {
   tasks: { id: string; label: string }[]
   since?: (id: string) => number | undefined
   delegations: Delegation[]
+  /** Take a hand-off off the strip (its answer is still delivered if it comes). */
+  onDismiss?: (ids: string[]) => void
 }): JSX.Element | null {
-  if (tasks.length === 0 && delegations.length === 0) return null
-  return (
-    <div className="chat-bgtasks">
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  // One row an agent: its oldest hand-off, and how many it has.
+  const groups: { d: Delegation; ids: string[] }[] = []
+  for (const d of delegations) {
+    const g = groups.find((x) => x.d.to === d.to)
+    if (g) g.ids.push(d.id)
+    else groups.push({ d, ids: [d.id] })
+  }
+  const n = tasks.length + groups.length
+  const folded = n > WORK_ROWS
+  const now = useTicker(folded && !open)
+  if (n === 0) return null
+  const rows = (
+    <>
       {tasks.map((task) => (
         <BgTaskChip key={task.id} task={task} since={since?.(task.id)} />
       ))}
-      {delegations.map((d) => (
-        <DelegationChip key={d.id} d={d} />
+      {groups.map((g) => (
+        <DelegationChip key={g.d.id} d={g.d} count={g.ids.length} onDismiss={onDismiss && (() => onDismiss(g.ids))} />
       ))}
+    </>
+  )
+  if (!folded) return <div className="chat-bgtasks">{rows}</div>
+  const starts = [...groups.map((g) => g.d.startedAt), ...tasks.map((x) => since?.(x.id) ?? 0)].filter(Boolean)
+  const names = [...groups.map((g) => g.d.toTitle), ...tasks.map((x) => x.label || t('chat.bgTaskPlain'))]
+  return (
+    <div className={`chat-bgtasks folded${open ? ' open' : ''}`}>
+      <button className="chat-bgtask chat-bgtask-sum" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="chat-bgtask-dot" />
+        <span className="chat-bgtask-state">{t('chat.workRunning', { n })}</span>
+        <span className="chat-bgtask-label">{names.join(', ')}</span>
+        {!open && starts.length > 0 && <span className="chat-bgtask-time">{fmtDur(now - Math.min(...starts))}</span>}
+        <ChevronDown size={11} className="chat-bgtask-chev" />
+      </button>
+      {open && <div className="chat-bgtask-list">{rows}</div>}
     </div>
   )
 }
