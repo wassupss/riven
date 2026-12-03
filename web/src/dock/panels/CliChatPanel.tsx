@@ -669,7 +669,12 @@ export default function CliChatPanel({
             ))}
             {!shown.length && model.preview && <div className="chat-turn assistant cli-chat-assistant">{livePreview}</div>}
             {(state.compacting || !model.preview) && state.busy && (
-              <Working chatKey={key} since={turnStart.current} compacting={!!state.compacting} />
+              <Working
+                chatKey={key}
+                since={turnStart.current}
+                compacting={!!state.compacting}
+                waiting={!!state.waiting || !!state.menu}
+              />
             )}
             {cards.map((c) =>
               c.kind === 'mcp' ? (
@@ -835,7 +840,19 @@ export function LivePreview({
   )
 }
 
-function Working({ chatKey, since, compacting }: { chatKey: string; since: number; compacting?: boolean }): JSX.Element {
+// waiting: the turn is held on the person (a permission card, a question, a
+// menu). "Working" over a card that has been up for half an hour hid that.
+function Working({
+  chatKey,
+  since,
+  compacting,
+  waiting
+}: {
+  chatKey: string
+  since: number
+  compacting?: boolean
+  waiting: boolean
+}): JSX.Element {
   const t = useT()
   const now = useTicker(true)
   const mounted = useRef(Date.now())
@@ -844,7 +861,9 @@ function Working({ chatKey, since, compacting }: { chatKey: string; since: numbe
   const quiet = now - last
   return (
     <div className="cli-chat-working">
-      <span className="chat-shimmer-text">{t(compacting ? 'clichat.compacting' : 'clichat.working')}</span>
+      <span className={waiting ? 'cli-chat-held' : 'chat-shimmer-text'}>
+        {t(waiting ? 'clichat.waiting' : compacting ? 'clichat.compacting' : 'clichat.working')}
+      </span>
       <span className="chat-foot-live">{fmtDur(now - from)}</span>
       {quiet > QUIET_MS && (
         <span className="chat-foot-quiet" title={t('chat.quietHint')}>

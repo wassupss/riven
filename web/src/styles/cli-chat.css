@@ -195,6 +195,12 @@
   word-break: break-word;
   color: var(--fg);
 }
+.cli-chat-perm-why {
+  margin-bottom: 6px;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--fg-dim);
+}
 .cli-chat-perm-input {
   margin: 0;
   padding: 6px 8px;
@@ -322,6 +328,10 @@
   gap: 8px;
   font-size: var(--text-sm);
   color: var(--fg-dim);
+}
+/* Held on the person: no shimmer, since nothing is moving. */
+.cli-chat-held {
+  color: var(--warning);
 }
 /* An @mention handed to another pane (it is not part of this conversation). */
 .cli-chat-note.mention {
