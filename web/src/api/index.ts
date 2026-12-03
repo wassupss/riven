@@ -467,6 +467,9 @@ const api = {
     hideAll: (hidden: boolean): void => ipcRenderer.send('browser:hideAll', hidden),
     execJs: (id: string, code: string): Promise<unknown> =>
       ipcRenderer.invoke('browser:execJs', { id, code }),
+    // Run now, and at the start of every document the tab loads from now on.
+    addScript: (id: string, code: string): Promise<unknown> =>
+      ipcRenderer.invoke('browser:execJs', { id, code, start: true }),
     capture: (id: string): Promise<string | null> => ipcRenderer.invoke('browser:capture', { id }),
     state: (
       id: string
