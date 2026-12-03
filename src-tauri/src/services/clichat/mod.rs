@@ -68,6 +68,12 @@ const PASTE_SETTLE: Duration = Duration::from_millis(120);
 const MENU_SETTLE: Duration = Duration::from_millis(800);
 /// After riven's own interrupt, how long one in the transcript is taken for it.
 const STEER_SETTLE: Duration = Duration::from_secs(5);
+/// How long after typing a message its turn should have started; past it, a
+/// message still sitting in the input box gets its Enter again.
+const UNSENT_CHECK: Duration = Duration::from_millis(2500);
+const UNSENT_TRIES: u8 = 3;
+/// Longer than any compaction takes; past it the pane stops waiting for its end.
+const COMPACT_LIMIT: Duration = Duration::from_secs(600);
 // Subagent folders are looked at this often while anything runs.
 const AGENTS_EVERY: Duration = Duration::from_secs(1);
 // The CLI binary is compared with what this process started from.
@@ -198,6 +204,11 @@ struct Sess {
   /// The next items emit replaces what the page has (a fresh process).
   fresh: bool,
   busy: bool,
+  /// The CLI is compacting the conversation (PreCompact .. PostCompact), since when.
+  compacting: Option<Instant>,
+  /// That compaction is all the CLI is doing (/compact, not one in mid-turn):
+  /// `busy` is ours to put down when it ends, as no Stop follows it.
+  compact_own: bool,
   waiting: bool,
   ready: bool,
   blocked: Option<&'static str>,
@@ -243,6 +254,9 @@ struct Sess {
   /// When riven last interrupted a turn itself: Esc from the chat view, or a
   /// message pushed into a running turn ("send now").
   steered: Option<Instant>,
+  /// A message typed in whose turn has not been seen to start: when it was
+  /// typed (or Enter last pressed), how it begins, and the Enters pressed since.
+  unsent: Option<(Instant, String, u8)>,
   /// Codex: its rollout is read through this (codex.rs), and the session
   /// id of a new conversation arrives with SessionStart.
   codex: Option<codex::Translator>,
@@ -335,13 +349,24 @@ fn emit_state(s: &Sess) {
   emit(
     &s.label,
     json!({
-      "key": s.key, "kind": "state", "busy": s.busy, "waiting": s.waiting, "ready": s.ready,
+      "key": s.key, "kind": "state", "busy": s.busy, "compacting": s.compacting.is_some(), "waiting": s.waiting, "ready": s.ready,
       "blocked": s.blocked, "sessionId": s.session_id, "dead": s.dead, "terminal": s.terminal,
       "parked": s.parked, "mode": s.mode.clone().or_else(|| s.opts.permission_mode.clone()),
       "model": s.opts.model, "background": s.background, "menu": s.menu, "plan": s.plan, "suggestion": s.suggestion,
       "restartPending": s.reconfigure || s.updated
     }),
   );
+}
+
+/// The compaction is over (or given up on). True if anything changed.
+fn end_compact(st: &mut Sess) -> bool {
+  if st.compacting.take().is_none() {
+    return false;
+  }
+  if std::mem::take(&mut st.compact_own) {
+    st.busy = false;
+  }
+  true
 }
 
 fn emit_ask(s: &Sess, p: &Pending) {
@@ -543,6 +568,8 @@ async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing
     sent: Vec::new(),
     fresh: true,
     busy: false,
+    compacting: None,
+    compact_own: false,
     waiting: false,
     ready: false,
     blocked: None,
@@ -572,6 +599,7 @@ async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing
     agents_polled: now,
     typing: Arc::new(tokio::sync::Mutex::new(())),
     steered: None,
+    unsent: None,
     codex: codex.then(codex::Translator::default),
   }));
   all().insert(key.clone(), sess.clone());
@@ -925,10 +953,36 @@ fn pump(st: &mut Sess) {
       emit_state(st);
     }
   }
+  // A message whose Enter the CLI did not take. A long paste is still being
+  // read in when the Enter arrives, and is then left sitting in the input box:
+  // the pane said "working" over a CLI that had been asked nothing. Only while
+  // the box still holds that very message (not a suggestion, not a menu, not
+  // what the person types in the terminal view).
+  if let (Some((at, head, tries)), Some(screen)) = (st.unsent.clone(), &screen) {
+    if at.elapsed() > UNSENT_CHECK && st.typing.try_lock().is_ok() {
+      let held = st.codex.is_none()
+        && !st.terminal
+        && st.blocked.is_none()
+        && st.perms.is_empty()
+        && preview::input_text(screen).is_some_and(|b| holds_message(&b, &head));
+      if held && tries < UNSENT_TRIES {
+        eprintln!("[clichat] {}: message still in the input box, Enter again ({})", st.key, tries + 1);
+        crate::services::pty::write(st.key.clone(), "\r".into());
+        st.unsent = Some((Instant::now(), head, tries + 1));
+      } else {
+        st.unsent = None;
+      }
+    }
+  }
   if !st.queue.is_empty() && (st.ready || (st.blocked.is_none() && st.started.elapsed() > READY_TIMEOUT)) {
     for m in std::mem::take(&mut st.queue) {
       type_message(st, m);
     }
+  }
+  // A compaction whose end never arrived (it failed, or this CLI has no
+  // PostCompact) must not leave the pane working for good.
+  if st.compacting.is_some_and(|t| t.elapsed() > COMPACT_LIMIT) && end_compact(st) {
+    emit_state(st);
   }
   // 5. The reply in flight.
   if st.busy {
@@ -991,10 +1045,33 @@ pub fn message_writes(m: &Outgoing) -> (Vec<String>, bool) {
   (w, command)
 }
 
+/// Is what the input box shows the message that was typed into it? The CLI
+/// folds a long paste into "[Pasted text #1 +40 lines]" and an image into
+/// "[Image #1]"; anything else begins as the message does.
+fn holds_message(boxed: &str, head: &str) -> bool {
+  let boxed = boxed.trim();
+  if boxed.contains("[Pasted text") || boxed.contains("[Image #") {
+    return true;
+  }
+  let n = boxed.chars().count().min(head.chars().count()).min(12);
+  n >= 2 && boxed.chars().take(n).eq(head.chars().take(n))
+}
+
+/// How a message begins, as the input box would show it.
+fn message_head(text: &str) -> String {
+  text.trim().lines().next().unwrap_or("").trim().chars().take(24).collect()
+}
+
 fn type_message(st: &mut Sess, m: Outgoing) {
   let (writes, command) = message_writes(&m);
   if writes.is_empty() {
     return;
+  }
+  // The CLI reads a paste in at its own pace: the Enter waits longer for a long one.
+  let bytes: usize = writes.iter().map(String::len).sum();
+  let settle = PASTE_SETTLE + Duration::from_millis((bytes as u64 / 100).min(1500));
+  if !command && st.codex.is_none() {
+    st.unsent = Some((Instant::now() + settle, message_head(&m.text), 0));
   }
   let was_busy = st.busy;
   // Prose always starts a turn. A slash command may not (/cost just
@@ -1022,7 +1099,7 @@ fn type_message(st: &mut Sess, m: Outgoing) {
       }
       crate::services::pty::write(key.clone(), w);
     }
-    tokio::time::sleep(PASTE_SETTLE).await;
+    tokio::time::sleep(settle).await;
     crate::services::pty::write(key.clone(), "\r".into());
     for k in now {
       tokio::time::sleep(PASTE_SETTLE).await;
@@ -1088,6 +1165,7 @@ pub fn interrupt(key: &str) {
   st.busy = false;
   // Its own trace in the transcript is not a second interrupt (see pump).
   st.steered = Some(Instant::now());
+  end_compact(&mut st);
   st.shown = None;
   st.last_active = Instant::now();
   for p in st.perms.drain(..) {
@@ -1386,6 +1464,7 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
     // anything is said in the new one.
     "SessionEnd" if !sub && st.codex.is_none() && payload.get("reason").and_then(Value::as_str) == Some("clear") => {
       st.busy = false;
+      end_compact(&mut st);
       st.waiting = false;
       st.plan = None;
       settle(&mut st, None);
@@ -1403,6 +1482,9 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
       st.busy = true;
       st.waiting = false;
       st.reply_landed = false;
+      if !sub {
+        st.unsent = None;
+      }
       emit_state(&st);
       // The pane's team, as context for this turn: it costs no turn of its own
       // and is never out of date, where a briefing message was both.
@@ -1423,6 +1505,7 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
         codex_title(&mut st);
       }
       st.busy = false;
+      end_compact(&mut st);
       st.waiting = false;
       st.plan = None;
       settle(&mut st, None);
@@ -1453,8 +1536,27 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
         _ => st.shown = Some((id, delta.to_string())),
       }
     }
-    "PreCompact" | "PostCompact" => {
-      emit(&st.label, json!({ "key": pane, "kind": "notice", "level": "compact", "text": event }));
+    // A compaction takes a minute or more and says nothing meanwhile. /compact
+    // is not a prompt (no UserPromptSubmit, no Stop), so nothing else marks the
+    // pane as working: it looked idle, and took messages the CLI then held.
+    "PreCompact" if !sub => {
+      st.compacting = Some(Instant::now());
+      if !st.busy {
+        st.busy = true;
+        st.compact_own = true;
+        st.waiting = false;
+        // Nothing is being said: keep the screen's old reply out of the preview.
+        st.reply_landed = true;
+        st.shown = None;
+        st.preview = None;
+      }
+      emit_state(&st);
+    }
+    "PostCompact" if !sub => {
+      if end_compact(&mut st) {
+        pump_transcript(&mut st);
+        emit_state(&st);
+      }
     }
     "PreToolUse" if !sub && hooks::is_plan(&tool) => {
       st.plan = payload.pointer("/tool_input/plan").and_then(Value::as_str).map(str::to_string);
@@ -1557,6 +1659,19 @@ fn urlencode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn the_input_box_holding_the_typed_message_is_told_from_anything_else() {
+    // A long paste and an image are folded by the CLI.
+    assert!(holds_message("[Pasted text #1 +40 lines]", "첫 줄"));
+    assert!(holds_message("see [Image #1]", ""));
+    // A short message is shown as typed (maybe cut by the box's width).
+    assert!(holds_message("fix the build and", &message_head("fix the build and push\nmore")));
+    assert!(holds_message("한글 메시지입니다", &message_head("  한글 메시지입니다  ")));
+    // A suggestion the CLI put there, or a single stray character, is not it.
+    assert!(!holds_message("run the tests", &message_head("fix the build")));
+    assert!(!holds_message("f", &message_head("fix the build")));
+  }
 
   #[test]
   fn command_lines() {

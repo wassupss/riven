@@ -9720,6 +9720,59 @@ body.win-hidden *::after {
   font-variant-numeric: tabular-nums;
   opacity: 0.75;
 }
+.chat-bgtask-count {
+  flex: none;
+  color: var(--fg);
+}
+.chat-bgtask-x {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin: 0 -3px 0 -1px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--fg-dim);
+  cursor: pointer;
+  opacity: 0.6;
+}
+.chat-bgtask-x:hover {
+  background: var(--edge);
+  color: var(--fg);
+  opacity: 1;
+}
+/* Many at once: one line that says how many and to whom, opening onto the rows. */
+.chat-bgtasks.folded {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.chat-bgtask-sum {
+  font-family: inherit;
+  cursor: pointer;
+}
+.chat-bgtask-sum:hover {
+  color: var(--fg);
+}
+.chat-bgtask-chev {
+  transition: transform 0.12s ease;
+}
+.chat-bgtasks.open .chat-bgtask-chev {
+  transform: rotate(180deg);
+}
+.chat-bgtask-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  max-height: 124px;
+  overflow-y: auto;
+}
 /* Narrow pane: the pulsing dot already says it's running. */
 @container (max-width: 260px) {
   .chat-bgtask-state {
