@@ -66,6 +66,10 @@ const READY_TIMEOUT: Duration = Duration::from_secs(20);
 // an Enter that arrives in the same read can be taken as part of it.
 const PASTE_SETTLE: Duration = Duration::from_millis(120);
 const MENU_SETTLE: Duration = Duration::from_millis(800);
+/// How long after typing a message its turn should have started; past it, a
+/// message still sitting in the input box gets its Enter again.
+const UNSENT_CHECK: Duration = Duration::from_millis(2500);
+const UNSENT_TRIES: u8 = 3;
 // Subagent folders are looked at this often while anything runs.
 const AGENTS_EVERY: Duration = Duration::from_secs(1);
 // The CLI binary is compared with what this process started from.
@@ -238,6 +242,9 @@ struct Sess {
   agents_polled: Instant,
   /// Messages are typed one after another, never interleaved.
   typing: Arc<tokio::sync::Mutex<()>>,
+  /// A message typed in whose turn has not been seen to start: when it was
+  /// typed (or Enter last pressed), how it begins, and the Enters pressed since.
+  unsent: Option<(Instant, String, u8)>,
   /// Codex: its rollout is read through this (codex.rs), and the session
   /// id of a new conversation arrives with SessionStart.
   codex: Option<codex::Translator>,
@@ -566,6 +573,7 @@ async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing
     updated: false,
     agents_polled: now,
     typing: Arc::new(tokio::sync::Mutex::new(())),
+    unsent: None,
     codex: codex.then(codex::Translator::default),
   }));
   all().insert(key.clone(), sess.clone());
@@ -902,6 +910,27 @@ fn pump(st: &mut Sess) {
       emit_state(st);
     }
   }
+  // A message whose Enter the CLI did not take. A long paste is still being
+  // read in when the Enter arrives, and is then left sitting in the input box:
+  // the pane said "working" over a CLI that had been asked nothing. Only while
+  // the box still holds that very message (not a suggestion, not a menu, not
+  // what the person types in the terminal view).
+  if let (Some((at, head, tries)), Some(screen)) = (st.unsent.clone(), &screen) {
+    if at.elapsed() > UNSENT_CHECK && st.typing.try_lock().is_ok() {
+      let held = st.codex.is_none()
+        && !st.terminal
+        && st.blocked.is_none()
+        && st.perms.is_empty()
+        && preview::input_text(screen).is_some_and(|b| holds_message(&b, &head));
+      if held && tries < UNSENT_TRIES {
+        eprintln!("[clichat] {}: message still in the input box, Enter again ({})", st.key, tries + 1);
+        crate::services::pty::write(st.key.clone(), "\r".into());
+        st.unsent = Some((Instant::now(), head, tries + 1));
+      } else {
+        st.unsent = None;
+      }
+    }
+  }
   if !st.queue.is_empty() && (st.ready || (st.blocked.is_none() && st.started.elapsed() > READY_TIMEOUT)) {
     for m in std::mem::take(&mut st.queue) {
       type_message(st, m);
@@ -968,10 +997,33 @@ pub fn message_writes(m: &Outgoing) -> (Vec<String>, bool) {
   (w, command)
 }
 
+/// Is what the input box shows the message that was typed into it? The CLI
+/// folds a long paste into "[Pasted text #1 +40 lines]" and an image into
+/// "[Image #1]"; anything else begins as the message does.
+fn holds_message(boxed: &str, head: &str) -> bool {
+  let boxed = boxed.trim();
+  if boxed.contains("[Pasted text") || boxed.contains("[Image #") {
+    return true;
+  }
+  let n = boxed.chars().count().min(head.chars().count()).min(12);
+  n >= 2 && boxed.chars().take(n).eq(head.chars().take(n))
+}
+
+/// How a message begins, as the input box would show it.
+fn message_head(text: &str) -> String {
+  text.trim().lines().next().unwrap_or("").trim().chars().take(24).collect()
+}
+
 fn type_message(st: &mut Sess, m: Outgoing) {
   let (writes, command) = message_writes(&m);
   if writes.is_empty() {
     return;
+  }
+  // The CLI reads a paste in at its own pace: the Enter waits longer for a long one.
+  let bytes: usize = writes.iter().map(String::len).sum();
+  let settle = PASTE_SETTLE + Duration::from_millis((bytes as u64 / 100).min(1500));
+  if !command && st.codex.is_none() {
+    st.unsent = Some((Instant::now() + settle, message_head(&m.text), 0));
   }
   let was_busy = st.busy;
   // Prose always starts a turn. A slash command may not (/cost just
@@ -996,7 +1048,7 @@ fn type_message(st: &mut Sess, m: Outgoing) {
       }
       crate::services::pty::write(key.clone(), w);
     }
-    tokio::time::sleep(PASTE_SETTLE).await;
+    tokio::time::sleep(settle).await;
     crate::services::pty::write(key.clone(), "\r".into());
     for k in now {
       tokio::time::sleep(PASTE_SETTLE).await;
@@ -1375,6 +1427,9 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
       st.busy = true;
       st.waiting = false;
       st.reply_landed = false;
+      if !sub {
+        st.unsent = None;
+      }
       emit_state(&st);
       // The pane's team, as context for this turn: it costs no turn of its own
       // and is never out of date, where a briefing message was both.
@@ -1521,6 +1576,19 @@ fn urlencode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn the_input_box_holding_the_typed_message_is_told_from_anything_else() {
+    // A long paste and an image are folded by the CLI.
+    assert!(holds_message("[Pasted text #1 +40 lines]", "첫 줄"));
+    assert!(holds_message("see [Image #1]", ""));
+    // A short message is shown as typed (maybe cut by the box's width).
+    assert!(holds_message("fix the build and", &message_head("fix the build and push\nmore")));
+    assert!(holds_message("한글 메시지입니다", &message_head("  한글 메시지입니다  ")));
+    // A suggestion the CLI put there, or a single stray character, is not it.
+    assert!(!holds_message("run the tests", &message_head("fix the build")));
+    assert!(!holds_message("f", &message_head("fix the build")));
+  }
 
   #[test]
   fn command_lines() {
