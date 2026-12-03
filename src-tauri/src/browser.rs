@@ -783,6 +783,28 @@ fn exec(app: &AppHandle, a: &Value) -> Res {
   }
 }
 
+// A script that runs in the page's own world at the start of every document
+// this view loads from now on (main frame only). Used to record console
+// output and requests for riven_browser_logs, and only once an agent asks:
+// until then a page's console and fetch are untouched.
+fn add_script(app: &AppHandle, a: &Value) -> Res {
+  let v = view(app, a)?;
+  let code = s(a, "code").unwrap_or("").to_string();
+  v.with_webview(move |pv| unsafe {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let script = WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
+      WKUserScript::alloc(mtm),
+      &NSString::from_str(&code),
+      WKUserScriptInjectionTime::AtDocumentStart,
+      true,
+      &WKContentWorld::pageWorld(mtm),
+    );
+    wk(&pv).configuration().userContentController().addUserScript(&script);
+  })
+  .map(|_| Value::Null)
+  .map_err(|e| e.to_string())
+}
+
 fn is_expression(v: &Webview<Wry>, code: &str) -> Result<bool, String> {
   let body = format!(
     "try {{ new Function('(async () => (\\n' + {} + '\\n))'); return true }} catch (e) {{ return false }}",
@@ -882,6 +904,7 @@ pub fn dispatch(app: &AppHandle, cmd: &str, a: &Value) -> Res {
   match cmd {
     "bv.create" => create(app, a),
     "wv.exec" => exec(app, a),
+    "wv.script" => add_script(app, a),
     "wv.capture" => capture(app, a),
     "wv.html" => load_html(app, a),
     _ => {

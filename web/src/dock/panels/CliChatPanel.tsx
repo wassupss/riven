@@ -668,8 +668,13 @@ export default function CliChatPanel({
               />
             ))}
             {!shown.length && model.preview && <div className="chat-turn assistant cli-chat-assistant">{livePreview}</div>}
-            {!model.preview && state.busy && (
-              <Working chatKey={key} since={turnStart.current} waiting={!!state.waiting || !!state.menu} />
+            {(state.compacting || !model.preview) && state.busy && (
+              <Working
+                chatKey={key}
+                since={turnStart.current}
+                compacting={!!state.compacting}
+                waiting={!!state.waiting || !!state.menu}
+              />
             )}
             {cards.map((c) =>
               c.kind === 'mcp' ? (
@@ -747,7 +752,12 @@ export default function CliChatPanel({
             onEdit={editQueued}
             onDrop={(id) => setQueue(queueRef.current.filter((x) => x.id !== id))}
           />
-          <WorkStrip tasks={bg} since={(id) => bgSince.current.get(id)} delegations={delegations} />
+          <WorkStrip
+            tasks={bg}
+            since={(id) => bgSince.current.get(id)}
+            delegations={delegations}
+            onDismiss={(ids) => ids.forEach((id) => useDelegations.getState().finish(id))}
+          />
 
           <Composer
             ref={composerRef}
@@ -832,7 +842,17 @@ export function LivePreview({
 
 // waiting: the turn is held on the person (a permission card, a question, a
 // menu). "Working" over a card that has been up for half an hour hid that.
-function Working({ chatKey, since, waiting }: { chatKey: string; since: number; waiting: boolean }): JSX.Element {
+function Working({
+  chatKey,
+  since,
+  compacting,
+  waiting
+}: {
+  chatKey: string
+  since: number
+  compacting?: boolean
+  waiting: boolean
+}): JSX.Element {
   const t = useT()
   const now = useTicker(true)
   const mounted = useRef(Date.now())
@@ -842,7 +862,7 @@ function Working({ chatKey, since, waiting }: { chatKey: string; since: number; 
   return (
     <div className="cli-chat-working">
       <span className={waiting ? 'cli-chat-held' : 'chat-shimmer-text'}>
-        {t(waiting ? 'clichat.waiting' : 'clichat.working')}
+        {t(waiting ? 'clichat.waiting' : compacting ? 'clichat.compacting' : 'clichat.working')}
       </span>
       <span className="chat-foot-live">{fmtDur(now - from)}</span>
       {quiet > QUIET_MS && (

@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react'
 import { AtSign } from 'lucide-react'
 import { useAgentGroups } from '../state/agentGroups'
 import { useRoster, rosterFor, rootOfPane } from '../state/roster'
@@ -30,6 +31,31 @@ export default function TeamBar({
   useAgents((s) => s.version)
   const events = useGroupLog((s) => s.byWorkspace[workspace])
   const sessions = useSession((s) => s.sessions)
+  // Chips that do not fit wrap onto a second line the bar does not show, so a
+  // chip is either whole or absent; how many went there is counted, for "+N".
+  const chipsRef = useRef<HTMLSpanElement>(null)
+  const [hidden, setHidden] = useState(0)
+  const shape = team ? team.members.map((m) => m.chatKey + m.name).join('|') : ''
+  useLayoutEffect(() => {
+    const el = chipsRef.current
+    if (!el) return
+    const count = (): void => {
+      const kids = [...el.children] as HTMLElement[]
+      const top = kids[0]?.offsetTop ?? 0
+      setHidden(kids.filter((k) => k.offsetTop > top).length)
+    }
+    const ro = new ResizeObserver(count)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [shape])
+  // And after every render: a state label coming or going changes what fits
+  // without the row itself changing size. A few offsetTops; the same count bails.
+  useLayoutEffect(() => {
+    const kids = [...(chipsRef.current?.children ?? [])] as HTMLElement[]
+    const top = kids[0]?.offsetTop ?? 0
+    const n = kids.filter((k) => k.offsetTop > top).length
+    if (n !== hidden) setHidden(n)
+  })
   if (!team) return null
   const roots = rootsOfWid(workspace, sessions)
   const multi = roots.length > 1
@@ -47,6 +73,10 @@ export default function TeamBar({
   const openTasks = (team.tasks ?? []).filter((x) => x.status !== 'done').length
   const label = (s: string): string =>
     s === 'closed' ? t('team.closed') : s === 'attention' ? t('team.needsYou') : s === 'busy' ? t('team.busy') : s === 'done' ? t('team.answered') : t('team.idle')
+  const folder = (key: string): string => folderName(rootOfPane(key) ?? roots[0])
+  // The teammates behind "+N": it carries the most pressing of their states.
+  const rest = hidden > 0 ? rows.slice(-hidden) : []
+  const moreState = (['attention', 'busy', 'done'] as const).find((x) => rest.some((r) => r.state === x)) ?? 'idle'
   // One quiet line: the team, then a chip a teammate. It sits over the composer
   // of every member, so it has to cost one row and no box.
   return (
@@ -62,7 +92,7 @@ export default function TeamBar({
       ) : (
         openTasks > 0 && <span className="team-bar-goal">{t('team.nTasks', { n: openTasks })}</span>
       )}
-      <span className="team-bar-chips">
+      <span className="team-bar-chips" ref={chipsRef}>
         {rows.map(({ m, state, doing }) => (
           <span className={`team-chip s-${state}`} key={m.chatKey}>
             <button
@@ -72,7 +102,7 @@ export default function TeamBar({
             >
               <span className="team-chip-dot" aria-hidden />
               <span className="team-chip-name">{m.name}</span>
-              {multi && <span className="team-chip-folder">{folderName(rootOfPane(m.chatKey) ?? roots[0])}</span>}
+              {multi && folder(m.chatKey) !== m.name && <span className="team-chip-folder">{folder(m.chatKey)}</span>}
               {state !== 'idle' && <span className="team-chip-state">{label(state)}</span>}
             </button>
             <button
@@ -85,6 +115,15 @@ export default function TeamBar({
           </span>
         ))}
       </span>
+      {hidden > 0 && (
+        <button
+          className={`team-chip team-more s-${moreState}`}
+          title={rest.map((r) => `${r.m.name} · ${label(r.state)}`).join('\n')}
+          onClick={() => openNamedPanel('agentgroup')}
+        >
+          {moreState !== 'idle' && <span className="team-chip-dot" aria-hidden />}+{hidden}
+        </button>
+      )}
     </div>
   )
 }

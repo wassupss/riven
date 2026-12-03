@@ -918,6 +918,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   },
   'clichat.starting': { ko: 'CLI 시작 중…', en: 'Starting the CLI…' },
   'clichat.working': { ko: '작업 중…', en: 'Working…' },
+  'clichat.compacting': { ko: '대화 압축 중…', en: 'Compacting the conversation…' },
   'clichat.waiting': { ko: '응답을 기다리는 중', en: 'Waiting for you' },
   'clichat.exited': { ko: 'CLI가 종료되었습니다', en: 'The CLI exited' },
   'clichat.restart': { ko: '다시 시작', en: 'Restart' },
@@ -1124,6 +1125,11 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'chat.bgTaskPlain': { ko: '백그라운드 작업', en: 'background task' },
   'chat.bgTaskDone': { ko: '백그라운드 작업 완료 · {what}', en: 'background task done · {what}' },
   'chat.delegating': { ko: '위임', en: 'delegated' },
+  'chat.workRunning': { ko: '실행 중 {n}개', en: '{n} running' },
+  'chat.delegationDismiss': {
+    ko: '목록에서 지우기 (답이 오면 그대로 전달됩니다)',
+    en: 'Take off the list (its answer is still delivered if it comes)'
+  },
   'chat.delegationHint': {
     ko: '{what}에게 맡긴 일입니다. 끝나면 답이 이 패널로 자동으로 돌아옵니다.',
     en: 'Work handed to {what}. Its answer comes back to this pane by itself when it is done.'
