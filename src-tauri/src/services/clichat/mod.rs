@@ -66,6 +66,8 @@ const READY_TIMEOUT: Duration = Duration::from_secs(20);
 // an Enter that arrives in the same read can be taken as part of it.
 const PASTE_SETTLE: Duration = Duration::from_millis(120);
 const MENU_SETTLE: Duration = Duration::from_millis(800);
+/// After riven's own interrupt, how long one in the transcript is taken for it.
+const STEER_SETTLE: Duration = Duration::from_secs(5);
 /// How long after typing a message its turn should have started; past it, a
 /// message still sitting in the input box gets its Enter again.
 const UNSENT_CHECK: Duration = Duration::from_millis(2500);
@@ -249,6 +251,9 @@ struct Sess {
   agents_polled: Instant,
   /// Messages are typed one after another, never interleaved.
   typing: Arc<tokio::sync::Mutex<()>>,
+  /// When riven last interrupted a turn itself: Esc from the chat view, or a
+  /// message pushed into a running turn ("send now").
+  steered: Option<Instant>,
   /// A message typed in whose turn has not been seen to start: when it was
   /// typed (or Enter last pressed), how it begins, and the Enters pressed since.
   unsent: Option<(Instant, String, u8)>,
@@ -593,6 +598,7 @@ async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing
     updated: false,
     agents_polled: now,
     typing: Arc::new(tokio::sync::Mutex::new(())),
+    steered: None,
     unsent: None,
     codex: codex.then(codex::Translator::default),
   }));
@@ -845,12 +851,14 @@ fn pump(st: &mut Sess) {
     emit_title(st);
   }
   let mut landed_now = false;
+  let mut interrupted_now = false;
   if st.store.take_dirty() {
     let items = st.store.branch();
     let d = if std::mem::take(&mut st.fresh) { Delta::Reset(items.clone()) } else { transcript::delta(&st.sent, &items) };
     let landed_text = match d {
       Delta::None => false,
       Delta::Append(new) => {
+        interrupted_now = matches!(new.last(), Some(Item::Note { level, .. }) if level == "interrupted");
         let text = new.iter().any(|i| matches!(i, Item::Text { .. }));
         emit(&st.label, json!({ "key": st.key, "kind": "items", "reset": false, "items": new }));
         text
@@ -868,6 +876,21 @@ fn pump(st: &mut Sess) {
       st.reply_landed = true;
       landed_now = true;
     }
+  }
+  // The turn was stopped in the CLI itself: Esc in the terminal view, or a
+  // dialog turned down there. No Stop hook follows an interrupt, so the pane
+  // went on saying "working" for good, holding back every message sent after
+  // it and leaving its cards up. The transcript says so, as the conversation's
+  // last word. Not the interrupt riven itself asks for with "send now": the
+  // message that follows it starts the next turn.
+  if interrupted_now && st.busy && st.steered.is_none_or(|t| t.elapsed() > STEER_SETTLE) {
+    emit_turn_done(st, None, None, true);
+    st.busy = false;
+    st.waiting = false;
+    st.plan = None;
+    st.shown = None;
+    settle(st, None);
+    emit_state(st);
   }
   // 2. Subagents, while anything may be running.
   if (st.busy || st.agents.any_running() || !st.background.is_empty()) && st.agents_polled.elapsed() >= AGENTS_EVERY {
@@ -1063,6 +1086,9 @@ fn type_message(st: &mut Sess, m: Outgoing) {
   // Pushed in now only into a turn that is running: otherwise the message
   // starts its own turn and there is nothing to jump.
   let now: &'static [&'static str] = if m.now && was_busy { send_now_keys(st.codex.is_some()) } else { &[] };
+  if !now.is_empty() {
+    st.steered = Some(Instant::now());
+  }
   let key = st.key.clone();
   let typing = st.typing.clone();
   tauri::async_runtime::spawn(async move {
@@ -1137,6 +1163,8 @@ pub fn interrupt(key: &str) {
     emit_turn_done(&st, None, None, true);
   }
   st.busy = false;
+  // Its own trace in the transcript is not a second interrupt (see pump).
+  st.steered = Some(Instant::now());
   end_compact(&mut st);
   st.shown = None;
   st.last_active = Instant::now();
@@ -1534,10 +1562,12 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
       st.plan = payload.pointer("/tool_input/plan").and_then(Value::as_str).map(str::to_string);
       emit_state(&st);
     }
-    "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" if !sub => {
+    // A subagent's calls too: its permission cards are this pane's, and one
+    // answered in the terminal view was otherwise left up until the turn ended.
+    "PostToolUse" | "PostToolUseFailure" | "PermissionDenied" => {
       let input = payload.get("tool_input").cloned().unwrap_or(Value::Null);
       settle(&mut st, Some((&tool, &input)));
-      if hooks::is_plan(&tool) {
+      if !sub && hooks::is_plan(&tool) {
         st.plan = None;
       }
       emit_state(&st);
@@ -1549,6 +1579,12 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
         st.plan = payload.pointer("/tool_input/plan").and_then(Value::as_str).map(str::to_string);
       }
       emit_state(&st);
+    }
+    // The terminal view is up: the person answers in the CLI's own dialog, which
+    // they are looking at. A card opened now would be answered there too, and
+    // then sit in the chat view asking a question that is already settled.
+    "PermissionRequest" if st.terminal => {
+      return (204, None);
     }
     "PermissionRequest" => {
       let id = crate::services::util::uuid();
