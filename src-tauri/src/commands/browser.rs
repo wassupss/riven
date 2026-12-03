@@ -85,7 +85,14 @@ pub async fn browser_hide_all(hidden: Option<bool>) -> CmdResult<()> {
 
 #[tauri::command]
 pub async fn browser_exec_js(a: Value) -> CmdResult<Value> {
-  off_main!(b::exec_js(st(&a, "id"), st(&a, "code")))
+  // start: also at the start of every later document of the tab.
+  let start = a.get("start").and_then(Value::as_bool).unwrap_or(false);
+  off_main!({
+    if start {
+      b::add_script(st(&a, "id"), st(&a, "code"));
+    }
+    b::exec_js(st(&a, "id"), st(&a, "code"))
+  })
 }
 
 #[tauri::command]

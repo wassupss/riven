@@ -1224,6 +1224,13 @@ mod rt {
     }
   }
 
+  /// Run `code` at the start of every document the tab loads from now on.
+  pub fn add_script(id: &str, code: &str) {
+    if let Some(label) = label_of(id) {
+      let _ = native("wv.script", json!({ "label": label, "code": code }));
+    }
+  }
+
   fn exec(label: &str, code: &str) -> Result<Value, String> {
     let r = native("wv.exec", json!({ "label": label, "code": code, "expr": "auto" }))?;
     let text = r.as_str().unwrap_or("{\"u\":1}");

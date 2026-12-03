@@ -252,7 +252,7 @@
   },
   {
    "name": "riven_browser_read",
-   "description": "Read the current page (it waits for a page that is still loading). Without a selector you get the page's visible text; with a CSS selector you get just that element, or (no match). Set html=true for markup. Output over 8000 characters is cut: narrow it with a selector. Content inside an iframe is not included.",
+   "description": "Read the current page (it waits for a page that is still loading). outline=true is the way to read a page you are going to act on: one line per landmark, heading, text and control, each control with a ref (@e7) that click/fill/scroll take in place of a selector. Without it you get the page's visible text; with a CSS selector just that element (or that part's outline), or (no match). Set html=true for markup. Output over 8000 characters is cut: narrow it with a selector. Content inside an iframe is not included.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -260,6 +260,9 @@
       "type": "string"
      },
      "html": {
+      "type": "boolean"
+     },
+     "outline": {
       "type": "boolean"
      }
     }
@@ -269,7 +272,7 @@
   },
   {
    "name": "riven_browser_click",
-   "description": "Click the first element matching a CSS selector (scrolled into view, with the pointer and mouse events a real click has). If the click leaves the page, it waits for the new one and names it in the answer. (no match) when nothing matches.",
+   "description": "Click an element: a ref from an outline read (@e7), or the first match of a CSS selector (scrolled into view, with the pointer and mouse events a real click has). If the click leaves the page, it waits for the new one and names it in the answer. (no match) when nothing matches.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -286,7 +289,7 @@
   },
   {
    "name": "riven_browser_fill",
-   "description": "Set a form control matching a CSS selector and fire input+change (works on React-style controlled inputs). An input/textarea takes text; a select takes an option's value or label; a checkbox/radio takes true|false; a contenteditable takes text. submit=true submits its form (or presses Enter when there is none) and waits for the page it leads to.",
+   "description": "Set a form control (a ref from an outline read such as @e7, or a CSS selector) and fire input+change (works on React-style controlled inputs). An input/textarea takes text; a select takes an option's value or label; a checkbox/radio takes true|false; a contenteditable takes text. submit=true submits its form (or presses Enter when there is none) and waits for the page it leads to.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -330,7 +333,7 @@
   },
   {
    "name": "riven_browser_scroll",
-   "description": "Scroll the page: pass a selector to scroll it into view, y for an absolute position, or neither to jump to the bottom.",
+   "description": "Scroll the page: pass a selector or an @ref to scroll it into view, y for an absolute position, or neither to jump to the bottom.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -339,6 +342,26 @@
      },
      "y": {
       "type": "number"
+     }
+    }
+   },
+   "implemented": true,
+   "advertised": true
+  },
+  {
+   "name": "riven_browser_logs",
+   "description": "What the current page wrote to its console (with uncaught errors, unhandled rejections and resources that failed to load) or what it requested with fetch/XHR (method, status, time, URL). kind: console (default) | network. pattern keeps matching lines (a regex, case ignored); clear=true empties both after reading. Recording begins with the first call for a tab and goes on across its later pages, so the first answer is empty: reload or repeat the action, then ask again. The last 80 lines are returned.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "pattern": {
+      "type": "string"
+     },
+     "clear": {
+      "type": "boolean"
      }
     }
    },
@@ -1049,7 +1072,7 @@
     "riven_browser_click",
     "riven_screenshot"
    ],
-   "- riven \ube0c\ub77c\uc6b0\uc800\ub97c \uc9c1\uc811 \uc6b4\uc804\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4: riven_browser_open(url, new_tab?), riven_browser_state(), riven_browser_read(selector?, html?), riven_browser_click/fill/wait/scroll, riven_browser_go(action), riven_browser_tab(action, index?), riven_screenshot(url?). \uc5f4\uae30\u00b7\uc774\ub3d9\u00b7\ud074\ub9ad\uc740 \ud398\uc774\uc9c0 \ub85c\ub4dc\ub97c \uae30\ub2e4\ub9b0 \ub4a4 \ub2f5\ud569\ub2c8\ub2e4. \ud398\uc774\uc9c0\ub294 \ucfe0\ud0a4\u00b7\uc138\uc158\uc744 \uc720\uc9c0\ud569\ub2c8\ub2e4."
+   "- riven \ube0c\ub77c\uc6b0\uc800\ub97c \uc9c1\uc811 \uc6b4\uc804\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4: riven_browser_open(url, new_tab?), riven_browser_state(), riven_browser_read(selector?, html?, outline?), riven_browser_click/fill/wait/scroll, riven_browser_go(action), riven_browser_tab(action, index?), riven_browser_logs(kind?), riven_screenshot(url?). \uc870\uc791\ud560 \ud398\uc774\uc9c0\ub294 riven_browser_read(outline=true)\ub85c \uc77d\uace0, \uac70\uae30 \ub098\uc628 @ref\ub97c click/fill\uc5d0 \ub118\uae30\uba74 \uc140\ub809\ud130\ub97c \ucd94\uce21\ud558\uc9c0 \uc54a\uc544\ub3c4 \ub429\ub2c8\ub2e4. \ucf58\uc194 \uc624\ub958\uc640 \uc694\uccad \uc2e4\ud328\ub294 riven_browser_logs\ub85c \ubd05\ub2c8\ub2e4. \uc5f4\uae30\u00b7\uc774\ub3d9\u00b7\ud074\ub9ad\uc740 \ud398\uc774\uc9c0 \ub85c\ub4dc\ub97c \uae30\ub2e4\ub9b0 \ub4a4 \ub2f5\ud569\ub2c8\ub2e4. \ud398\uc774\uc9c0\ub294 \ucfe0\ud0a4\u00b7\uc138\uc158\uc744 \uc720\uc9c0\ud569\ub2c8\ub2e4."
   ],
   [
    [
