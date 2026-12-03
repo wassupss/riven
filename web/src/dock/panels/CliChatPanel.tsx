@@ -668,7 +668,9 @@ export default function CliChatPanel({
               />
             ))}
             {!shown.length && model.preview && <div className="chat-turn assistant cli-chat-assistant">{livePreview}</div>}
-            {!model.preview && state.busy && <Working chatKey={key} since={turnStart.current} />}
+            {(state.compacting || !model.preview) && state.busy && (
+              <Working chatKey={key} since={turnStart.current} compacting={!!state.compacting} />
+            )}
             {cards.map((c) =>
               c.kind === 'mcp' ? (
                 <McpCard key={c.id} cwd={cwd} configDir={configDir} onDismiss={() => dismissCard(c.id)} />
@@ -833,7 +835,7 @@ export function LivePreview({
   )
 }
 
-function Working({ chatKey, since }: { chatKey: string; since: number }): JSX.Element {
+function Working({ chatKey, since, compacting }: { chatKey: string; since: number; compacting?: boolean }): JSX.Element {
   const t = useT()
   const now = useTicker(true)
   const mounted = useRef(Date.now())
@@ -842,7 +844,7 @@ function Working({ chatKey, since }: { chatKey: string; since: number }): JSX.El
   const quiet = now - last
   return (
     <div className="cli-chat-working">
-      <span className="chat-shimmer-text">{t('clichat.working')}</span>
+      <span className="chat-shimmer-text">{t(compacting ? 'clichat.compacting' : 'clichat.working')}</span>
       <span className="chat-foot-live">{fmtDur(now - from)}</span>
       {quiet > QUIET_MS && (
         <span className="chat-foot-quiet" title={t('chat.quietHint')}>
