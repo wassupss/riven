@@ -668,7 +668,9 @@ export default function CliChatPanel({
               />
             ))}
             {!shown.length && model.preview && <div className="chat-turn assistant cli-chat-assistant">{livePreview}</div>}
-            {!model.preview && state.busy && <Working chatKey={key} since={turnStart.current} />}
+            {!model.preview && state.busy && (
+              <Working chatKey={key} since={turnStart.current} waiting={!!state.waiting || !!state.menu} />
+            )}
             {cards.map((c) =>
               c.kind === 'mcp' ? (
                 <McpCard key={c.id} cwd={cwd} configDir={configDir} onDismiss={() => dismissCard(c.id)} />
@@ -828,7 +830,9 @@ export function LivePreview({
   )
 }
 
-function Working({ chatKey, since }: { chatKey: string; since: number }): JSX.Element {
+// waiting: the turn is held on the person (a permission card, a question, a
+// menu). "Working" over a card that has been up for half an hour hid that.
+function Working({ chatKey, since, waiting }: { chatKey: string; since: number; waiting: boolean }): JSX.Element {
   const t = useT()
   const now = useTicker(true)
   const mounted = useRef(Date.now())
@@ -837,7 +841,9 @@ function Working({ chatKey, since }: { chatKey: string; since: number }): JSX.El
   const quiet = now - last
   return (
     <div className="cli-chat-working">
-      <span className="chat-shimmer-text">{t('clichat.working')}</span>
+      <span className={waiting ? 'cli-chat-held' : 'chat-shimmer-text'}>
+        {t(waiting ? 'clichat.waiting' : 'clichat.working')}
+      </span>
       <span className="chat-foot-live">{fmtDur(now - from)}</span>
       {quiet > QUIET_MS && (
         <span className="chat-foot-quiet" title={t('chat.quietHint')}>

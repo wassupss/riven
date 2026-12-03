@@ -49,13 +49,22 @@ export function PermissionCard({
   onTerminal: () => void
 }): JSX.Element {
   const t = useT()
+  // The whole command, not its first 140 characters: what is being allowed is
+  // often at the end of a chained line (… && git checkout -- .).
+  const o = (p.input && typeof p.input === 'object' ? p.input : {}) as Record<string, unknown>
+  const command = p.tool === 'Bash' && typeof o.command === 'string' ? o.command.trim() : ''
+  // What the agent said the call is for (Bash sends one with every command).
+  const why = typeof o.description === 'string' ? o.description.trim() : ''
   return (
     <Confirmation className="cli-chat-perm">
       <ConfirmationTitle state="requested" stateLabel={t('clichat.perm.waiting')}>
         {t('clichat.perm.title', { tool: p.tool })}
       </ConfirmationTitle>
       <ConfirmationRequest>
-        <pre className="cli-chat-perm-input">{toolSummary(p.tool, p.input) || JSON.stringify(p.input, null, 2)}</pre>
+        {why && <div className="cli-chat-perm-why">{why}</div>}
+        <pre className="cli-chat-perm-input">
+          {command || toolSummary(p.tool, p.input) || JSON.stringify(p.input, null, 2)}
+        </pre>
       </ConfirmationRequest>
       <ConfirmationActions>
         <ConfirmationAction variant="primary" onClick={() => window.api.cliChat.answer(chatKey, p.id, 'allow')}>
