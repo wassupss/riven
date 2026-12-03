@@ -745,7 +745,12 @@ export default function CliChatPanel({
             onEdit={editQueued}
             onDrop={(id) => setQueue(queueRef.current.filter((x) => x.id !== id))}
           />
-          <WorkStrip tasks={bg} since={(id) => bgSince.current.get(id)} delegations={delegations} />
+          <WorkStrip
+            tasks={bg}
+            since={(id) => bgSince.current.get(id)}
+            delegations={delegations}
+            onDismiss={(ids) => ids.forEach((id) => useDelegations.getState().finish(id))}
+          />
 
           <Composer
             ref={composerRef}
