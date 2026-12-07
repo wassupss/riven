@@ -22,6 +22,11 @@
 //   send <text>|<img>...  a message as the service types it
 //   menu <n> [text]       pick option n of the menu on screen, as the card does
 //   screen <label>        dump the screen
+//   watch <secs>          log each reply the screen heuristic reads until the next Stop
+//
+// RIVEN_PROBE_SESSION=1 also runs a CLI chat session's own logic on what the
+// CLI sends (every hook through session_hook, the transcript through pump)
+// and writes what its page would have been sent, with when, to page.jsonl.
 //
 // Always opt-in (#[ignore] and the variables), haiku, no MCP servers, and
 // the CLI is ended (Ctrl+C twice, then a kill) before the test returns.
@@ -39,6 +44,8 @@ const EMPTY_MCP: &str = r#"{"mcpServers":{}}"#;
 
 #[derive(Default)]
 struct Shared {
+  /// RIVEN_PROBE_SESSION: the session the hooks are also given to.
+  sess: Option<Arc<Mutex<super::Sess>>>,
   events: Vec<String>,
   stops: usize,
   perm: Option<String>,
@@ -70,6 +77,7 @@ fn screen(vt: &Mutex<Vt>, rows: usize) -> String {
 fn server(sh: Arc<Mutex<Shared>>) -> u16 {
   let l = TcpListener::bind("127.0.0.1:0").unwrap();
   let port = l.local_addr().unwrap().port();
+  let t0 = Instant::now();
   std::thread::spawn(move || {
     for s in l.incoming().flatten() {
       let sh = sh.clone();
@@ -104,12 +112,17 @@ fn server(sh: Arc<Mutex<Shared>>) -> u16 {
           let body = String::from_utf8_lossy(&body).into_owned();
           let answer = {
             let mut g = sh.lock().unwrap();
-            g.events.push(format!("{{\"event\":\"{event}\",\"body\":{}}}", if body.trim().is_empty() { "null".into() } else { body.clone() }));
+            g.events.push(format!("{{\"t\":{:.2},\"event\":\"{event}\",\"body\":{}}}", t0.elapsed().as_secs_f64(), if body.trim().is_empty() { "null".into() } else { body.clone() }));
             if event == "Stop" {
               g.stops += 1;
             }
             if event == "PermissionRequest" { g.perm.take().map(|p| (perm_body(&p, &body), g.perm_delay_ms)) } else { None }
           };
+          // (Not a permission request: the session would hold it for a card.)
+          let sess = sh.lock().unwrap().sess.clone();
+          if let Some(sess) = sess.filter(|_| event != "PermissionRequest") {
+            super::session_hook(&sess, "probe", &event, &body);
+          }
           if let Some((_, d)) = &answer {
             std::thread::sleep(Duration::from_millis(*d));
           }
@@ -246,6 +259,34 @@ fn probe() {
   let scr = || screen(&vt, super::ROWS as usize);
   let mut screens = String::new();
   let t0 = Instant::now();
+  // The session's side: pumped as its own loop does, and everything it
+  // sends to its page stamped as it appears.
+  let page: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+  if std::env::var("RIVEN_PROBE_SESSION").is_ok() && !codex && !product {
+    let sid = extra.iter().position(|a| a == "--session-id" || a == "--resume").and_then(|i| extra.get(i + 1)).cloned().unwrap_or_default();
+    let path = super::transcript::transcript_path(&cwd, None, &sid);
+    let opts = super::StartOpts { cwd: cwd.clone(), ..Default::default() };
+    let sess = Arc::new(Mutex::new(super::Sess::new("probe".into(), "main".into(), sid, opts, path, Vec::new(), None, false)));
+    sh.lock().unwrap().sess = Some(sess.clone());
+    let page = page.clone();
+    std::thread::spawn(move || {
+      let mut seen = 0;
+      let mut tick = Instant::now();
+      loop {
+        if tick.elapsed() >= Duration::from_millis(200) {
+          tick = Instant::now();
+          super::pump(&mut super::lock(&sess));
+        }
+        let sent = super::SENT.lock().unwrap();
+        for e in sent.iter().skip(seen).filter(|e| e["key"] == "probe") {
+          page.lock().unwrap().push(format!("{{\"t\":{:.2},\"e\":{e}}}", t0.elapsed().as_secs_f64()));
+        }
+        seen = sent.len();
+        drop(sent);
+        std::thread::sleep(Duration::from_millis(10));
+      }
+    });
+  }
   for s in &steps {
     let s = s.trim();
     if s.is_empty() || s.starts_with('#') || s.starts_with("args ") {
@@ -261,10 +302,10 @@ fn probe() {
       }
       "paste" => {
         let t = arg.replace("\\n", "\n");
-        writer.write_all(format!("\x1b[200~{t}\x1b[201~").as_bytes()).unwrap();
+        writer.write_all(format!("\x1b[200~{t}\x1b[201~").as_bytes()).ok();
       }
-      "type" => writer.write_all(arg.as_bytes()).unwrap(),
-      "key" => writer.write_all(&key_bytes(arg)).unwrap(),
+      "type" => { writer.write_all(arg.as_bytes()).ok(); }
+      "key" => { writer.write_all(&key_bytes(arg)).ok(); }
       "sleep" => std::thread::sleep(Duration::from_millis(arg.parse().unwrap_or(500))),
       "stop" => {
         let before = sh.lock().unwrap().stops;
@@ -280,6 +321,44 @@ fn probe() {
           std::thread::sleep(Duration::from_millis(100));
         }
       }
+      // Every distinct reply the screen heuristic reads until the next Stop
+      // hook (or the time is up), with when it was read.
+      "watch" => {
+        let before = sh.lock().unwrap().stops;
+        let w = Instant::now();
+        let mut last: Option<String> = None;
+        let sid = extra.iter().position(|a| a == "--session-id" || a == "--resume").and_then(|i| extra.get(i + 1)).cloned().unwrap_or_default();
+        let mut tail = super::transcript::Tail::new(super::transcript::transcript_path(&cwd, None, &sid));
+        let mut store = super::transcript::Store::default();
+        let mut seen = 0usize;
+        // A little past the Stop hook: the transcript's last lines land around it.
+        let mut stopped: Option<Instant> = None;
+        while w.elapsed() < Duration::from_secs(arg.parse().unwrap_or(60)) && stopped.is_none_or(|t| t.elapsed() < Duration::from_millis(1500)) {
+          if stopped.is_none() && sh.lock().unwrap().stops != before {
+            stopped = Some(Instant::now());
+          }
+          let now = preview::extract(&scr());
+          if now != last {
+            screens.push_str(&format!("===== extract @{:.2}s\n{}\n", t0.elapsed().as_secs_f64(), now.as_deref().unwrap_or("<none>")));
+            last = now;
+          }
+          if tail.path.is_file() {
+            if let Ok(super::transcript::Chunk::Lines(lines)) = tail.read() {
+              for l in lines {
+                store.ingest(&l);
+              }
+            }
+            let items = store.branch();
+            for it in items.iter().skip(seen) {
+              let v = serde_json::to_value(it).unwrap_or_default();
+              let text: String = v.get("text").and_then(|t| t.as_str()).unwrap_or("").chars().take(60).collect();
+              screens.push_str(&format!("===== item @{:.2}s {} {:?}\n", t0.elapsed().as_secs_f64(), v.get("kind").and_then(|k| k.as_str()).unwrap_or("?"), text));
+            }
+            seen = seen.max(items.len());
+          }
+          std::thread::sleep(Duration::from_millis(50));
+        }
+      }
       "permdelay" => sh.lock().unwrap().perm_delay_ms = arg.parse().unwrap_or(0),
       // A message the way the service types it (text|image path|...).
       "send" => {
@@ -289,11 +368,11 @@ fn probe() {
           if i > 0 {
             std::thread::sleep(Duration::from_millis(120));
           }
-          writer.write_all(w.as_bytes()).unwrap();
+          writer.write_all(w.as_bytes()).ok();
           writer.flush().ok();
         }
         std::thread::sleep(Duration::from_millis(120));
-        writer.write_all(b"\r").unwrap();
+        writer.write_all(b"\r").ok();
       }
       // Pick option <n> (0-based) of the menu on screen the way the card
       // does: parsed from the screen, arrows, optional text, Enter.
@@ -307,10 +386,10 @@ fn probe() {
         screens.push_str(&format!("===== menu parsed: {}\n", serde_json::to_string(&m).unwrap()));
         let n: usize = n.parse().unwrap_or(0);
         let keys = preview::menu_keys(m.selected, n, text.filter(|_| m.options[n].input));
-        writer.write_all(keys.as_bytes()).unwrap();
+        writer.write_all(keys.as_bytes()).ok();
         writer.flush().ok();
         std::thread::sleep(Duration::from_millis(120));
-        writer.write_all(b"\r").unwrap();
+        writer.write_all(b"\r").ok();
       }
       "perm" => sh.lock().unwrap().perm = if arg == "none" { None } else { Some(arg.to_string()) },
       "screen" => {
@@ -341,6 +420,7 @@ fn probe() {
   drop(pair.master);
   let _ = rd.join();
   std::fs::write(out.join("screens.txt"), screens).unwrap();
+  std::fs::write(out.join("page.jsonl"), page.lock().unwrap().join("\n") + "\n").unwrap();
   std::fs::write(out.join("events.jsonl"), sh.lock().unwrap().events.join("\n") + "\n").unwrap();
   // Codex: the rollout through the translator, as kinds only (no text).
   if codex || product {

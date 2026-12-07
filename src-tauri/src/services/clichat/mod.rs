@@ -12,8 +12,9 @@
 //   (hooks.rs): a turn started/ended, it waits on the person, a permission
 //   request (answered from a riven card, or left to the CLI's own dialog);
 // - the text of a reply still streaming comes from the MessageDisplay hook
-//   (whole lines as they complete) and, between those, from the pty's screen
-//   (preview.rs, a tolerant heuristic). The JSONL version replaces it.
+//   (stream.rs: the reply's own markdown, a few lines at a time). Only a CLI
+//   without that hook (Codex) has it read from the pty's screen (preview.rs,
+//   a tolerant heuristic). The JSONL version replaces it.
 //
 // Input is typed into the pty: a bracketed paste and Enter (images as pasted
 // file paths, files as @-mentions). Slash commands, skills, /compact work
@@ -35,12 +36,15 @@ pub mod codex;
 pub mod hooks;
 pub mod life;
 pub mod preview;
+pub mod stream;
 pub mod transcript;
 
 #[cfg(test)]
 mod measure;
 #[cfg(test)]
 mod probe;
+#[cfg(test)]
+mod replay;
 
 use hooks::Decision;
 use serde::Deserialize;
@@ -72,6 +76,14 @@ const STEER_SETTLE: Duration = Duration::from_secs(5);
 /// message still sitting in the input box gets its Enter again.
 const UNSENT_CHECK: Duration = Duration::from_millis(2500);
 const UNSENT_TRIES: u8 = 3;
+/// After a Stop hook with a message still queued in the CLI: how long its
+/// own turn has to show up in the transcript before the pane is idle.
+const HANDOFF_WAIT: Duration = Duration::from_millis(2500);
+/// A turn the transcript closed (turn_duration) whose Stop hook never came.
+const LOST_STOP: Duration = Duration::from_secs(3);
+/// A message typed in whose turn never started, with the CLI idle at its
+/// input box: how long the pane goes on saying "working" for it.
+const NEVER_STARTED: Duration = Duration::from_secs(20);
 /// Longer than any compaction takes; past it the pane stops waiting for its end.
 const COMPACT_LIMIT: Duration = Duration::from_secs(600);
 // Subagent folders are looked at this often while anything runs.
@@ -222,8 +234,8 @@ struct Sess {
   suggestion: Option<String>,
   started: Instant,
   queue: Vec<Outgoing>,
-  // MessageDisplay: (message id, text so far) of the reply on screen.
-  shown: Option<(String, String)>,
+  /// The reply being written, from the MessageDisplay hook.
+  stream: stream::Stream,
   preview: Option<String>,
   // What the screen showed when the real message landed: the same reply is
   // still on screen afterwards and must not come back as a preview.
@@ -257,9 +269,83 @@ struct Sess {
   /// A message typed in whose turn has not been seen to start: when it was
   /// typed (or Enter last pressed), how it begins, and the Enters pressed since.
   unsent: Option<(Instant, String, u8)>,
+  /// The CLI has taken a prompt and not finished with it (UserPromptSubmit ..
+  /// Stop). `busy` alone also covers a message typed in and not yet taken.
+  turn_open: bool,
+  /// Prompts the CLI took while a turn was already running. It holds such a
+  /// message back and, unless it is handed to the model on the way, runs it
+  /// as a turn of its own once this one ends, with no UserPromptSubmit then
+  /// (it came when the message was typed, verified on 2.1.337).
+  queued: u32,
+  /// A Stop came with a prompt queued: when, how long the conversation was,
+  /// and what the turn answered. Until the transcript says whether the queued
+  /// prompt runs on as its own turn, the pane is still working.
+  handoff: Option<(Instant, usize, Option<String>)>,
+  /// The transcript closed a turn (turn_duration) while the pane was busy.
+  turn_ended: Option<Instant>,
+  /// A message typed into an idle CLI whose turn has not been seen to start.
+  awaiting: Option<Instant>,
   /// Codex: its rollout is read through this (codex.rs), and the session
   /// id of a new conversation arrives with SessionStart.
   codex: Option<codex::Translator>,
+}
+
+impl Sess {
+  /// A session that has not started anything yet.
+  #[allow(clippy::too_many_arguments)]
+  fn new(key: String, label: String, session_id: String, opts: StartOpts, path: PathBuf, queue: Vec<Outgoing>, bin_path: Option<PathBuf>, codex: bool) -> Sess {
+    let now = Instant::now();
+    Sess {
+      key,
+      label,
+      session_id,
+      opts,
+      store: Store::default(),
+      agents: agents::Agents::new(&path),
+      tail: Tail::new(path),
+      sent: Vec::new(),
+      fresh: true,
+      busy: false,
+      compacting: None,
+      compact_own: false,
+      waiting: false,
+      ready: false,
+      blocked: None,
+      box_seen: false,
+      menu_since: None,
+      menu: None,
+      plan: None,
+      suggestion: None,
+      started: now,
+      queue,
+      stream: stream::Stream::default(),
+      preview: None,
+      landed: None,
+      reply_landed: false,
+      terminal: false,
+      perms: Vec::new(),
+      dead: false,
+      parked: false,
+      mode: None,
+      background: Vec::new(),
+      last_active: now,
+      reconfigure: false,
+      bin: bin_path.as_deref().and_then(life::fingerprint),
+      bin_path,
+      bin_checked: now,
+      updated: false,
+      agents_polled: now,
+      typing: Arc::new(tokio::sync::Mutex::new(())),
+      steered: None,
+      unsent: None,
+      turn_open: false,
+      queued: 0,
+      handoff: None,
+      turn_ended: None,
+      awaiting: None,
+      codex: codex.then(codex::Translator::default),
+    }
+  }
 }
 
 static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -339,7 +425,13 @@ fn restart_panes(cmd: Option<String>, key: Option<String>) -> crate::services::a
   })
 }
 
+/// What a test's session sent to its page (there is no page in a test).
+#[cfg(test)]
+static SENT: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+
 fn emit(label: &str, payload: Value) {
+  #[cfg(test)]
+  SENT.lock().unwrap_or_else(|e| e.into_inner()).push(payload.clone());
   if let Some(app) = APP.get() {
     crate::commands::emit_ipc(app, label, "clichat:event", json!([payload]));
   }
@@ -367,6 +459,41 @@ fn end_compact(st: &mut Sess) -> bool {
     st.busy = false;
   }
   true
+}
+
+/// The turn is over as far as the view is concerned: what it answered goes
+/// out, and whatever was waiting on it (cards, a queued prompt, the
+/// watchdogs) is let go. The caller sends the state.
+fn finish_turn(st: &mut Sess, reply: Option<String>, error: Option<String>, interrupted: bool) {
+  emit_turn_done(st, reply, error, interrupted);
+  st.busy = false;
+  st.turn_open = false;
+  st.queued = 0;
+  st.handoff = None;
+  st.turn_ended = None;
+  st.awaiting = None;
+  end_compact(st);
+  st.waiting = false;
+  st.plan = None;
+  settle(st, None);
+}
+
+/// Whether anything in these items opens a turn: a message, or the result of
+/// a background task handed to the model (a user record nobody typed).
+fn opens_turn(items: &[Item]) -> bool {
+  items.iter().any(|i| match i {
+    Item::User { .. } => true,
+    Item::Note { level, .. } => level == "task",
+    _ => false,
+  })
+}
+
+/// The last few replies in these items, newest last (what a streamed message
+/// is matched against when the transcript lands).
+fn recent_texts(items: &[Item]) -> Vec<&str> {
+  let mut v: Vec<&str> = items.iter().rev().filter_map(|i| match i { Item::Text { text, .. } => Some(text.as_str()), _ => None }).take(4).collect();
+  v.reverse();
+  v
 }
 
 fn emit_ask(s: &Sess, p: &Pending) {
@@ -483,7 +610,7 @@ pub async fn start(label: String, key: String, opts: StartOpts) -> Result<Value,
     drop(st);
     all().remove(&key);
   }
-  launch(label, key, opts, Vec::new()).await
+  launch(label, key, opts, Vec::new(), false).await
 }
 
 fn transcript_exists(opts: &StartOpts, id: &str) -> bool {
@@ -493,7 +620,9 @@ fn transcript_exists(opts: &StartOpts, id: &str) -> bool {
   transcript::transcript_path(&opts.cwd, opts.config_dir.as_deref(), id).is_file() || transcript::find_by_id(opts.config_dir.as_deref(), id).is_some()
 }
 
-async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing>) -> Result<Value, String> {
+/// `same`: the conversation the page already shows, in a new process (see
+/// `relaunch`): its items stay up until the transcript is read again.
+async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing>, same: bool) -> Result<Value, String> {
   if opts.cwd.is_empty() {
     return Err("no workspace folder".into());
   }
@@ -556,52 +685,7 @@ async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing
   let (extras, real) = real;
   let bin_path = real.map(PathBuf::from).or_else(|| crate::services::shell_env::which(if codex { "codex" } else { "claude" }));
   let kept = StartOpts { resume: None, fork: None, parked: None, ..opts.clone() };
-  let now = Instant::now();
-  let sess = Arc::new(Mutex::new(Sess {
-    key: key.clone(),
-    label: label.clone(),
-    session_id: session_id.clone(),
-    opts: kept,
-    store: Store::default(),
-    agents: agents::Agents::new(&path),
-    tail: Tail::new(path),
-    sent: Vec::new(),
-    fresh: true,
-    busy: false,
-    compacting: None,
-    compact_own: false,
-    waiting: false,
-    ready: false,
-    blocked: None,
-    box_seen: false,
-    menu_since: None,
-    menu: None,
-    plan: None,
-    suggestion: None,
-    started: now,
-    queue,
-    shown: None,
-    preview: None,
-    landed: None,
-    reply_landed: false,
-    terminal: false,
-    perms: Vec::new(),
-    dead: false,
-    parked: false,
-    mode: None,
-    background: Vec::new(),
-    last_active: now,
-    reconfigure: false,
-    bin: bin_path.as_deref().and_then(life::fingerprint),
-    bin_path,
-    bin_checked: now,
-    updated: false,
-    agents_polled: now,
-    typing: Arc::new(tokio::sync::Mutex::new(())),
-    steered: None,
-    unsent: None,
-    codex: codex.then(codex::Translator::default),
-  }));
+  let sess = Arc::new(Mutex::new(Sess::new(key.clone(), label.clone(), session_id.clone(), kept, path, queue, bin_path, codex)));
   all().insert(key.clone(), sess.clone());
   if parked {
     // The transcript as it is, and no process: send() resumes it (relaunch).
@@ -619,8 +703,13 @@ async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing
   }
   {
     let st = lock(&sess);
-    // Whatever the page shows belongs to the process before this one.
-    emit(&st.label, json!({ "key": key, "kind": "items", "reset": true, "items": [] }));
+    // Whatever the page shows belongs to the process before this one. Not
+    // when it is the same conversation coming back (a parked pane's next
+    // message, another model): emptied, the whole conversation blinked away
+    // and the reading position with it, to come back a moment later.
+    if !same {
+      emit(&st.label, json!({ "key": key, "kind": "items", "reset": true, "items": [] }));
+    }
     emit_state(&st);
   }
   let launch = crate::services::pty::Launch { exec: true, env_remove: SCRUB };
@@ -714,7 +803,7 @@ async fn halt(key: &str) {
 /// new transcript.
 pub async fn restart(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing>) -> Result<Value, String> {
   halt(&key).await;
-  launch(label, key, opts, queue).await
+  launch(label, key, opts, queue, false).await
 }
 
 // The same conversation in a new process (park/resume, model, mode, update).
@@ -722,7 +811,8 @@ fn relaunch(st: &Sess, queue: Vec<Outgoing>) {
   let opts = StartOpts { resume: Some(st.session_id.clone()), ..st.opts.clone() };
   let (label, key) = (st.label.clone(), st.key.clone());
   tauri::async_runtime::spawn(async move {
-    if let Err(e) = restart(label.clone(), key.clone(), opts, queue).await {
+    halt(&key).await;
+    if let Err(e) = launch(label.clone(), key.clone(), opts, queue, true).await {
       emit(&label, json!({ "key": key, "kind": "notice", "level": "error", "text": e }));
     }
   });
@@ -859,23 +949,61 @@ fn pump(st: &mut Sess) {
       Delta::None => false,
       Delta::Append(new) => {
         interrupted_now = matches!(new.last(), Some(Item::Note { level, .. }) if level == "interrupted");
+        // The transcript closes a turn with its duration. The Stop hook is
+        // there first; when this is seen while still busy, it never came.
+        // (Of a turn the CLI said it took: the end of the one before can land
+        // just after the next message was typed in.)
+        if st.busy && st.turn_open && st.handoff.is_none() && matches!(new.last(), Some(Item::TurnEnd { .. })) {
+          st.turn_ended = Some(Instant::now());
+        }
         let text = new.iter().any(|i| matches!(i, Item::Text { .. }));
+        // The streamed message is in: what the hook sends next is another one.
+        if text && st.stream.landed(recent_texts(&new)) {
+          st.preview = None;
+        }
         emit(&st.label, json!({ "key": st.key, "kind": "items", "reset": false, "items": new }));
         text
       }
       Delta::Reset(all) => {
+        if st.stream.landed(recent_texts(&all)) {
+          st.preview = None;
+        }
         emit(&st.label, json!({ "key": st.key, "kind": "items", "reset": true, "items": all }));
         true
       }
     };
     st.sent = items.iter().map(|i| i.key().to_string()).collect();
-    // The real message is in. The preview is NOT cleared here: the page draws it
-    // out to the transcript's text and clears it itself (cliChat.ts 'settle').
+    // The real message is in. The page is NOT told to drop the preview: it draws
+    // it out to the transcript's text and clears it itself (cliChat.ts 'settle').
     if landed_text {
-      st.shown = None;
       st.reply_landed = true;
       landed_now = true;
     }
+    // A Stop came with a prompt still queued in the CLI. If that prompt runs
+    // on as a turn of its own, its record follows the turn's end here and the
+    // pane simply stays busy until that turn's own Stop.
+    if let Some((_, mark, _)) = &st.handoff {
+      if items.len() > *mark && opens_turn(&items[*mark..]) {
+        st.handoff = None;
+        st.queued = 0;
+      }
+    }
+  }
+  // ... and if it does not (the CLI handed it to the model inside the turn that
+  // just ended), that Stop was the end after all.
+  if st.handoff.as_ref().is_some_and(|(at, _, _)| at.elapsed() > HANDOFF_WAIT) {
+    let reply = st.handoff.take().and_then(|(_, _, r)| r);
+    finish_turn(st, reply, None, false);
+    codex_title(st);
+    emit_state(st);
+  }
+  // The transcript closed the turn and no Stop hook followed (it was lost, or
+  // timed out): without this the pane said "working" until it was restarted.
+  if st.busy && st.compacting.is_none() && st.turn_ended.is_some_and(|t| t.elapsed() > LOST_STOP) {
+    eprintln!("[clichat] {}: the turn ended in the transcript with no Stop hook", st.key);
+    finish_turn(st, None, None, false);
+    codex_title(st);
+    emit_state(st);
   }
   // The turn was stopped in the CLI itself: Esc in the terminal view, or a
   // dialog turned down there. No Stop hook follows an interrupt, so the pane
@@ -884,12 +1012,8 @@ fn pump(st: &mut Sess) {
   // last word. Not the interrupt riven itself asks for with "send now": the
   // message that follows it starts the next turn.
   if interrupted_now && st.busy && st.steered.is_none_or(|t| t.elapsed() > STEER_SETTLE) {
-    emit_turn_done(st, None, None, true);
-    st.busy = false;
-    st.waiting = false;
-    st.plan = None;
-    st.shown = None;
-    settle(st, None);
+    finish_turn(st, None, None, true);
+    st.stream.clear();
     emit_state(st);
   }
   // 2. Subagents, while anything may be running.
@@ -979,37 +1103,47 @@ fn pump(st: &mut Sess) {
       type_message(st, m);
     }
   }
+  // A message typed into an idle CLI that never became a turn (the CLI took
+  // it for something else, or dropped it), with the CLI sitting at its input
+  // box: nothing is being worked on, whatever the pane says.
+  if st.busy && !st.turn_open && st.unsent.is_none() && st.codex.is_none() && st.awaiting.is_some_and(|t| t.elapsed() > NEVER_STARTED) {
+    st.awaiting = None;
+    let idle = st.ready && st.perms.is_empty() && !st.terminal && screen.as_deref().is_some_and(|s| !s.contains("esc to interrupt"));
+    if idle {
+      eprintln!("[clichat] {}: a message never started a turn", st.key);
+      st.busy = false;
+      st.waiting = false;
+      emit(&st.label, json!({ "key": st.key, "kind": "notice", "level": "unsent", "text": "the CLI did not start a turn for the last message" }));
+      emit_state(st);
+    }
+  }
   // A compaction whose end never arrived (it failed, or this CLI has no
   // PostCompact) must not leave the pane working for good.
   if st.compacting.is_some_and(|t| t.elapsed() > COMPACT_LIMIT) && end_compact(st) {
     emit_state(st);
   }
-  // 5. The reply in flight.
-  if st.busy {
+  // 5. The reply in flight, for a CLI that does not send it (Codex): read
+  // off the screen. With MessageDisplay it goes out from the hook itself.
+  if st.busy && !st.stream.hooked() {
     let from_screen = if st.reply_landed {
       None
     } else {
       screen.as_deref().and_then(extract).filter(|t| st.landed.as_deref() != Some(t.as_str()))
     };
-    let from_hook = st.shown.as_ref().map(|(_, t)| t.clone()).filter(|t| !t.trim().is_empty());
-    let next = pick_preview(st.preview.as_deref(), from_screen, from_hook);
+    let next = pick_preview(st.preview.as_deref(), from_screen);
     if next.is_some() {
       set_preview(st, next);
     }
   }
 }
 
-/// The text the preview shows this tick. The screen is ahead of the hook (it has
-/// the line being written), so the longer of the two wins. But a candidate that
-/// does not extend what is already on screen is not a continuation of this reply:
-/// the screen can still show the last reply or a menu for a moment. Switching to it
-/// made the streamed text vanish and come back, so the shown text only grows until
-/// the transcript lands and settles it.
-fn pick_preview(current: Option<&str>, from_screen: Option<String>, from_hook: Option<String>) -> Option<String> {
-  let cand = match (from_screen, from_hook) {
-    (Some(a), Some(b)) => Some(if a.len() >= b.len() { a } else { b }),
-    (a, b) => a.or(b),
-  }?;
+/// The text a screen-read preview shows this tick. A candidate that does not
+/// extend what is already shown is not a continuation of this reply: the screen
+/// can still show the last reply or a menu for a moment. Switching to it made
+/// the streamed text vanish and come back, so the shown text only grows until
+/// the transcript lands and settles it (and starts over with the next turn).
+fn pick_preview(current: Option<&str>, from_screen: Option<String>) -> Option<String> {
+  let cand = from_screen?;
   match current {
     Some(cur) if !cand.starts_with(cur) => None,
     _ => Some(cand),
@@ -1078,6 +1212,12 @@ fn type_message(st: &mut Sess, m: Outgoing) {
   // prints): its UserPromptSubmit hook says if it did.
   if !command {
     st.busy = true;
+    if !was_busy {
+      // A new turn: nothing of the last one is the reply in flight.
+      st.stream.clear();
+      st.preview = None;
+      st.awaiting = Some(Instant::now());
+    }
   }
   st.waiting = false;
   st.suggestion = None;
@@ -1160,17 +1300,17 @@ pub fn interrupt(key: &str) {
   }
   crate::services::pty::write(key.to_string(), "\x1b".into());
   if st.busy {
-    emit_turn_done(&st, None, None, true);
+    finish_turn(&mut st, None, None, true);
+  } else {
+    // Not in a turn, but a card may still be up: it goes with the Esc, and
+    // the page is told (a card left up answered into nothing).
+    end_compact(&mut st);
+    settle(&mut st, None);
   }
-  st.busy = false;
   // Its own trace in the transcript is not a second interrupt (see pump).
   st.steered = Some(Instant::now());
-  end_compact(&mut st);
-  st.shown = None;
+  st.stream.clear();
   st.last_active = Instant::now();
-  for p in st.perms.drain(..) {
-    let _ = p.tx.send(Decision::Terminal);
-  }
   // The preview is left for the page to draw out and clear (see 'settle').
   emit_state(&st);
 }
@@ -1393,7 +1533,7 @@ fn wipe(st: &mut Sess) {
   st.store = Store::default();
   st.sent.clear();
   st.fresh = false;
-  st.shown = None;
+  st.stream.clear();
   st.landed = None;
   st.preview = None;
   st.suggestion = None;
@@ -1418,12 +1558,24 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
     }
   }
   let Some(s) = get(pane) else { return (204, None) };
+  session_hook(&s, pane, event, body)
+}
+
+// The hook as the session takes it (apart from what every agent pane's
+// hooks feed, above).
+fn session_hook(s: &Arc<Mutex<Sess>>, pane: &str, event: &str, body: &str) -> (u16, Option<String>) {
   let payload: Value = serde_json::from_str(body).unwrap_or(Value::Null);
-  let mut st = lock(&s);
+  let mut st = lock(s);
   st.last_active = Instant::now();
   // Subagent hooks (agent_id set) describe the subagent's tools, not the
   // main conversation's state.
   let sub = payload.get("agent_id").is_some_and(|a| !a.is_null());
+  if !sub {
+    // The CLI is saying something: it took the message, and a turn the
+    // transcript closed is either going on or about to be closed here.
+    st.awaiting = None;
+    st.turn_ended = None;
+  }
   // (Codex reports "default" whatever its sandbox: the pane's own pick is
   // the mode there.)
   if let Some(m) = payload.get("permission_mode").and_then(Value::as_str).filter(|_| !sub && st.codex.is_none()) {
@@ -1464,6 +1616,9 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
     // anything is said in the new one.
     "SessionEnd" if !sub && st.codex.is_none() && payload.get("reason").and_then(Value::as_str) == Some("clear") => {
       st.busy = false;
+      st.turn_open = false;
+      st.queued = 0;
+      st.handoff = None;
       end_compact(&mut st);
       st.waiting = false;
       st.plan = None;
@@ -1471,51 +1626,65 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
       wipe(&mut st);
       emit_state(&st);
     }
-    "UserPromptSubmit" => {
+    // A subagent's prompt is not the pane's turn.
+    "UserPromptSubmit" if !sub => {
       // A message sent while a reply streams: that reply stays on screen, its
       // preview and landed state with it (the page settles it). A new turn starts clean.
       if !st.busy {
-        st.shown = None;
+        st.stream.clear();
         st.landed = None;
         st.preview = None;
+      }
+      // Taken while a turn runs: the CLI holds it, and may run it as a turn of
+      // its own after this one, without saying so again (see Stop).
+      if st.turn_open {
+        st.queued += 1;
+      } else {
+        st.turn_open = true;
       }
       st.busy = true;
       st.waiting = false;
       st.reply_landed = false;
-      if !sub {
-        st.unsent = None;
-      }
+      st.unsent = None;
       emit_state(&st);
       // The pane's team, as context for this turn: it costs no turn of its own
       // and is never out of date, where a briefing message was both.
-      if !sub && st.codex.is_none() {
+      if st.codex.is_none() {
         if let Some(text) = context_for(pane) {
           let out = json!({ "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": text } });
           return (200, Some(out.to_string()));
         }
       }
     }
-    "Stop" | "StopFailure" | "SessionEnd" => {
-      if event != "SessionEnd" && !sub {
-        let reply = payload.get("last_assistant_message").and_then(Value::as_str).map(str::to_string);
-        let error = (event == "StopFailure").then(|| payload.get("error").map(|e| e.to_string()).unwrap_or_else(|| "turn failed".into()));
-        // The transcript may still be a line behind the hook: read it first.
-        pump_transcript(&mut st);
-        emit_turn_done(&st, reply, error, false);
-        codex_title(&mut st);
-      }
-      st.busy = false;
-      end_compact(&mut st);
-      st.waiting = false;
-      st.plan = None;
-      settle(&mut st, None);
+    // Only the pane's own turn. (Any other SessionEnd is a process on its way
+    // out: the pty's exit says so, and one from a CLI that was just replaced
+    // must not end the turn of the process that took its place.)
+    "Stop" | "StopFailure" if !sub => {
+      let reply = payload.get("last_assistant_message").and_then(Value::as_str).map(str::to_string);
+      let error = (event == "StopFailure").then(|| payload.get("error").map(|e| e.to_string()).unwrap_or_else(|| "turn failed".into()));
+      // The transcript may still be a line behind the hook: read it first.
+      pump_transcript(&mut st);
       if let Some(bg) = payload.get("background_tasks").and_then(Value::as_array) {
         st.background = bg.clone();
       }
-      emit_state(&st);
-      if event == "StopFailure" {
-        let msg = payload.get("error").map(|e| e.to_string()).unwrap_or_else(|| "turn failed".into());
-        emit(&st.label, json!({ "key": pane, "kind": "notice", "level": "error", "text": msg }));
+      if event == "Stop" && st.queued > 0 && st.handoff.is_none() {
+        // A prompt taken during this turn is still with the CLI. If it was
+        // not handed to the model on the way, it starts a turn of its own
+        // right now, and nothing announces it: the pane went idle over a CLI
+        // hard at work, with no "working", no stream, and this turn's answer
+        // given to whoever was waiting for that one. The transcript tells
+        // which it is within a moment (pump); busy until then.
+        let mark = st.store.branch().len();
+        st.handoff = Some((Instant::now(), mark, reply));
+        st.stream.clear();
+        emit_state(&st);
+      } else {
+        finish_turn(&mut st, reply, error.clone(), false);
+        codex_title(&mut st);
+        emit_state(&st);
+        if let Some(msg) = error {
+          emit(&st.label, json!({ "key": pane, "kind": "notice", "level": "error", "text": msg }));
+        }
       }
     }
     "Notification" => {
@@ -1528,12 +1697,16 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
       let level = if kind == Some("idle_prompt") { "idle" } else { "waiting" };
       emit(&st.label, json!({ "key": pane, "kind": "notice", "level": level, "text": text }));
     }
-    "MessageDisplay" => {
-      let id = payload.get("message_id").and_then(Value::as_str).unwrap_or("").to_string();
+    // The reply as it is written (stream.rs), sent on at once: the hook is
+    // the preview, not something the next tick picks up. A subagent's text
+    // is not this conversation's reply.
+    "MessageDisplay" if !sub => {
+      let id = payload.get("message_id").and_then(Value::as_str).unwrap_or("");
+      let index = payload.get("index").and_then(Value::as_u64).unwrap_or(1);
       let delta = payload.get("delta").and_then(Value::as_str).unwrap_or("");
-      match &mut st.shown {
-        Some((cur, text)) if *cur == id => text.push_str(delta),
-        _ => st.shown = Some((id, delta.to_string())),
+      let text = st.stream.delta(id, index, delta).map(str::to_string);
+      if st.busy && text.is_some() {
+        set_preview(&mut st, text);
       }
     }
     // A compaction takes a minute or more and says nothing meanwhile. /compact
@@ -1547,7 +1720,7 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
         st.waiting = false;
         // Nothing is being said: keep the screen's old reply out of the preview.
         st.reply_landed = true;
-        st.shown = None;
+        st.stream.clear();
         st.preview = None;
       }
       emit_state(&st);
@@ -1597,7 +1770,7 @@ pub fn hook(pane: Option<&str>, agent: Option<&str>, event: &str, body: &str) ->
       emit_state(&st);
       drop(st);
       let d = rx.recv_timeout(Duration::from_secs(hooks::PERMISSION_TIMEOUT_SECS)).unwrap_or(Decision::Terminal);
-      let mut st = lock(&s);
+      let mut st = lock(s);
       let was_open = st.perms.iter().any(|p| p.id == id);
       st.perms.retain(|p| p.id != id);
       st.waiting = !st.perms.is_empty();
@@ -1730,15 +1903,42 @@ mod tests {
 
 #[cfg(test)]
 mod preview_pick_tests {
-  use super::pick_preview;
+  use super::*;
 
   #[test]
   fn a_shown_preview_only_grows() {
-    assert_eq!(pick_preview(None, Some("Hel".into()), None).as_deref(), Some("Hel"));
-    assert_eq!(pick_preview(Some("Hel"), Some("Hello".into()), None).as_deref(), Some("Hello"));
+    assert_eq!(pick_preview(None, Some("Hel".into())).as_deref(), Some("Hel"));
+    assert_eq!(pick_preview(Some("Hel"), Some("Hello".into())).as_deref(), Some("Hello"));
     // A different text (the last reply still on screen, a menu) does not replace it.
-    assert_eq!(pick_preview(Some("Hello"), Some("Earlier answer".into()), None), None);
-    // The hook's text is taken when it extends the shown one.
-    assert_eq!(pick_preview(Some("Hel"), None, Some("Hello world".into())).as_deref(), Some("Hello world"));
+    assert_eq!(pick_preview(Some("Hello"), Some("Earlier answer".into())), None);
+    assert_eq!(pick_preview(Some("Hello"), None), None);
+  }
+
+  fn user(k: &str) -> Item {
+    Item::User { key: k.into(), text: "next".into(), command: None, images: 0 }
+  }
+  fn text(k: &str, t: &str) -> Item {
+    Item::Text { key: k.into(), msg_id: "m".into(), text: t.into() }
+  }
+
+  // What follows a Stop that came with a prompt queued, as 2.1.337 wrote it
+  // in the live probe: the turn's reply and its duration, then the queued
+  // prompt as a record of its own when it runs on as a turn.
+  #[test]
+  fn a_queued_prompt_running_on_is_told_from_the_end_of_the_turn() {
+    let end = Item::TurnEnd { key: "e".into(), duration_ms: 1 };
+    let usage = Item::Usage { key: "u".into(), msg_id: "m".into(), model: "x".into(), input: 1, cache_write: 0, cache_read: 0, output: 1 };
+    assert!(!opens_turn(&[text("t", "the essay"), usage.clone(), end.clone()]));
+    assert!(opens_turn(&[text("t", "the essay"), usage, end.clone(), user("q")]));
+    // A background task's result is a turn nobody typed.
+    assert!(opens_turn(&[end.clone(), Item::Note { key: "n".into(), level: "task".into(), text: "done".into() }]));
+    assert!(!opens_turn(&[end, Item::Note { key: "n".into(), level: "command".into(), text: "x".into() }]));
+  }
+
+  #[test]
+  fn the_newest_replies_are_what_a_stream_is_matched_against() {
+    let items: Vec<Item> = (0..6).map(|i| text(&i.to_string(), &format!("reply {i}"))).chain([user("u")]).collect();
+    assert_eq!(recent_texts(&items), ["reply 2", "reply 3", "reply 4", "reply 5"]);
+    assert!(recent_texts(&[user("u")]).is_empty());
   }
 }

@@ -161,7 +161,7 @@ const Composer = forwardRef<
   const submit = (now = false): void => {
     const text = inputRef.current?.value ?? input
     const list = attsRef.current
-    if (dead) return
+    // A stopped CLI takes a message too: the pane starts it again for it.
     if (!outgoing(text) && list.length === 0) return
     const msg = compose(outgoing(text) ?? '', list)
     clear()
@@ -365,8 +365,7 @@ const Composer = forwardRef<
         className="chat-input"
         value={input}
         rows={1}
-        disabled={dead}
-        placeholder={suggestion || (parked ? t('clichat.parkedPlaceholder') : t('clichat.placeholder'))}
+        placeholder={suggestion || (dead ? t('clichat.deadPlaceholder') : parked ? t('clichat.parkedPlaceholder') : t('clichat.placeholder'))}
         title={suggestion ? t('clichat.suggestionHint') : undefined}
         onChange={(e) => {
           setInput(e.target.value)
@@ -432,7 +431,6 @@ const Composer = forwardRef<
             onClick={() => submit(false)}
             title={t('clichat.send')}
             aria-label={t('clichat.send')}
-            disabled={dead}
           >
             <ArrowUp size={15} strokeWidth={2.5} />
           </Button>

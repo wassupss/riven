@@ -190,14 +190,26 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
       // preview until it has been drawn out (LivePreview), and hide the copy until
       // then, so the answer never vanishes and is never shown twice. A batch that
       // starts with the reply's text keeps this even when a tool follows in the same batch.
-      if (fresh[0].kind === 'text') {
+      // The reply's own message can open with what was thought before it (and the
+      // message the person sent can land in the same read as a short reply): those are
+      // not "something else happened", the text after them is still the streamed one.
+      let first = 0
+      while (first < fresh.length && (fresh[first].kind === 'thinking' || fresh[first].kind === 'usage' || fresh[first].kind === 'user')) first++
+      if (first < fresh.length && fresh[first].kind === 'text') {
         // Only up to the end of this batch's leading text: a tool after it belongs to
         // what comes next, not to the reply being drawn out.
-        let lead = 0
+        let lead = first
         while (lead < fresh.length && fresh[lead].kind === 'text') lead++
+        // The next message is in already (one the CLI had queued): the preview is drawn at
+        // the end of the last turn, which is now that message's, so the reply goes in whole
+        // where it belongs instead of being drawn out under a message it does not answer.
+        if (fresh.slice(lead).some((i) => i.kind === 'user')) return { ...m, items, preview: null, previewHides: [] }
         const reply = replyOf(items.slice(0, m.items.length + lead))
         return { ...m, items, preview: reply.text, previewHides: reply.keys }
       }
+      // Only the person's own message so far: the reply being streamed is still to come.
+      // (One that has landed is over: left up, it would be drawn under the new message.)
+      if (first === fresh.length && fresh.every((i) => i.kind === 'user') && m.previewHides.length === 0) return { ...m, items }
       // Anything else (a tool, a thought) first means the streamed message is over and
       // the next one is not the preview's: its text goes in order, the preview goes.
       return { ...m, items, preview: null, previewHides: [] }

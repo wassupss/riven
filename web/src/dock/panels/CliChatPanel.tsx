@@ -347,8 +347,10 @@ export default function CliChatPanel({
   const steer = (q: Queued): void => {
     setQueue(queueRef.current.filter((x) => x.id !== q.id))
     atBottom.current = true
-    if (!state.busy) sendRef.current(q.text, q.images)
-    else window.api.cliChat.steer(key, q.text, q.images)
+    if (!state.busy) return sendRef.current(q.text, q.images)
+    // On screen at once, like any message: it lands in the transcript when the CLI takes it.
+    if (q.text.trim()) dispatch({ key, kind: 'sent', id: q.id, text: q.text })
+    window.api.cliChat.steer(key, q.text, q.images)
   }
   const editQueued = (id: string): void => {
     const q = queueRef.current.find((x) => x.id === id)
@@ -564,7 +566,8 @@ export default function CliChatPanel({
 
   const lastNotice = model.notices[model.notices.length - 1]
   const inTerminal = state.terminal && !state.dead
-  const showNotice = lastNotice && (lastNotice.level === 'error' || lastNotice.level === 'update') && Date.now() - lastNotice.at < 60_000
+  const showNotice =
+    lastNotice && (lastNotice.level === 'error' || lastNotice.level === 'update' || lastNotice.level === 'unsent') && Date.now() - lastNotice.at < 60_000
 
   return (
     <div
@@ -718,7 +721,7 @@ export default function CliChatPanel({
             )}
             {showNotice && (
               <CliNote level={lastNotice.level}>
-                {lastNotice.level === 'update' ? t('clichat.updated') : lastNotice.text}
+                {lastNotice.level === 'update' ? t('clichat.updated') : lastNotice.level === 'unsent' ? t('clichat.unsent') : lastNotice.text}
               </CliNote>
             )}
             {(error || localError) && <CliNote level="error">{error || localError}</CliNote>}
@@ -819,20 +822,25 @@ export function LivePreview({
   onSettled: () => void
 }): JSX.Element {
   const shown = useDrainedText(text, onGrow)
+  // By ref: the pane hands over a new function each time it draws, and as a
+  // dependency that started the fallback's wait over with every event.
+  const settled = useRef(onSettled)
+  settled.current = onSettled
+  const drawn = shown === text
   useEffect(() => {
     if (!final) return
     // Done only once the transcript has the reply too: giving up the preview before
     // that leaves a gap, and the whole answer then pops in after it.
-    if (landed && shown === text) {
-      onSettled()
+    if (landed && drawn) {
+      settled.current()
       return
     }
     // Fallback for a turn whose reply never reaches the transcript (interrupted, errors).
     if (!landed) {
-      const t = window.setTimeout(onSettled, UNLANDED_SETTLE_MS)
+      const t = window.setTimeout(() => settled.current(), UNLANDED_SETTLE_MS)
       return () => window.clearTimeout(t)
     }
-  }, [final, landed, shown, text, onSettled])
+  }, [final, landed, drawn])
   return (
     <div className="chat-assistant-text cli-chat-preview">
       <Markdown text={shown} />

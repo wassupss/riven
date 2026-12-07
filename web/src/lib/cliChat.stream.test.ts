@@ -35,6 +35,39 @@ describe('preview handoff', () => {
     expect(m.previewHides).toEqual([])
   })
 
+  it('thinking that lands with the reply does not cut its preview short', () => {
+    const thinking = { key: 'th1', kind: 'thinking', text: '' }
+    let m = reduce(start(), { key: K, kind: 'preview', text: 'Draft answer' } as never)
+    m = reduce(m, { key: K, kind: 'items', reset: false, items: [thinking, text('t1', 'Draft answer'), tool('x1')] } as never)
+    expect(m.preview).toBe('Draft answer')
+    expect(m.previewHides).toEqual(['t1'])
+  })
+
+  it('a message pushed into a reply still streaming leaves its preview up', () => {
+    let m = reduce(start(), { key: K, kind: 'preview', text: 'Half an ans' } as never)
+    m = reduce(m, { key: K, kind: 'items', reset: false, items: [user('u2')] } as never)
+    expect(m.preview).toBe('Half an ans')
+  })
+
+  it('the next message ends a reply that had landed (it is not drawn under that message)', () => {
+    let m = reduce(start(), { key: K, kind: 'preview', text: 'A' } as never)
+    m = reduce(m, { key: K, kind: 'items', reset: false, items: [text('a1', 'A')] } as never)
+    m = reduce(m, { key: K, kind: 'items', reset: false, items: [user('u2')] } as never)
+    expect(m.preview).toBeNull()
+    expect(m.previewHides).toEqual([])
+  })
+
+  // As 2.1.337 wrote it in the live run: the reply, the end of its turn, and the
+  // message the CLI had queued, all in one read.
+  it('a reply that lands together with the next message is not drawn under that message', () => {
+    let m = reduce(start(), { key: K, kind: 'preview', text: 'The essay' } as never)
+    const end = { key: 'e1', kind: 'turnEnd', durationMs: 1 }
+    m = reduce(m, { key: K, kind: 'items', reset: false, items: [text('t1', 'The essay'), end, user('u2')] } as never)
+    expect(m.preview).toBeNull()
+    expect(m.previewHides).toEqual([])
+    expect(m.items.map((i) => i.key)).toEqual(['u1', 't1', 'e1', 'u2'])
+  })
+
   it('a second message after a tool does not bring the earlier reply back into its preview', () => {
     let m = reduce(start(), { key: K, kind: 'preview', text: 'A' } as never)
     m = reduce(m, { key: K, kind: 'items', reset: false, items: [text('a1', 'A')] } as never)
