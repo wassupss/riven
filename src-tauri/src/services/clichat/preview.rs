@@ -175,27 +175,16 @@ fn input_label(label: &str) -> bool {
 
 /// The last numbered menu on the screen (1, 2, 3... in order, description
 /// lines and rules between them allowed), with the line or two above it as
-/// its title. None when there is no such list of at least two options.
+/// its title; else a list without numbers (`plain_menu`). None when there is
+/// no such list of at least two options.
 pub fn menu(screen: &str) -> Option<Menu> {
-  let lines: Vec<&str> = screen.lines().map(|l| l.trim_end()).collect();
-  let parsed: Vec<Option<(bool, u32, &str)>> = lines.iter().map(|l| option_line(l)).collect();
-  let start = (0..lines.len()).rev().find(|&i| matches!(parsed[i], Some((_, 1, _))))?;
-  let mut options = Vec::new();
-  let mut selected = 0;
-  for (want, (sel, n, label)) in (1..).zip(parsed[start..].iter().flatten()) {
-    if *n != want {
-      break;
-    }
-    if *sel {
-      selected = options.len();
-    }
-    options.push(MenuOption { label: label.to_string(), input: input_label(label) });
-  }
-  if options.len() < 2 {
-    return None;
-  }
+  numbered_menu(screen).or_else(|| plain_menu(screen))
+}
+
+// The line or two above a menu's first row: what it asks.
+fn title_above(lines: &[&str]) -> String {
   let mut title: Vec<&str> = Vec::new();
-  for l in lines[..start].iter().rev() {
+  for l in lines.iter().rev() {
     let t = l.trim();
     if t.is_empty() || is_rule(l) || t.chars().all(|c| c == '╌' || c == '▔' || c == '─') {
       if title.is_empty() {
@@ -213,7 +202,76 @@ pub fn menu(screen: &str) -> Option<Menu> {
     }
   }
   title.reverse();
-  Some(Menu { title: title.join(" "), options, selected })
+  title.join(" ")
+}
+
+/// A list picked with the arrows whose rows carry no numbers, as the folder
+/// trust dialog is drawn since 2.1.337:
+///
+///    ❯ No, exit
+///      Yes, I trust this folder
+///
+///    Enter to confirm · Esc to cancel
+///
+/// It is found from its footer: the rows are the block of lines right above
+/// it, one of them highlighted. Without this the dialog had no card, only
+/// "answer it in the terminal view" (where Enter picks "No, exit").
+fn plain_menu(screen: &str) -> Option<Menu> {
+  let lines: Vec<&str> = screen.lines().map(|l| l.trim_end()).collect();
+  let foot = lines.iter().rposition(|l| {
+    let t = l.trim_start();
+    t.starts_with("Enter to confirm") || t.starts_with("Enter to select")
+  })?;
+  let mut end = foot;
+  while end > 0 && lines[end - 1].trim().is_empty() {
+    end -= 1;
+  }
+  let mut start = end;
+  while start > 0 && !lines[start - 1].trim().is_empty() && !is_rule(lines[start - 1]) {
+    start -= 1;
+  }
+  let rows = &lines[start..end];
+  if rows.len() < 2 || rows.len() > 9 || rows.iter().any(|r| r.trim().chars().count() > 100) {
+    return None;
+  }
+  let picked: Vec<usize> = rows.iter().enumerate().filter(|(_, r)| r.trim_start().starts_with(PROMPT) || r.trim_start().starts_with('›')).map(|(i, _)| i).collect();
+  let [selected] = picked[..] else { return None };
+  let options = rows
+    .iter()
+    .map(|r| {
+      let label = r.trim().trim_start_matches([PROMPT, '›']).trim();
+      MenuOption { label: label.to_string(), input: false }
+    })
+    .collect::<Vec<_>>();
+  if options.iter().any(|o| o.label.is_empty()) {
+    return None;
+  }
+  // The trust dialog's question is a paragraph further up, not the line
+  // above the rows (a link to the security guide).
+  let asked = lines[..start].iter().rev().map(|l| l.trim()).find(|l| l.to_lowercase().contains("one you trust"));
+  let title = asked.map(str::to_string).unwrap_or_else(|| title_above(&lines[..start]));
+  Some(Menu { title, options, selected })
+}
+
+fn numbered_menu(screen: &str) -> Option<Menu> {
+  let lines: Vec<&str> = screen.lines().map(|l| l.trim_end()).collect();
+  let parsed: Vec<Option<(bool, u32, &str)>> = lines.iter().map(|l| option_line(l)).collect();
+  let start = (0..lines.len()).rev().find(|&i| matches!(parsed[i], Some((_, 1, _))))?;
+  let mut options = Vec::new();
+  let mut selected = 0;
+  for (want, (sel, n, label)) in (1..).zip(parsed[start..].iter().flatten()) {
+    if *n != want {
+      break;
+    }
+    if *sel {
+      selected = options.len();
+    }
+    options.push(MenuOption { label: label.to_string(), input: input_label(label) });
+  }
+  if options.len() < 2 {
+    return None;
+  }
+  Some(Menu { title: title_above(&lines[..start]), options, selected })
 }
 
 /// Keys that move the highlight from `from` to `to` and pick it, typing
@@ -357,6 +415,26 @@ Enter to select · ↑/↓ to navigate · Esc to cancel";
     let perm = "⏺ Write(plan-test.txt)\n Do you want to create plan-test.txt?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)\n   3. No\n Esc to cancel · Tab to amend";
     let p = menu(perm).unwrap();
     assert_eq!((p.title.as_str(), p.options.len()), ("Do you want to create plan-test.txt?", 3));
+  }
+
+  // The folder trust dialog as 2.1.337 drew it in the live probe: no numbers,
+  // and "No, exit" is the row an Enter takes.
+  #[test]
+  fn reads_a_menu_without_numbers() {
+    let rule = "─".repeat(60);
+    let trust = format!(
+      "{rule}\n Accessing workspace:\n\n /tmp/ws\n\n Quick safety check: Is this a project you created or one you trust? (Like your own code). If not, take a moment.\n\n Claude Code'll be able to read, edit, and execute files here.\n\n Security guide\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n"
+    );
+    assert_eq!(blocked(&trust), Some("trust"));
+    let m = menu(&trust).unwrap();
+    assert_eq!(m.options.iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), ["No, exit", "Yes, I trust this folder"]);
+    assert_eq!(m.selected, 0);
+    assert!(m.title.starts_with("Quick safety check"));
+    // Picking "Yes" is one Down, then Enter.
+    assert_eq!(menu_keys(m.selected, 1, None), "\x1b[B");
+    // A footer with no highlighted row above it is not a menu, nor is prose.
+    assert_eq!(menu("some text\nmore text\n\n Enter to confirm · Esc to cancel"), None);
+    assert_eq!(menu("⏺ Press Enter to confirm the change.\n"), None);
   }
 
   #[test]

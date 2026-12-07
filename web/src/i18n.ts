@@ -971,6 +971,14 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   },
   'clichat.suggestionHint': { ko: 'Tab 또는 → 로 제안을 입력창에 넣습니다', en: 'Tab or → puts the suggestion in the box' },
   'clichat.parkedPlaceholder': { ko: '메시지를 보내면 대화를 이어서 시작합니다', en: 'Send a message to resume the conversation' },
+  'clichat.unsent': {
+    ko: '마지막 메시지가 CLI에 전달되지 않았습니다. 다시 보내 주세요.',
+    en: 'The last message did not reach the CLI. Send it again.'
+  },
+  'clichat.deadPlaceholder': {
+    ko: 'CLI가 종료됐습니다. 메시지를 보내면 대화를 이어서 다시 시작합니다',
+    en: 'The CLI has stopped. Send a message to pick the conversation back up'
+  },
   'clichat.updated': {
     ko: 'CLI가 업데이트되어 이 대화를 새 버전으로 다시 시작했습니다.',
     en: 'The CLI was updated; this conversation restarted on the new version.'
