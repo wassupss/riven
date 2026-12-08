@@ -16,7 +16,7 @@ export function CliNote({
   children: ReactNode
 }): JSX.Element {
   const variant: AlertProps['variant'] =
-    level === 'error' ? 'destructive' : level === 'retry' || level === 'update' || level === 'unsent' ? 'warning' : 'default'
+    level === 'error' ? 'destructive' : level === 'retry' || level === 'update' || level === 'unsent' || level === 'switched' ? 'warning' : 'default'
   const icon =
     variant === 'destructive' ? (
       <OctagonAlert size={13} />

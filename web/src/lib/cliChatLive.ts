@@ -24,6 +24,10 @@ export interface CliLive {
   agents: AgentProgress[]
   /** The menu on screen, if any (plan approval, a dialog). */
   menu: CliMenu | null
+  /** A screen of the CLI only the terminal view can answer (a login, a list). */
+  blocked: string | null
+  /** Codex: text on its input line, outside a turn (a draft in the terminal view). */
+  held: boolean
 }
 
 export const emptyLive = (now = 0): CliLive => ({
@@ -38,7 +42,9 @@ export const emptyLive = (now = 0): CliLive => ({
   lastActivityAt: now,
   background: [],
   agents: [],
-  menu: null
+  menu: null,
+  blocked: null,
+  held: false
 })
 
 export interface TurnDone {
@@ -61,6 +67,8 @@ export function foldLive(prev: CliLive | undefined, e: CliEvent, now: number): {
       l.mode = e.mode ?? null
       l.background = e.background ?? []
       l.menu = e.menu ?? null
+      l.blocked = e.blocked ?? null
+      l.held = !!e.held
       break
     case 'meta':
       l.title = e.title
@@ -72,6 +80,8 @@ export function foldLive(prev: CliLive | undefined, e: CliEvent, now: number): {
       l.busy = false
       l.dead = true
       l.menu = null
+      l.blocked = null
+      l.held = false
       break
     case 'turnDone':
       l.busy = false
@@ -86,7 +96,9 @@ export function foldLive(prev: CliLive | undefined, e: CliEvent, now: number): {
 
 /** The roster's view: busy, waiting on the person, a completion. */
 export function rosterPatch(l: CliLive): { busy: boolean; attention: 'needs_input' | null } {
-  const waiting = l.waiting || !!l.menu
+  // Blocked is waiting on the person too: nothing sent to the pane is read
+  // until they answer the CLI's screen in the terminal view.
+  const waiting = l.waiting || !!l.menu || !!l.blocked
   return { busy: l.busy && !waiting, attention: waiting ? 'needs_input' : null }
 }
 

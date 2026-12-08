@@ -265,6 +265,8 @@ export interface CliAgentHooks {
   /** Send a message the way the composer does. */
   send: (text: string) => void
   attach: (text: string) => void
+  /** The CLI is Codex: its screens outside a turn have been measured (standing). */
+  codex?: boolean
   remote?: AgentController['remote']
 }
 
@@ -284,7 +286,16 @@ export function registerCliChatAgent(h: CliAgentHooks): () => void {
     setTitle: h.setTitle,
     isBusy: () => {
       const l = live.get(key)
-      return !!l && (l.busy || l.waiting || !!l.menu)
+      return !!l && (l.busy || l.waiting || !!l.menu || !!l.blocked)
+    },
+    // Outside a turn only: a menu inside one is the turn's own question, and
+    // the turn goes on (and ends) once it is answered.
+    standing: () => {
+      const l = live.get(key)
+      // Codex only: what Claude Code shows outside a turn has not been
+      // measured this way, and its asks go on waiting as they did.
+      if (!h.codex || !l || l.busy) return null
+      return l.blocked ?? (l.menu ? 'menu' : l.held ? 'text on its input line that was not sent' : null)
     },
     send: h.send,
     attach: h.attach,

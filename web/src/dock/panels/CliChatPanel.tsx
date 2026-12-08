@@ -231,6 +231,7 @@ export default function CliChatPanel({
         },
         send: (text) => sendRef.current(text),
         attach: (text) => composerRef.current?.append(text),
+        codex: cli === 'codex',
         // A paired phone (state/remote): the header's own pickers.
         remote: {
           info: () => remoteRef.current.info(),
@@ -572,12 +573,16 @@ export default function CliChatPanel({
   const inTerminal = state.terminal && !state.dead
   // 'output': what a Codex slash command printed (/status, /mcp). It is on
   // the CLI's screen only, never in the transcript, so it is shown as a note
-  // until the next message, and for longer than a passing warning.
+  // until the next message, and for longer than a passing warning. 'quiet':
+  // a command that left nothing the chat can show (it drew a screen of the
+  // TUI, or only changed a setting).
   const showNotice =
     lastNotice &&
-    (lastNotice.level === 'output'
+    (lastNotice.level === 'output' || lastNotice.level === 'quiet'
       ? Date.now() - lastNotice.at < 600_000 && !state.busy
-      : (lastNotice.level === 'error' || lastNotice.level === 'update' || lastNotice.level === 'unsent') && Date.now() - lastNotice.at < 60_000)
+      : lastNotice.level === 'switched'
+        ? Date.now() - lastNotice.at < 600_000
+        : (lastNotice.level === 'error' || lastNotice.level === 'update' || lastNotice.level === 'unsent') && Date.now() - lastNotice.at < 60_000)
 
   return (
     <div
@@ -709,7 +714,9 @@ export default function CliChatPanel({
             {state.menu ? (
               <MenuCard chatKey={key} menu={state.menu} plan={state.plan ?? null} onTerminal={toTerminal} />
             ) : (
-              state.blocked && <BlockedNotice blocked={state.blocked} onTerminal={toTerminal} />
+              (state.blocked || (state.held && !state.busy && (state.queue ?? 0) > 0)) && (
+                <BlockedNotice blocked={state.blocked ?? 'held'} screen={state.screen} onTerminal={toTerminal} />
+              )
             )}
             {model.questions.map((q) => (
               <QuestionCard key={q.id} chatKey={key} q={q} onTerminal={toTerminal} />
@@ -731,7 +738,7 @@ export default function CliChatPanel({
             )}
             {showNotice && (
               <CliNote level={lastNotice.level} className={lastNotice.level === 'output' ? 'shrink-0 overflow-x-auto overflow-y-hidden whitespace-pre font-mono text-[11px]' : undefined}>
-                {lastNotice.level === 'update' ? t('clichat.updated') : lastNotice.level === 'unsent' ? t('clichat.unsent') : lastNotice.text}
+                {lastNotice.level === 'update' ? t('clichat.updated') : lastNotice.level === 'unsent' ? t('clichat.unsent') : lastNotice.level === 'quiet' ? t('clichat.quietCommand', { cmd: lastNotice.text }) : lastNotice.level === 'switched' ? t('clichat.switched', { name: lastNotice.text ? ` (${lastNotice.text})` : '' }) : lastNotice.text}
               </CliNote>
             )}
             {(error || localError) && <CliNote level="error">{error || localError}</CliNote>}

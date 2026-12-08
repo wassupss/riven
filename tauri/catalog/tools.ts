@@ -233,7 +233,7 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     ko: '에이전트에 위임',
     en: 'Delegate to an agent',
     description:
-      "Delegate to another agent (`agent` = title or id from riven_agents). Returns its answer to THIS message (if it is mid-turn, after that turn). wait=false runs it in the background: returns at once and the answer reaches you as a new turn when done, don't poll. A terminal agent is typed into; its answer returns only if riven_agents shows replies=true. A busy one is refused, retry when idle.",
+      "Delegate to another agent (`agent` = title or id from riven_agents). Returns its answer to THIS message (if it is mid-turn, after that turn). wait=false runs it in the background: returns at once and the answer reaches you as a new turn when done, don't poll. Use wait=false for work that may take over two minutes: a CLI moves a longer call to the background itself and the answer then arrives as a notification, not as this call's result (do not ask again meanwhile: a second message queues behind the first). A terminal agent is typed into; its answer returns only if riven_agents shows replies=true. A busy one is refused, retry when idle.",
     inputSchema: obj({ agent: str, message: str, wait: bool }, ['agent', 'message']),
     implemented: true
   },

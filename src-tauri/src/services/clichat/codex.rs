@@ -683,19 +683,158 @@ fn option_row(t: &str) -> bool {
   d > 0 && t[d..].starts_with(". ")
 }
 
-/// The input line is on screen: the last "› " line that is not a menu row,
-/// within the last few lines of the screen.
-pub fn has_input_box(screen: &str) -> bool {
-  let lines: Vec<&str> = screen.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
-  let tail = &lines[lines.len().saturating_sub(4)..];
-  tail.iter().any(|l| l.trim_start().starts_with(PROMPT) && !option_row(l)) && !tail.iter().any(|l| option_row(l))
+/// What the bottom of a Codex screen is, as far as typing goes.
+///
+/// MEASURED 2026-12-08 on 0.172, every slash command and key played against a
+/// throwaway session (probe.rs; 220 columns):
+/// - The input line is a "› " line at the left edge, then (maybe) the status
+///   line, then a hint line. Empty and free it reads "← for agents · ? for
+///   shortcuts" (0.158: "? for shortcuts"), a turn running or not. That hint
+///   is the one sign that a message typed now goes in as a message.
+/// - With text on the line the hint is "tab to queue message", or only the
+///   "⚠ 2 warnings · f2 to view" at its right; after Esc "esc again to edit
+///   previous message"; ^R "reverse-i-search:"; ^T "Browsing transcript"; `!`
+///   "Shell mode". The shortcuts sheet (`?`) puts "? / esc close" there.
+/// - A "› " line at the left edge is ALSO the text prompt of /rename ("› Type
+///   a name and press Enter") and the selected row of /theme, /mention and
+///   `$`; and /memories draws its question beside an input line that looks
+///   idle. Each of them has a line of key hints with "esc back", "esc close"
+///   or the like, and none has the idle hint under the input line.
+/// - Screens with neither an input line nor numbered rows: /config,
+///   /experimental, /hooks, /keymap, /plugins, /resume, /statusline, /title,
+///   /warnings (also f2), /agents (also Left).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Bottom {
+  /// The input line, empty and taking keys.
+  Free,
+  /// The input line with something on it, or in a mode of its own (history
+  /// search, the shortcuts sheet, shell mode): what is typed now is added to
+  /// it, not sent as a message.
+  Held,
+  /// No input line a message could go into.
+  Away,
 }
 
-/// A Codex dialog the chat cannot answer as a menu: signing in.
+/// What an empty input line shows in grey. 0.172 shows the first; the rest
+/// are the ones earlier versions rotated through.
+const PLACEHOLDERS: [&str; 9] = [
+  "Ask Codex to do anything",
+  "Explain this codebase",
+  "Summarize recent commits",
+  "Implement {feature}",
+  "Find and fix a bug in @filename",
+  "Write tests for @filename",
+  "Improve documentation in @filename",
+  "Run /review on my current changes",
+  "Use /skills to list available skills",
+];
+/// How far up from the bottom the input line can start.
+const INPUT_LINES: usize = 12;
+const IDLE_HINT: &str = "? for shortcuts";
+/// What a line of key hints under a dialog or list says about leaving it.
+const LEAVE: [&str; 7] = ["esc back", "esc close", "esc cancel", "esc dismiss", "esc exit", "esc skip", "esc clear"];
+/// The hint line under an input line that is not free.
+const HELD: [&str; 6] = ["tab to queue", "esc again", "reverse-i-search", "Browsing transcript", "Shell mode", "f2 to view"];
+
+/// (/presets writes them "esc · close", in a panel BESIDE an input line that
+/// keeps its idle hint: MEASURED 0.172.)
+fn key_hints(l: &str) -> bool {
+  let l = l.replace(" · ", " ");
+  LEAVE.iter().any(|k| l.contains(k))
+}
+
+pub fn bottom(screen: &str) -> Bottom {
+  let lines: Vec<&str> = screen.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+  let from = lines.len().saturating_sub(4);
+  // At the left edge, where the input line is drawn. An indented "› " is the
+  // marker of a list's selected row (the Agent command center: "  › ○ Untitled
+  // task"), and taking that for the input line had a message typed into the
+  // list, whose Enter opens another conversation.
+  // Everything under it is indented (its own further lines, the status line,
+  // the hint): a few lines up at most, for a message of several lines.
+  let low = lines.len().saturating_sub(INPUT_LINES);
+  let Some(at) = (low..lines.len()).rev().take_while(|&i| i + 1 == lines.len() || lines[i + 1].starts_with(' ')).find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]))
+  else {
+    return Bottom::Away;
+  };
+  if lines[from..].iter().any(|l| option_row(l)) {
+    return Bottom::Away;
+  }
+  let under = &lines[at + 1..];
+  // "? / esc close" (the shortcuts sheet) has the words of the idle hint in it.
+  if under.iter().any(|l| l.contains(IDLE_HINT)) && !under.iter().any(|l| key_hints(l)) {
+    return Bottom::Free;
+  }
+  // Key hints right under it: a dialog's own line of text (/rename), or a
+  // sheet over the input line (`?`).
+  if under.iter().any(|l| key_hints(l)) {
+    return Bottom::Away;
+  }
+  if under.iter().any(|l| HELD.iter().any(|k| l.contains(k))) {
+    return Bottom::Held;
+  }
+  // No hint line under it at all: a dialog beside the input line if its key
+  // hints are anywhere on screen (/memories).
+  if lines.iter().any(|l| key_hints(l)) {
+    return Bottom::Away;
+  }
+  // MEASURED in the app, 0.172: with text on the line and no warnings to
+  // count, the hint line is EMPTY ("tab to queue message" comes and goes).
+  // A message typed then was added to the person's draft and sent as one
+  // ("my draft리드다. 넷 이라고만 답해라."). Free only when the line shows
+  // nothing but the CLI's own greyed prompt.
+  let shown = lines[at].trim_start_matches(PROMPT).trim();
+  if shown.is_empty() || PLACEHOLDERS.contains(&shown) {
+    Bottom::Free
+  } else {
+    Bottom::Held
+  }
+}
+
+/// The input line is on screen, empty, and a message typed now is sent.
+pub fn has_input_box(screen: &str) -> bool {
+  bottom(screen) == Bottom::Free
+}
+
+/// What is on the input line while it is held (Bottom::Held), as it shows.
+pub fn input_text(screen: &str) -> Option<String> {
+  if bottom(screen) != Bottom::Held {
+    return None;
+  }
+  let l = screen.lines().map(str::trim_end).filter(|l| l.starts_with(PROMPT) && !option_row(l)).last()?;
+  Some(l.trim_start_matches(PROMPT).trim().to_string()).filter(|t| !t.is_empty())
+}
+
+/// A screen with neither an input line nor numbered rows, named for the
+/// pane by its line of key hints ("k keep & next · esc dismiss & close"): the
+/// one line every such screen has, and it says how to leave. (Its heading
+/// cannot be told from the conversation above it.)
+pub fn screen_title(screen: &str) -> Option<String> {
+  let l = screen.lines().map(str::trim).filter(|l| key_hints(l)).last()?;
+  Some(l.chars().take(80).collect::<String>().trim_end().to_string())
+}
+
+/// A Codex screen the chat cannot answer as a menu: signing in, the Agent
+/// command center.
 pub fn blocked(screen: &str) -> Option<&'static str> {
   let low = screen.to_lowercase();
   if low.contains("sign in with chatgpt") || low.contains("provide your own api key") {
     return Some("login");
+  }
+  // The Agent command center (0.172: Left on an empty input line): every
+  // Codex conversation on this machine, and Enter opens the selected one IN
+  // THIS TUI. MEASURED 2026-12-08: a pane that got there took a delegated
+  // message as keys, opened a conversation from another folder, and went on
+  // answering as that one. Nothing is typed while it is up.
+  if screen.lines().take(3).any(|l| l.trim_start().starts_with("Agent command center")) {
+    return Some("agents");
+  }
+  // MEASURED 0.172: `codex resume <id>` of a conversation another process has
+  // open (the Codex app, a second pane) stops at "This conversation is open
+  // in another app … r retry f fork ←/esc command center". Esc there goes to
+  // the command center, not back.
+  if low.contains("open in another app") && low.contains("retry") {
+    return Some("locked");
   }
   None
 }
@@ -708,6 +847,8 @@ pub fn blocked(screen: &str) -> Option<&'static str> {
 pub struct EchoMark {
   count: usize,
   above: Vec<String>,
+  /// The "• " block standing right above the input line (last_note).
+  note: Option<String>,
 }
 
 /// How many lines say where the echo has to stand.
@@ -724,7 +865,28 @@ pub fn echo_mark(text: &str, cmd: &str) -> EchoMark {
   let count = lines.iter().filter(|l| l.trim() == cmd).count();
   let input = (0..lines.len()).rev().find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]));
   let above = input.map(|i| written_before(&lines, i).into_iter().map(str::to_string).collect()).unwrap_or_default();
-  EchoMark { count, above }
+  let note = input.and_then(|i| last_note(&lines, i));
+  EchoMark { count, above, note }
+}
+
+/// The "• " block right above the input line, when that is the last thing
+/// written: a command's one-line answer, or the end of the last reply.
+fn last_note(lines: &[&str], input: usize) -> Option<String> {
+  let mut out: Vec<&str> = Vec::new();
+  for l in lines[..input].iter().rev() {
+    if let Some(rest) = l.strip_prefix("• ") {
+      out.push(rest);
+      out.reverse();
+      let text = out.join("\n").trim().to_string();
+      return (!text.is_empty() && !is_tool_line(rest)).then_some(text);
+    }
+    let indent = l.len() - l.trim_start().len();
+    if !l.trim().is_empty() && indent < 2 {
+      return None;
+    }
+    out.push(l.strip_prefix("  ").unwrap_or(l));
+  }
+  None
 }
 
 /// What a slash command printed: the lines between its echo ("/status" on a
@@ -743,15 +905,27 @@ pub fn command_output(text: &str, cmd: &str, before: &EchoMark) -> Option<String
   if !has_input_box(text) {
     return None;
   }
-  {
+  let fresh = {
     let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
-    let last = lines.iter().rposition(|l| l.trim() == cmd)?;
     let count = lines.iter().filter(|l| l.trim() == cmd).count();
     let full = lines.len() >= crate::services::pty::MODEL_SCROLLBACK;
-    let under = !before.above.is_empty() && written_before(&lines, last) == before.above;
-    if !(count > before.count || (full && count == before.count && under)) {
-      return None;
-    }
+    let under = lines.iter().rposition(|l| l.trim() == cmd).is_some_and(|last| !before.above.is_empty() && written_before(&lines, last) == before.above);
+    count > before.count || (full && count > 0 && count == before.count && under)
+  };
+  if !fresh {
+    // No echo of it. MEASURED on 0.172 (probe, 2026-12-08): /pwd and /fast
+    // write no echo, only one "• " line above the input line ("• Current
+    // working directory: /w", "• Service tier set to priority"). A block
+    // there that was not there when the command was typed is its answer.
+    // (/compact has its own display: the pane shows the compaction itself.)
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    let input = (0..lines.len()).rev().find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]))?;
+    let note = last_note(&lines, input)?;
+    // Without its spacing: the reply that stood there, laid out again after
+    // a resize, is still that reply.
+    let ink = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
+    let was = before.note.as_deref().map(ink);
+    return (cmd != "/compact" && was.as_deref() != Some(ink(&note).as_str())).then_some(note);
   }
   let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
   let input = (0..lines.len()).rev().find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]))?;
@@ -1120,6 +1294,58 @@ mod tests {
   const ASKING: &str = "› Same again for: touch c.txt\n\n• Running touch c.txt\n\n  Would you like to run the following command?\n\n  $ touch c.txt\n\n› 1. Yes, proceed (y)\n  2. Yes, and don't ask again for commands that start with `touch c.txt` (p)\n  3. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel";
   const HOOKS: &str = "  Hooks need review\n  6 hooks are new or changed.\n  Hooks can run outside the sandbox after you trust them.\n\n› 1. Review hooks\n  2. Trust all and continue\n  3. Continue without trusting (hooks won't run)\n\n  enter confirm · esc skip";
 
+  // Screens from the 0.172 survey (2026-12-08), trimmed to their last lines.
+  const ST: &str = "  GPT-5.6-Luna low · ~/w";
+  fn under(top: &str, hint: &str) -> String {
+    format!("› hi\n\n• ok\n\n{top}\n{ST}\n{hint}")
+  }
+
+  #[test]
+  fn the_bottom_of_the_screen() {
+    use Bottom::*;
+    // Free: the idle hint under the input line, with or without the warnings
+    // count at its right, a turn running or not.
+    assert_eq!(bottom(&under("› Ask Codex to do anything", "  ← for agents · ? for shortcuts")), Free);
+    assert_eq!(bottom(&under("› Ask Codex to do anything", "  ← for agents · ? for shortcuts            ⚠ 2 warnings · f2 to view")), Free);
+    assert_eq!(bottom(&under("• Working (3s • esc to interrupt)\n\n› Ask Codex to do anything", "  ← for agents · ? for shortcuts")), Free);
+    // Held: text on the line, and the modes that own it.
+    assert_eq!(bottom(&under("› draft text", "  tab to queue message")), Held);
+    assert_eq!(bottom(&under("› q", "                         ⚠ 2 warnings · f2 to view")), Held);
+    // No warnings to count: nothing under the status line at all.
+    assert_eq!(bottom(&under("› my draft", "")), Held);
+    assert_eq!(bottom(&under("› Ask Codex to do anything", "")), Free);
+    assert_eq!(bottom(&under("› Ask Codex to do anything", "  esc again to edit previous message")), Held);
+    assert_eq!(bottom(&under("› Ask Codex to do anything", "  reverse-i-search:")), Held);
+    assert_eq!(bottom(&under("› Ask Codex to do anything", "  Browsing transcript · ↑↓/jk scroll")), Held);
+    assert_eq!(bottom(&under("  /keymap customize\n› Ask Codex to do anything", "  ? / esc close")), Away);
+    assert_eq!(bottom(&under("› line one\n  line two\n  line three\n  line four", "  tab to queue message")), Held);
+    assert_eq!(input_text(&under("› draft text", "  tab to queue message")).as_deref(), Some("draft text"));
+    assert_eq!(input_text(&under("› [Pasted Content 1499 chars]", "  tab to queue message")).as_deref(), Some("[Pasted Content 1499 chars]"));
+    assert_eq!(input_text(&under("› Ask Codex to do anything", "  ← for agents · ? for shortcuts")), None);
+    // Not the input line, though a "› " stands at the left edge.
+    let rename = "  >_ OpenAI Codex (v0.172.0)\n\n  Name thread\n\n› Type a name and press Enter\n\n  enter submit · esc back";
+    assert_eq!(bottom(rename), Away);
+    let memories = format!("        Enable memories?\n      › 1. Yes, enable  Save on the server\n        2. Not now      Keep memories disabled\n        enter select · esc back\n\n› Ask Codex to do anything\n{ST}");
+    assert_eq!(bottom(&memories), Away);
+    let theme = "  Select Syntax Theme\n  catppuccin-macchiato\n› catppuccin-mocha (current)\n↓\n  enter select · esc back";
+    assert_ne!(bottom(theme), Free);
+    let mention = format!("  Mentions\n› Browser               Control the in-app browser\n  Pets                  Create pets\n↓\n  enter/tab insert · esc close · ↑/↓ select · ←/→ filter\n\n› @\n{ST}");
+    assert_ne!(bottom(&mention), Free);
+    // Neither an input line nor numbered rows.
+    let warnings = "  >_ OpenAI Codex (v0.172.0)\n     ~/w\n\n  Warnings · 1 of 2 · Startup\n\n  Running without the shared background server\n\n  k keep & next · esc dismiss & close · ⌃o copy · ←/→ warning";
+    assert_eq!(bottom(warnings), Away);
+    assert_eq!(screen_title(warnings).as_deref(), Some("k keep & next · esc dismiss & close · ⌃o copy · ←/→ warning"));
+    let resume = " Resume a previous session\n Type to search\n  › 2s ago      Reply with one\n    3s ago      Reply ok\n────\n enter resume   ⌃a archive   esc exit   ⌃c exit\n ⌃o comfortable view   ⌃t transcript";
+    assert_eq!(bottom(resume), Away);
+    assert_eq!(screen_title(resume).as_deref(), Some("enter resume   ⌃a archive   esc exit   ⌃c exit"));
+    // A panel beside the input line, whose idle hint stays where it was.
+    let presets = "      ─ Presets ──────\n› Ask Codex to do anything              No presets saved. Press n to create one.\n  GPT-5.6-Luna low · ~/w                 n · new   s · from settings   e · edit   d · delete   esc · close\n  ← for agents · ? for shortcuts                              ⚠ 2 warnings · f2 to view";
+    assert_eq!(bottom(presets), Away);
+    let locked = "› hi\n\n• one\n\n  🔒  This conversation is open in another app\n      Close it there and press R to continue here.\n\n   r retry   f fork   ←/esc command center   ⌃c/q exit   ⌃t transcript";
+    assert_eq!(bottom(locked), Away);
+    assert_eq!(blocked(locked), Some("locked"));
+  }
+
   #[test]
   fn screens() {
     assert!(has_input_box(IDLE));
@@ -1180,6 +1406,15 @@ mod tests {
     assert_eq!(continue_reply("Items:\n\n  - one\n  - two\n  - three\n  - four\n  - fi", &items).as_deref(), Some("Items:\n\n  - one\n  - two\n  - three\n  - four\n  - five\n  - six"));
     // The first line still on the screen: that is extract's.
     assert_eq!(extract_tail("› Hi\n\n• A reply\n  more\n\n› Ask Codex to do anything\n  ? for shortcuts"), None);
+    // No echo, one "• " line: the answer of /pwd. The last reply standing
+    // there before the command is not it.
+    let idle = "• An earlier answer\n  of two lines\n\n› Ask Codex to do anything\n  ? for shortcuts";
+    let mark = echo_mark(idle, "/pwd");
+    assert_eq!(command_output(idle, "/pwd", &mark), None);
+    let pwd = "• An earlier answer\n  of two lines\n\n• Current working directory: /w\n\n› Ask Codex to do anything\n  ? for shortcuts";
+    assert_eq!(command_output(pwd, "/pwd", &mark).as_deref(), Some("Current working directory: /w"));
+    let ps = "• Current working directory: /w\n\n/ps\n\nBackground terminals\n\n  • No background terminals running.\n\n› Ask Codex to do anything\n  ? for shortcuts";
+    assert_eq!(command_output(ps, "/ps", &echo_mark(pwd, "/ps")).as_deref(), Some("Background terminals\n\n• No background terminals running."));
     assert_eq!(command_output("/compact\n\n• Context compacted · 4s\n\n› Ask Codex to do anything\n  ? for shortcuts", "/compact", &EchoMark::default()), None);
     // Longer than the screen: the echo is in the scrollback.
     let long = format!("/mcp\n{}\n\n› Ask Codex to do anything\n  ? for shortcuts", (0..80).map(|i| format!("  • server {i}")).collect::<Vec<_>>().join("\n"));
@@ -1210,6 +1445,10 @@ mod tests {
     assert!(asks_first("riven_open_panel", &serde_json::json!({ "kind": "browser", "url": "https://a.b" })));
     assert!(!asks_first("riven_open_panel", &serde_json::json!({ "kind": "chat", "agent": "codex", "message": "hi", "command": " " })));
     assert!(asks_first("riven_screenshot", &serde_json::json!({ "url": "https://a.b" })));
+    let center = "  Agent command center  Group: Project  g\n   All 3   Needs you 0   Working 0   Ready 1   Inactive 2\n  ────\n      Tasks\n  ~/w  2\n    ○ First task\n  › ○ Reply pong\n      Show more\n  ? help  esc back  ↑/↓ move  enter open  n new";
+    assert!(!has_input_box(center));
+    assert_eq!(blocked(center), Some("agents"));
+    assert_eq!(blocked("› Ask Codex to do anything\n  ? for shortcuts"), None);
     let trust = "  Folder access\n  /w\n\n  Trust this folder? Codex can read, edit, and run files here.\n\n› 1. Trust and continue\n  2. Back to Agent Command Center\n\n  enter continue · esc back";
     assert!(!has_input_box(trust));
     assert_eq!(crate::services::clichat::preview::menu(trust).unwrap().options[0].label, "Trust and continue");
