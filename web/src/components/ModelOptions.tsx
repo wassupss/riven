@@ -1,5 +1,5 @@
 import { useT } from '../i18n'
-import { isPinnedClaude, modelLabel, modelsFor, pinnedModels, type Cli } from '../lib/models'
+import { codexModelLabel, isPinnedClaude, modelLabel, modelsFor, pinnedModels, type Cli } from '../lib/models'
 import { useClaudeCatalog } from '../state/modelCatalog'
 import { Select, type SelectEntry, type SelectProps } from './ui/select'
 
@@ -25,7 +25,7 @@ export function ModelSelect({
   const catalog = useClaudeCatalog(cli === 'codex' ? undefined : configDir)
   const options: SelectEntry[] = []
   if (cli === 'codex') {
-    for (const m of modelsFor('codex')) options.push({ value: m, label: m })
+    for (const m of modelsFor('codex')) options.push({ value: m, label: codexModelLabel(m) })
   } else {
     const pinned = pinnedModels(catalog)
     const orphan = current && isPinnedClaude(current) && !pinned.some((p) => p.value === current)

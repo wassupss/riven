@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { PinOff } from 'lucide-react'
-import { useUsage } from '../state/usage'
+import { hasUsage, useUsage } from '../state/usage'
 import UsageAccounts from './UsageAccounts'
 import { useSettings } from '../state/settings'
 import { useT } from '../i18n'
@@ -9,17 +9,16 @@ import { useT } from '../i18n'
 // it always in view. Shares the usage store with the status-bar widget.
 export default function UsagePinned(): JSX.Element | null {
   const t = useT()
-  const today = useUsage((s) => s.today)
-  const limits = useUsage((s) => s.limits)
+  const accounts = useUsage((s) => s.accounts)
   const setSetting = useSettings((s) => s.set)
   useEffect(() => {
     const u = useUsage.getState()
     u.acquire()
     return () => u.release()
   }, [])
-  const hasLimits = !!(limits?.session || limits?.weekly)
-  const hasToday = !!today && today.totalTokens > 0
-  if (!hasLimits && !hasToday) return null
+  // Any agent with something to show, not just Claude Code: someone who only
+  // runs Codex has a budget too.
+  if (!accounts.some(hasUsage)) return null
 
   return (
     <div className="usage-pinned">
@@ -30,6 +29,7 @@ export default function UsagePinned(): JSX.Element | null {
         <button
           className="usage-pin"
           title={t('usage.unpin')}
+          aria-label={t('usage.unpin')}
           onClick={() => setSetting({ usagePinned: false })}
         >
           <PinOff size={12} />

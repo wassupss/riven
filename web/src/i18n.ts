@@ -853,6 +853,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'usage.unpin': { ko: '고정 해제', en: 'Unpin' },
   'usage.resetIn': { ko: '{t} 후 초기화', en: 'resets in {t}' },
   'usage.span5h': { ko: '5시간', en: '5h' },
+  'usage.spanHours': { ko: '{h}시간', en: '{h}h' },
   'usage.span7d': { ko: '7일', en: '7d' },
   'usage.spanDays': { ko: '{d}일', en: '{d}d' },
   'usage.windowShort': { ko: '기간', en: 'Window' },
@@ -1005,8 +1006,8 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.agent.done': { ko: '서브에이전트 완료', en: 'Subagent finished' },
   'clichat.agent.tools': { ko: '도구 {n}회', en: '{n} tool calls' },
   'clichat.empty': {
-    ko: '실험 기능: 실제 대화형 claude를 숨은 터미널에서 실행하고 대화 기록(JSONL)으로 화면을 그립니다. 슬래시 명령도 그대로 됩니다.',
-    en: 'Experimental: runs the real interactive claude in a hidden terminal and draws this view from its transcript. Slash commands work as typed.'
+    ko: '실험 기능: 실제 대화형 {cli}를 숨은 터미널에서 실행하고 대화 기록(JSONL)으로 화면을 그립니다. 슬래시 명령도 그대로 됩니다.',
+    en: 'Experimental: runs the real interactive {cli} in a hidden terminal and draws this view from its transcript. Slash commands work as typed.'
   },
   'title.launcher': { ko: '빈 패널', en: 'Empty panel' },
   'ws.addFolder': { ko: '루트 폴더 추가', en: 'Add root folder' },

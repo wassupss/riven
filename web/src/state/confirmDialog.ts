@@ -15,14 +15,22 @@ export interface ConfirmRequest {
 
 interface ConfirmState {
   pending: ConfirmRequest[]
-  ask: (req: Omit<ConfirmRequest, 'id'>) => void
+  // Returns the request's id, for drop.
+  ask: (req: Omit<ConfirmRequest, 'id'>) => string
+  // The call that asked is gone (cancelled, timed out): take its dialog down.
+  // Answering it would run nothing, and it would hold up the next request.
+  drop: (id: string) => void
   answer: (id: string, choice: string) => void
 }
 
 export const useConfirmDialog = create<ConfirmState>((set, get) => ({
   pending: [],
-  ask: (req) =>
-    set((s) => ({ pending: [...s.pending, { ...req, id: Math.random().toString(36).slice(2) }] })),
+  ask: (req) => {
+    const id = Math.random().toString(36).slice(2)
+    set((s) => ({ pending: [...s.pending, { ...req, id }] }))
+    return id
+  },
+  drop: (id) => set((s) => ({ pending: s.pending.filter((p) => p.id !== id) })),
   answer: (id, choice) => {
     const r = get().pending.find((p) => p.id === id)
     if (!r) return

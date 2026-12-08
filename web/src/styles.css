@@ -642,59 +642,6 @@ select {
   color: var(--fg-dim);
   font-variant-numeric: tabular-nums;
 }
-/* Budget in the dock top bar: which agent, and how much of its tightest window
-   is gone, as a bar you read without stopping. Replaces a gauge icon, the word
-   "usage" and two unlabelled percentages. */
-.usage-agent {
-  font-weight: 550;
-  color: var(--fg-dim);
-}
-.usage-track {
-  width: 64px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--bg-3);
-  overflow: hidden;
-  flex: 0 0 auto;
-}
-.usage-track-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  transition:
-    width var(--dur-slow) ease,
-    background var(--dur-slow) ease;
-}
-.usage-pct {
-  font-variant-numeric: tabular-nums;
-}
-/* One window: its name, its bar, its number. Two of them sit side by side with
-   a little air between, so "세션 ▓░ 16%" and "주간 ▓▓▓░ 74%" read as a pair. */
-.usage-window {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.usage-window + .usage-window {
-  margin-left: 6px;
-  padding-left: 8px;
-  border-left: 1px solid var(--hairline);
-}
-.usage-window-label {
-  color: var(--fg-dim);
-}
-/* A narrow window drops the bar first, then the agent's name — the percentage
-   is the part that is acted on. */
-@media (max-width: 900px) {
-  .usage-track {
-    display: none;
-  }
-}
-@media (max-width: 720px) {
-  .usage-agent {
-    display: none;
-  }
-}
 .top-header-btn {
   -webkit-app-region: no-drag;
   display: inline-flex;
@@ -2657,162 +2604,109 @@ select.ui-select {
     box-shadow: 0 0 0 6px transparent;
   }
 }
+/* ---- usage --------------------------------------------------------------
+   Status bar: one run per agent ("Claude Code 세션 ▂ 16% 주간 ▂ 74% | Codex
+   주간 ▂ 3%"), the popover above it, and the same list pinned in the sidebar.
+   A healthy window is drawn quiet; only one running low (tone-warn) or about
+   to stop you (tone-danger) takes a colour. */
 .usage-item {
   position: relative;
+  gap: 12px;
   font-variant-numeric: tabular-nums;
-  -webkit-app-region: no-drag; /* header is a drag region; keep this clickable */
+  -webkit-app-region: no-drag;
+}
+.usage-item.open {
+  color: var(--fg);
+}
+.usage-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.usage-group + .usage-group {
+  padding-left: 12px;
+  border-left: 1px solid var(--border);
+}
+.usage-agent {
+  font-weight: 550;
+}
+.usage-window {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  cursor: pointer;
 }
-/* Usage widget label ("사용량") shown before the percentages in the header. */
-.usage-item-label {
-  color: var(--fg-dim);
-  margin-right: 1px;
+.usage-track {
+  width: 36px;
+  height: 3px;
+  border-radius: var(--radius-full);
+  background: var(--hover-strong);
+  overflow: hidden;
+  flex: 0 0 auto;
 }
+.usage-track-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--fg-dim);
+  transition:
+    width var(--dur-slow) ease,
+    background var(--dur-slow) ease;
+}
+.usage-pct {
+  color: var(--fg);
+}
+.usage-window.tone-warn .usage-pct {
+  color: var(--warning);
+}
+.usage-window.tone-warn .usage-track-fill {
+  background: var(--warning);
+}
+.usage-window.tone-danger .usage-pct {
+  color: var(--danger);
+}
+.usage-window.tone-danger .usage-track-fill {
+  background: var(--danger);
+}
+/* A narrow window drops the bars first, then the window names: which agent and
+   how much are the parts that are acted on. */
+@media (max-width: 900px) {
+  .usage-track {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .usage-window-label {
+    display: none;
+  }
+}
+
 .usage-pop {
   position: absolute;
   bottom: calc(100% + 8px);
   right: 0;
   z-index: var(--z-popover);
-  width: 296px;
+  width: 300px;
   padding: 8px;
   background: var(--bg-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+  color: var(--fg);
+  white-space: normal;
   cursor: default;
-}
-/* Header (top) placement opens downward instead of upward (footer version). */
-.usage-pop.usage-pop-right {
-  bottom: auto;
-  top: calc(100% + 8px);
 }
 /* In the status bar's left run: open upward, left edges aligned. */
 .usage-pop.usage-pop-left {
   right: auto;
   left: 0;
 }
-.usage-pop-head {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--fg);
-  padding: 0 2px 8px;
-}
-/* Divider before the "today" spend block (a head that follows the limit bars). */
-.usage-pop .usage-limit + .usage-pop-head {
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--hairline);
-}
-.usage-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 6px;
-  font-size: var(--text-sm);
-  border-radius: var(--radius-sm);
-}
-.usage-model {
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-}
-.usage-tok {
-  font-variant-numeric: tabular-nums;
-  color: var(--fg-dim);
-}
-.usage-cost {
-  font-variant-numeric: tabular-nums;
-  color: var(--fg);
-  min-width: 48px;
-  text-align: right;
-}
-.usage-note {
-  padding: 6px 6px 2px;
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-  line-height: 1.4;
-}
-.usage-limit {
-  padding: 3px 6px 7px;
-}
-.usage-limit-top {
-  display: flex;
-  justify-content: space-between;
-  font-size: var(--text-xs);
-  margin-bottom: 4px;
-}
-.usage-limit-label {
-  color: var(--fg-dim);
-}
-.usage-limit-pct {
-  font-variant-numeric: tabular-nums;
-  color: var(--fg);
-}
-.usage-limit-track {
-  height: 5px;
-  border-radius: var(--radius-full);
-  background: var(--hover-strong);
-  overflow: hidden;
-}
-.usage-limit-fill {
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  transition: width var(--dur-med) var(--ease-out-expo), background var(--dur-fast) ease;
-}
-.usage-sep {
-  color: var(--fg-dim);
-  margin: 0 1px;
-}
-.usage-limit-reset {
-  margin-top: 3px;
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-}
-.usage-pop-headrow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.usage-pin {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: transparent;
-  border: none;
-  color: var(--fg-dim);
-  font-size: var(--text-2xs);
-  cursor: pointer;
-  padding: 3px 5px;
-  border-radius: var(--radius-xs);
-}
-.usage-pin:hover {
-  color: var(--fg);
-  background: var(--hover-strong);
-}
-/* pinned usage view — a resizable sidebar region */
-.usage-pinned {
-  position: relative;
-  height: 100%;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 8px 6px 10px;
-  background: var(--bg-2);
-}
 /* Popover top line: used/left switch on the left, pin on the right. */
 .usage-pop-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 0 6px;
-  margin-bottom: 4px;
+  padding: 0 0 8px;
+  margin-bottom: 6px;
   border-bottom: 1px solid var(--hairline);
 }
 .usage-mode {
@@ -2826,113 +2720,64 @@ select.ui-select {
   border: none;
   background: none;
   color: var(--fg-dim);
-  font-size: var(--text-2xs);
-  padding: 2px 9px;
+  font-size: var(--text-xs);
+  line-height: 16px;
+  padding: 1px 10px;
   border-radius: var(--radius-xs);
   cursor: pointer;
+}
+.usage-mode button:hover {
+  color: var(--fg);
 }
 .usage-mode button.on {
   background: var(--bg-2);
   color: var(--fg);
   box-shadow: 0 0 0 1px var(--hairline);
 }
-/* One plan window: name + span on the left, the number in words on the right,
-   the bar beneath, when it resets under that. */
-.usage-win {
-  padding: 6px 8px 8px;
-}
-.usage-win-top {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-.usage-win-name {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--fg);
-}
-.usage-win-span {
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-}
-.usage-win-pct {
-  margin-left: auto;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.usage-win-reset {
-  margin-top: 5px;
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-}
-.usage-acc-note {
-  padding: 0 8px 6px;
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-}
-/* Today's spend: its own block under the windows, total on the heading line and
-   the per-model split beneath it. */
-.usage-today {
-  margin: 4px 0 0;
-  padding: 8px 8px 2px;
-  border-top: 1px solid var(--hairline);
-}
-.usage-today-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--fg);
-  margin-bottom: 2px;
-}
-.usage-today-total {
+.usage-pin {
   display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  font-weight: 400;
-  font-size: var(--text-xs);
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: transparent;
+  border: none;
   color: var(--fg-dim);
-  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
 }
-.usage-today-total b {
-  font-size: var(--text-sm);
-  font-weight: 600;
+.usage-pin:hover {
   color: var(--fg);
+  background: var(--hover-strong);
 }
-.usage-today-total.dim {
-  font-size: var(--text-2xs);
-}
-.usage-today .usage-row {
-  padding: 2px 0;
-  font-size: var(--text-xs);
-}
-.usage-acc-head.static {
-  cursor: default;
-  padding-top: 6px;
-  padding-bottom: 2px;
-}
-.usage-acc-head.static:hover {
-  background: none;
-}
-.usage-acc + .usage-acc {
+.usage-note {
+  margin-top: 8px;
+  padding: 7px 6px 0;
   border-top: 1px solid var(--hairline);
-  padding-top: 2px;
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+  line-height: 1.4;
 }
-/* Per-account usage accordion (pinned sidebar + status-bar popover). */
+
+/* The accounts (popover + pinned sidebar). One section per account: its name,
+   its plan windows, what today cost. Sections are told apart by a rule and
+   air, not by boxes. */
 .usage-accs {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+}
+.usage-acc + .usage-acc {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
 }
 .usage-acc-head {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   width: 100%;
-  padding: 5px 6px;
+  min-height: 24px;
+  padding: 2px 6px;
   border: none;
   border-radius: var(--radius-sm);
   background: none;
@@ -2944,8 +2789,14 @@ select.ui-select {
 .usage-acc-head:hover {
   background: var(--bg-3);
 }
+.usage-acc-head.static,
+.usage-acc-head.static:hover {
+  cursor: default;
+  background: none;
+}
 .usage-acc-chev {
   flex: none;
+  margin-left: -2px;
   color: var(--fg-dim);
   transition: transform var(--dur-fast) ease;
 }
@@ -2967,72 +2818,166 @@ select.ui-select {
 /* Marks the account this workspace's agents actually run as. */
 .usage-acc-here {
   flex: none;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  color: var(--accent);
-  font-size: 9px;
-  line-height: 14px;
-}
-/* The folded row's own bar: it takes the slack in the header, so the row reads
-   "which agent — how much is left" without being expanded. */
-.usage-acc-bar {
-  flex: 1 1 auto;
-  min-width: 24px;
-  margin-left: auto;
-  height: 4px;
-  border-radius: 999px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
   background: var(--bg-3);
-  overflow: hidden;
+  color: var(--fg-dim);
+  font-size: var(--text-2xs);
+  line-height: 16px;
 }
-.usage-acc-bar-fill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  transition: width var(--dur-slow) ease;
-}
+/* A folded account's one number. */
 .usage-acc-sum {
-  margin-left: auto;
   flex: none;
+  margin-left: auto;
+  color: var(--fg-dim);
   font-variant-numeric: tabular-nums;
 }
-/* Nothing to draw a bar for (no plan window): the number takes the slack back. */
-.usage-acc-head > .usage-acc-sum:last-child {
-  margin-left: auto;
+.usage-acc-sum.tone-ok {
+  color: var(--fg);
 }
-.usage-acc-sum.dim,
-.usage-acc-today.dim {
-  color: var(--fg-dim);
+.usage-acc-sum.tone-warn {
+  color: var(--warning);
 }
-/* No side inset: an expanded section reads as a continuation of its header, not
-   as a card floating inside one, so its bars line up with the header text and
-   span the full width. Children carry the header's own 6px instead. */
+.usage-acc-sum.tone-danger {
+  color: var(--danger);
+}
+/* The body lines up with the header's text: no card inside the section. */
 .usage-acc-body {
-  padding: 2px 0 6px;
+  padding: 2px 6px 0;
 }
-.usage-acc-body .usage-limit {
-  padding-left: 6px;
-  padding-right: 6px;
+/* One plan window: "세션  5시간 · 2시간 10분 후 초기화        16% 사용" over
+   its bar. */
+.usage-win {
+  padding: 4px 0 7px;
 }
-.usage-acc-today {
-  margin-top: 4px;
-  padding: 0 6px;
-  color: var(--fg-dim);
+.usage-win-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 5px;
   font-size: var(--text-xs);
 }
-/* Just the unpin control now that the section has no title of its own. Floated
-   over the first row's right edge rather than given a line: an empty line with
-   one icon on it costs as much vertical space as a whole account row. */
+.usage-win-name {
+  flex: none;
+  color: var(--fg);
+}
+.usage-win-when {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+}
+.usage-win-pct {
+  flex: none;
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.usage-limit-track {
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--hover-strong);
+  overflow: hidden;
+}
+.usage-limit-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  transition:
+    width var(--dur-med) var(--ease-out-expo),
+    background var(--dur-fast) ease;
+}
+.usage-win.tone-warn .usage-win-pct {
+  color: var(--warning);
+}
+.usage-win.tone-warn .usage-limit-fill {
+  background: var(--warning);
+}
+.usage-win.tone-danger .usage-win-pct {
+  color: var(--danger);
+}
+.usage-win.tone-danger .usage-limit-fill {
+  background: var(--danger);
+}
+.usage-acc-note {
+  padding: 2px 0 6px;
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+}
+/* Today's spend: one line under the windows, the per-model split beneath it
+   when more than one model ran. */
+.usage-today {
+  padding-top: 2px;
+}
+.usage-today-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-xs);
+  color: var(--fg-dim);
+}
+.usage-today-total {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.usage-today-total b {
+  min-width: 44px;
+  text-align: right;
+  font-weight: 600;
+  color: var(--fg);
+}
+.usage-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-top: 3px;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.usage-model {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--fg-dim);
+}
+.usage-tok {
+  color: var(--fg-dim);
+}
+.usage-cost {
+  min-width: 44px;
+  text-align: right;
+  color: var(--fg-dim);
+}
+
+/* pinned usage view — a resizable sidebar region */
+.usage-pinned {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 6px 10px;
+  background: var(--bg-2);
+}
+/* Just the unpin control: floated over the first row's right edge rather than
+   given a line of its own. It sits over the first row's numbers, so it only
+   appears when the pointer is in the panel. */
 .usage-pinned-head {
   position: absolute;
-  top: 4px;
+  top: 8px;
   right: 6px;
   z-index: var(--z-base);
   display: flex;
   align-items: center;
-  color: var(--fg-dim);
-  /* It sits over the first row's numbers, so it only appears when the pointer
-     is in the panel — where it is also the only moment it can be clicked. */
   opacity: 0;
   border-radius: var(--radius-sm);
   background: var(--bg-2);
@@ -3041,12 +2986,6 @@ select.ui-select {
 .usage-pinned:hover .usage-pinned-head,
 .usage-pinned-head:focus-within {
   opacity: 1;
-}
-.usage-pinned-today {
-  padding: 4px 6px 0;
-  font-size: var(--text-2xs);
-  color: var(--fg-dim);
-  font-variant-numeric: tabular-nums;
 }
 .run-btn {
   display: inline-flex;

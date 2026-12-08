@@ -415,89 +415,411 @@ pub fn usage_today(config_dir: Option<&str>) -> Value {
 }
 
 // ---- usage:codex ---------------------------------------------------------------------------
+//
+// Codex writes its plan windows into the session log with every token_count.
+// MEASURED (codex-cli 0.172, 2026-12-08): `rate_limits.primary` is the one
+// window the plan has (window_minutes 10080, a week) and `secondary` is null;
+// older builds sent primary = 5 hours and secondary = the week. So a window is
+// told by its LENGTH, never by its slot.
 
-fn day_dir(ms: f64) -> PathBuf {
-  let (y, m, d) = local_ymd(ms);
-  home().join(".codex").join("sessions").join(y.to_string()).join(format!("{m:02}")).join(format!("{d:02}"))
-}
+const DAY_MS: f64 = 24.0 * 3600.0 * 1000.0;
+/// A log written to this recently is read for today's tokens, wherever it
+/// sits: a session resumed today keeps writing to the file of the day it
+/// began, which can be months back. (Two days, so yesterday's sessions that
+/// ran past midnight are in.)
+const CODEX_RECENT_MS: f64 = 2.0 * DAY_MS;
+/// Older logs read, newest first, for the plan windows when the recent ones
+/// have none (Codex not used for a while): the windows are still the plan's.
+const CODEX_OLDER_FILES: usize = 40;
+/// Session logs looked at (a stat each), newest folders first.
+const CODEX_FILES_MAX: usize = 20_000;
 
-fn window(o: Option<&Value>) -> Value {
+/// One plan window as the page draws it. A window whose reset time has passed
+/// is a fresh one: nothing of it is used, whatever the log last said.
+fn window(o: Option<&Value>, now: f64) -> Value {
   let Some(w) = o.filter(|w| w.is_object()) else { return Value::Null };
   let Some(used) = w.get("used_percent").and_then(Value::as_f64) else { return Value::Null };
   let resets = w.get("resets_at").and_then(Value::as_f64).filter(|r| *r != 0.0 && !r.is_nan());
-  json!({ "usedPct": jsnum(used), "resetsAt": resets.map(|r| Value::String(iso(r * 1000.0))).unwrap_or(Value::Null) })
+  match resets {
+    Some(r) if r * 1000.0 <= now => json!({ "usedPct": 0, "resetsAt": null }),
+    _ => json!({ "usedPct": jsnum(used), "resetsAt": resets.map(|r| Value::String(iso(r * 1000.0))).unwrap_or(Value::Null) }),
+  }
 }
 
-pub fn usage_codex() -> Value {
-  let mut out = json!({ "installed": false, "totalTokens": 0, "cachedTokens": 0, "primary": null, "primaryWindowMinutes": null, "secondary": null });
-  if std::fs::metadata(home().join(".codex")).is_err() {
-    return out;
+/// One token_count line of a session log: when, the tokens of that request
+/// (all of them, and the cached part), and the plan windows it carried.
+struct TokenLine {
+  ts: String,
+  total: f64,
+  cached: f64,
+  limits: Option<Value>,
+}
+
+fn token_line(line: &str) -> Option<TokenLine> {
+  let obj = serde_json::from_str::<Value>(line).ok()?;
+  let payload = obj.get("payload")?;
+  if payload.get("type").and_then(Value::as_str) != Some("token_count") {
+    return None;
   }
-  out["installed"] = json!(true);
-  let today = today_key();
-  let mut files = Vec::new();
-  let now = crate::services::util::now_ms();
-  for t in [now, now - 24.0 * 3600.0 * 1000.0] {
-    walk_jsonl(&day_dir(t), &mut files, 4000);
+  let last = payload.get("info").and_then(|i| i.get("last_token_usage")).filter(|v| !v.is_null());
+  Some(TokenLine {
+    ts: obj.get("timestamp").and_then(Value::as_str).unwrap_or("").to_string(),
+    total: n0(last, "input_tokens") + n0(last, "output_tokens") + n0(last, "reasoning_output_tokens") + n0(last, "cache_write_input_tokens"),
+    // Codex's input_tokens includes the cached part.
+    cached: n0(last, "cached_input_tokens").min(n0(last, "input_tokens")),
+    limits: payload.get("rate_limits").filter(|v| v.is_object()).cloned(),
+  })
+}
+
+/// What the logs said, folded line by line.
+#[derive(Default)]
+struct CodexScan {
+  total: f64,
+  /// The part of `total` that was cached input, so the pet can weigh it like
+  /// a Claude cache read.
+  cached: f64,
+  /// When the newest plan windows seen were written, and what they were.
+  newest: f64,
+  session: Value,
+  session_minutes: Value,
+  weekly: Value,
+  weekly_minutes: Value,
+  seen_limits: bool,
+}
+
+impl CodexScan {
+  fn tokens(&mut self, ts: &str, total: f64, cached: f64, today: &str) {
+    if local_day_key(ts) == today {
+      self.total += total;
+      self.cached += cached;
+    }
   }
-  let mut total = 0.0f64;
-  // The part of `total` that was cached input (Codex's input_tokens includes
-  // it), so the pet can weigh it like a Claude cache read.
-  let mut cached = 0.0f64;
-  let mut newest = 0.0f64;
-  for file in &files {
+
+  /// The plan windows of one line, if they are the newest seen. A line whose
+  /// rate_limits holds no window ({} or both slots null) says nothing: it
+  /// must not wipe the windows a line before it gave.
+  fn limits(&mut self, at: f64, rl: &Value, now: f64) {
+    if self.seen_limits && at < self.newest {
+      return;
+    }
+    let (mut session, mut session_minutes, mut weekly, mut weekly_minutes) = (Value::Null, Value::Null, Value::Null, Value::Null);
+    for (slot, long_by_default) in [("primary", false), ("secondary", true)] {
+      let raw = rl.get(slot);
+      let w = window(raw, now);
+      if w.is_null() {
+        continue;
+      }
+      let minutes = raw.and_then(|p| p.get("window_minutes")).and_then(Value::as_f64);
+      // Up to a day is the short window; with no length given, the slot's
+      // old meaning stands.
+      let long = minutes.map(|m| m > 1440.0).unwrap_or(long_by_default);
+      let len = minutes.map(jsnum).unwrap_or(Value::Null);
+      if long && weekly.is_null() {
+        (weekly, weekly_minutes) = (w, len);
+      } else if !long && session.is_null() {
+        (session, session_minutes) = (w, len);
+      }
+    }
+    if session.is_null() && weekly.is_null() {
+      return;
+    }
+    self.seen_limits = true;
+    self.newest = at;
+    (self.session, self.session_minutes, self.weekly, self.weekly_minutes) = (session, session_minutes, weekly, weekly_minutes);
+  }
+
+  /// One token_count line (the tests' way in; files go through the cache).
+  #[cfg(test)]
+  fn line(&mut self, line: &str, today: &str, now: f64) {
+    let Some(t) = token_line(line) else { return };
+    self.tokens(&t.ts, t.total, t.cached, today);
+    if let Some(rl) = &t.limits {
+      self.limits(at_ms(&t.ts), rl, now);
+    }
+  }
+
+  fn file(&mut self, f: &CodexFile, today: &str, now: f64) {
+    for (ts, total, cached) in &f.tokens {
+      self.tokens(ts, *total, *cached, today);
+    }
+    if let Some((at, rl)) = &f.limits {
+      self.limits(*at, rl, now);
+    }
+  }
+}
+
+fn at_ms(ts: &str) -> f64 {
+  let at = parse_iso(ts);
+  if at.is_nan() { 0.0 } else { at }
+}
+
+/// What has been read of one session log: read on from `offset` the next
+/// time (a long session's file runs to hundreds of MB and only grows; it was
+/// read whole every minute).
+#[derive(Default)]
+struct CodexFile {
+  offset: u64,
+  /// Recent requests only (when, tokens, cached): the day's total is all
+  /// they are for.
+  tokens: Vec<(String, f64, f64)>,
+  /// The newest plan windows in the file, raw, and when they were written.
+  limits: Option<(f64, Value)>,
+}
+
+impl CodexFile {
+  fn take(&mut self, line: &str, now: f64) {
+    if !line.contains("token_count") {
+      return;
+    }
+    let Some(t) = token_line(line) else { return };
+    let at = at_ms(&t.ts);
+    if at >= now - CODEX_RECENT_MS {
+      self.tokens.push((t.ts, t.total, t.cached));
+    }
+    if let Some(rl) = t.limits {
+      if self.limits.as_ref().is_none_or(|(was, _)| at >= *was) {
+        self.limits = Some((at, rl));
+      }
+    }
+  }
+
+  /// Read what the file gained. A file that shrank is another file.
+  fn refresh(&mut self, file: &Path, now: f64) {
+    let size = std::fs::metadata(file).map(|m| m.len()).unwrap_or(0);
+    if size < self.offset {
+      *self = CodexFile::default();
+    }
+    if size == self.offset {
+      return;
+    }
     let mut lines = Vec::new();
-    // Streamed; only the token_count lines are kept (a trailing line without
-    // a newline counts too, as in the whole-file read the Node module does).
-    let Ok(end) = read_lines_from(file, 0, |l| {
+    if let Ok(end) = read_lines_from(file, self.offset, |l| {
       if l.contains("token_count") {
         lines.push(l.to_string())
       }
-    }) else {
-      continue;
-    };
-    if let Ok(meta) = std::fs::metadata(file) {
-      if meta.len() > end {
-        let _ = (|| -> std::io::Result<()> {
-          let mut f = std::fs::File::open(file)?;
-          f.seek(SeekFrom::Start(end))?;
-          let mut tail = Vec::new();
-          f.read_to_end(&mut tail)?;
-          let t = String::from_utf8_lossy(&tail);
-          if t.contains("token_count") {
-            lines.push(t.into_owned());
-          }
-          Ok(())
-        })();
-      }
+    }) {
+      self.offset = end;
     }
-    for line in &lines {
-      let line = line.as_str();
-      let Ok(obj) = serde_json::from_str::<Value>(line) else { continue };
-      let Some(payload) = obj.get("payload") else { continue };
-      if payload.get("type").and_then(Value::as_str) != Some("token_count") {
-        continue;
-      }
-      let ts = obj.get("timestamp").and_then(Value::as_str).unwrap_or("");
-      let last = payload.get("info").and_then(|i| i.get("last_token_usage")).filter(|v| !v.is_null());
-      if last.is_some() && local_day_key(ts) == today {
-        total += n0(last, "input_tokens") + n0(last, "output_tokens") + n0(last, "reasoning_output_tokens") + n0(last, "cache_write_input_tokens");
-        cached += n0(last, "cached_input_tokens").min(n0(last, "input_tokens"));
-      }
-      let rl = payload.get("rate_limits").filter(|v| !v.is_null() && v.as_bool() != Some(false));
-      let at = parse_iso(ts);
-      let at = if at.is_nan() { 0.0 } else { at };
-      if let Some(rl) = rl {
-        if at >= newest {
-          newest = at;
-          out["primary"] = window(rl.get("primary"));
-          out["secondary"] = window(rl.get("secondary"));
-          out["primaryWindowMinutes"] = rl.get("primary").and_then(|p| p.get("window_minutes")).and_then(Value::as_f64).map(jsnum).unwrap_or(Value::Null);
+    for l in &lines {
+      self.take(l, now);
+    }
+    self.tokens.retain(|(ts, _, _)| at_ms(ts) >= now - CODEX_RECENT_MS);
+  }
+}
+
+static CODEX_FILES: OnceLock<Mutex<HashMap<PathBuf, CodexFile>>> = OnceLock::new();
+
+fn mtime_ms(file: &Path) -> f64 {
+  std::fs::metadata(file)
+    .and_then(|m| m.modified())
+    .ok()
+    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+    .map(|d| d.as_millis() as f64)
+    .unwrap_or(0.0)
+}
+
+/// Session logs, newest day folders first (walk_jsonl goes oldest first, and
+/// its cap would then cut the days that matter).
+fn codex_logs(root: &Path) -> Vec<PathBuf> {
+  fn dirs_desc(dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).map(|rd| rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect()).unwrap_or_default();
+    v.sort();
+    v.reverse();
+    v
+  }
+  let mut out = Vec::new();
+  for y in dirs_desc(root) {
+    for m in dirs_desc(&y) {
+      for d in dirs_desc(&m) {
+        walk_jsonl(&d, &mut out, CODEX_FILES_MAX);
+        if out.len() >= CODEX_FILES_MAX {
+          return out;
         }
       }
     }
   }
-  out["totalTokens"] = jsnum(total);
-  out["cachedTokens"] = jsnum(cached);
   out
+}
+
+/// The models Codex offers this account, in its own order, from the list it
+/// keeps (~/.codex/models_cache.json, refreshed by the CLI): the ones its
+/// picker shows. Empty when there is no list yet.
+fn codex_models(cache: &str) -> Vec<Value> {
+  let Ok(v) = serde_json::from_str::<Value>(cache) else { return Vec::new() };
+  let mut list: Vec<&Value> = v.get("models").and_then(Value::as_array).into_iter().flatten().filter(|m| m.get("visibility").and_then(Value::as_str) == Some("list")).collect();
+  list.sort_by(|a, b| n0(Some(a), "priority").total_cmp(&n0(Some(b), "priority")));
+  list
+    .into_iter()
+    .filter_map(|m| {
+      let slug = m.get("slug").and_then(Value::as_str).filter(|s| !s.is_empty())?;
+      Some(json!({ "value": slug, "label": m.get("display_name").and_then(Value::as_str).unwrap_or(slug) }))
+    })
+    .collect()
+}
+
+pub fn usage_codex() -> Value {
+  let mut out = json!({ "installed": false, "totalTokens": 0, "cachedTokens": 0, "session": null, "sessionWindowMinutes": null, "weekly": null, "weeklyWindowMinutes": null, "models": [] });
+  if std::fs::metadata(home().join(".codex")).is_err() {
+    return out;
+  }
+  out["installed"] = json!(true);
+  out["models"] = Value::Array(std::fs::read_to_string(home().join(".codex").join("models_cache.json")).map(|c| codex_models(&c)).unwrap_or_default());
+  let today = today_key();
+  let now = crate::services::util::now_ms();
+  // By when a log was last written to, not by the day in its path: a
+  // session resumed today appends to the file of the day it began.
+  let mut recent = Vec::new();
+  let mut older: Vec<(f64, PathBuf)> = Vec::new();
+  for f in codex_logs(&home().join(".codex").join("sessions")) {
+    let at = mtime_ms(&f);
+    if at >= now - CODEX_RECENT_MS {
+      recent.push(f);
+    } else {
+      older.push((at, f));
+    }
+  }
+  let mut cache = CODEX_FILES.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+  let mut scan = CodexScan::default();
+  for f in &recent {
+    let entry = cache.entry(f.clone()).or_default();
+    entry.refresh(f, now);
+    scan.file(entry, &today, now);
+  }
+  // Codex not used for a couple of days: the plan windows are in the last
+  // log that has any. Without this the account dropped off the readout.
+  older.sort_by(|a, b| b.0.total_cmp(&a.0));
+  older.truncate(CODEX_OLDER_FILES);
+  if !scan.seen_limits {
+    for (_, f) in &older {
+      let entry = cache.entry(f.clone()).or_default();
+      entry.refresh(f, now);
+      scan.file(entry, &today, now);
+      if scan.seen_limits {
+        break;
+      }
+    }
+  }
+  // Nothing is kept for a log that is no longer looked at.
+  cache.retain(|p, _| recent.contains(p) || older.iter().any(|(_, o)| o == p));
+  drop(cache);
+  out["totalTokens"] = jsnum(scan.total);
+  out["cachedTokens"] = jsnum(scan.cached);
+  out["session"] = scan.session;
+  out["sessionWindowMinutes"] = scan.session_minutes;
+  out["weekly"] = scan.weekly;
+  out["weeklyWindowMinutes"] = scan.weekly_minutes;
+  out
+}
+
+#[cfg(test)]
+mod codex_tests {
+  use super::*;
+
+  const NOW: f64 = 1_797_000_000_000.0;
+
+  fn line(ts: &str, rate_limits: &str) -> String {
+    format!(
+      r#"{{"timestamp":"{ts}","type":"event_msg","payload":{{"type":"token_count","info":{{"last_token_usage":{{"input_tokens":100,"cached_input_tokens":60,"output_tokens":10,"reasoning_output_tokens":0}}}},"rate_limits":{rate_limits}}}}}"#
+    )
+  }
+
+  // As codex-cli 0.172 wrote it on 2026-12-08: one window, a week long, in
+  // the primary slot.
+  #[test]
+  fn a_week_in_the_primary_slot_is_the_weekly_window() {
+    let mut s = CodexScan::default();
+    s.line(&line("2026-12-08T04:47:29.139Z", r#"{"primary":{"used_percent":12.0,"window_minutes":10080,"resets_at":1797308514},"secondary":null}"#), "x", NOW);
+    assert!(s.session.is_null());
+    assert_eq!(s.weekly["usedPct"], json!(12));
+    assert_eq!(s.weekly_minutes, json!(10080));
+    assert!(s.weekly["resetsAt"].is_string());
+  }
+
+  // The older shape: five hours first, the week second.
+  #[test]
+  fn five_hours_and_a_week_are_told_apart_by_length() {
+    let mut s = CodexScan::default();
+    s.line(&line("2026-12-08T04:47:29.139Z", r#"{"primary":{"used_percent":40.0,"window_minutes":300,"resets_at":1797010000},"secondary":{"used_percent":7.0,"window_minutes":10080,"resets_at":1797308514}}"#), "x", NOW);
+    assert_eq!(s.session["usedPct"], json!(40));
+    assert_eq!(s.weekly["usedPct"], json!(7));
+  }
+
+  #[test]
+  fn a_window_past_its_reset_is_unused() {
+    let mut s = CodexScan::default();
+    s.line(&line("2026-12-01T04:47:29.139Z", r#"{"primary":{"used_percent":93.0,"window_minutes":10080,"resets_at":1796000000},"secondary":null}"#), "x", NOW);
+    assert_eq!(s.weekly, json!({ "usedPct": 0, "resetsAt": null }));
+  }
+
+  #[test]
+  fn the_newest_line_wins_whatever_the_order() {
+    let mut s = CodexScan::default();
+    let rl = |n: u32| format!(r#"{{"primary":{{"used_percent":{n}.0,"window_minutes":10080,"resets_at":1797308514}}}}"#);
+    s.line(&line("2026-12-08T05:00:00.000Z", &rl(30)), "x", NOW);
+    s.line(&line("2026-12-08T04:00:00.000Z", &rl(10)), "x", NOW);
+    assert_eq!(s.weekly["usedPct"], json!(30));
+    // A line without limits leaves them alone.
+    s.line(&line("2026-12-08T06:00:00.000Z", "null"), "x", NOW);
+    assert_eq!(s.weekly["usedPct"], json!(30));
+  }
+
+  // {} or both slots null (seen when the account's limits are not loaded
+  // yet): the windows a line before it gave still stand.
+  #[test]
+  fn limits_that_hold_no_window_do_not_wipe_the_last_ones() {
+    let mut s = CodexScan::default();
+    s.line(&line("2026-12-08T04:00:00.000Z", r#"{"primary":{"used_percent":30.0,"window_minutes":1440,"resets_at":1797308514}}"#), "x", NOW);
+    s.line(&line("2026-12-08T05:00:00.000Z", "{}"), "x", NOW);
+    s.line(&line("2026-12-08T06:00:00.000Z", r#"{"primary":null,"secondary":null}"#), "x", NOW);
+    assert_eq!(s.session["usedPct"], json!(30));
+    // A day-long window is the short one, and says how long it is.
+    assert_eq!(s.session_minutes, json!(1440));
+    let mut empty = CodexScan::default();
+    empty.line(&line("2026-12-08T05:00:00.000Z", "{}"), "x", NOW);
+    assert!(!empty.seen_limits);
+  }
+
+  // A log is read on from where the last read stopped, and a session begun
+  // long ago counts for today when it is written to today.
+  #[test]
+  fn a_log_is_read_incrementally() {
+    let dir = std::env::temp_dir().join(format!("riven-codex-usage-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("rollout-old.jsonl");
+    let now = parse_iso("2026-12-08T06:00:00.000Z");
+    let rl = r#"{"primary":{"used_percent":5.0,"window_minutes":10080,"resets_at":1797308514}}"#;
+    std::fs::write(&file, format!("{}\n{}\n", line("2026-10-01T04:00:00.000Z", rl), line("2026-12-08T05:00:00.000Z", rl))).unwrap();
+    let mut f = CodexFile::default();
+    f.refresh(&file, now);
+    // The October request is not today's business; the windows are the newest.
+    assert_eq!(f.tokens.len(), 1);
+    let first = f.offset;
+    assert_eq!(first, std::fs::metadata(&file).unwrap().len());
+    use std::io::Write;
+    let mut a = std::fs::OpenOptions::new().append(true).open(&file).unwrap();
+    writeln!(a, "{}", line("2026-12-08T05:30:00.000Z", r#"{"primary":{"used_percent":9.0,"window_minutes":10080,"resets_at":1797308514}}"#)).unwrap();
+    f.refresh(&file, now);
+    assert_eq!(f.tokens.len(), 2);
+    assert!(f.offset > first);
+    let mut s = CodexScan::default();
+    s.file(&f, &local_day_key("2026-12-08T05:30:00.000Z"), now);
+    assert_eq!((s.total, s.weekly["usedPct"].clone()), (220.0, json!(9)));
+    let _ = std::fs::remove_dir_all(&dir);
+  }
+
+  #[test]
+  fn models_are_the_ones_the_picker_lists_in_its_order() {
+    let cache = r#"{"models":[{"slug":"b","display_name":"B","visibility":"list","priority":2},{"slug":"hidden","visibility":"hide","priority":0},{"slug":"a","display_name":"A","visibility":"list","priority":1}]}"#;
+    assert_eq!(codex_models(cache), vec![json!({ "value": "a", "label": "A" }), json!({ "value": "b", "label": "B" })]);
+    assert!(codex_models("not json").is_empty());
+  }
+
+  #[test]
+  fn tokens_count_only_for_today() {
+    let ts = "2026-12-08T04:47:29.139Z";
+    let mut s = CodexScan::default();
+    s.line(&line(ts, "null"), &local_day_key(ts), NOW);
+    s.line(&line(ts, "null"), "1999-01-01", NOW);
+    assert_eq!((s.total, s.cached), (110.0, 60.0));
+  }
 }

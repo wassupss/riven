@@ -390,6 +390,14 @@ pub fn find_rollout(session_id: &str) -> Option<PathBuf> {
 }
 
 fn message_text(p: &Value) -> Option<String> {
+  // A user message: what the person wrote, by the rule the chat reads the
+  // rollout with (clichat/codex.rs). The check below it took any message
+  // that began with "<" for injected context, which an attached image's
+  // wrapper does: those messages were missing from the list and the count.
+  if p.get("role").and_then(Value::as_str) == Some("user") {
+    let (text, images) = crate::services::clichat::codex::user_parts(p)?;
+    return Some(if js_trim(&text).is_empty() && images > 0 { "[image]".into() } else { text });
+  }
   let content = p.get("content")?.as_array()?;
   let text = content
     .iter()

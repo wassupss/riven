@@ -16,4 +16,12 @@ describe('confirmDialog store', () => {
     useConfirmDialog.getState().answer('nope', '실행')
     expect(useConfirmDialog.getState().pending.length).toBe(before)
   })
+
+  it('takes down the dialog of a call that is gone, unanswered', () => {
+    const resolve = vi.fn()
+    const id = useConfirmDialog.getState().ask({ title: 't', body: 'b', options: ['허용', '거부'], resolve })
+    useConfirmDialog.getState().drop(id)
+    expect(useConfirmDialog.getState().pending.some((p) => p.id === id)).toBe(false)
+    expect(resolve).not.toHaveBeenCalled()
+  })
 })

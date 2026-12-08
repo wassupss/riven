@@ -1,6 +1,7 @@
 import { isPageHidden } from '../lib/windowVisibility'
 import { create } from 'zustand'
 import { getSettings, useSettings } from './settings'
+import { setCodexModels } from '../lib/models'
 
 export interface ModelUsage {
   model: string
@@ -37,8 +38,10 @@ export interface AccountUsage {
   label: string
   today: UsageToday | null
   limits: UsageLimits | null
-  // Codex reports its plan window locally; Claude reports session + weekly.
+  // Codex: how long its long window ("weekly") really is, as its log says.
   codexWindowMinutes?: number | null
+  // Codex: how long its short window ("session") is, when its log says.
+  codexSessionMinutes?: number | null
 }
 
 interface UsageState {
@@ -90,6 +93,7 @@ export const useUsage = create<UsageState>((set, get) => ({
       if (active) set({ today: active.today, limits: active.limits })
 
       const cx = await window.api.usage.codex().catch(() => null)
+      setCodexModels(cx?.models)
       const accounts: AccountUsage[] = [...claude]
       if (cx?.installed)
         accounts.push({
@@ -97,8 +101,9 @@ export const useUsage = create<UsageState>((set, get) => ({
           cli: 'codex',
           label: '',
           today: { totalCost: 0, totalTokens: cx.totalTokens, cacheRead: cx.cachedTokens ?? 0, perModel: [] },
-          limits: { session: cx.secondary, weekly: cx.primary },
-          codexWindowMinutes: cx.primaryWindowMinutes
+          limits: { session: cx.session, weekly: cx.weekly },
+          codexWindowMinutes: cx.weeklyWindowMinutes,
+          codexSessionMinutes: cx.sessionWindowMinutes ?? null
         })
       set({ accounts })
     })
@@ -151,10 +156,12 @@ export function resetIn(iso: string | null): string {
   if (Number.isNaN(ms) || ms <= 0) return ''
   const ko = getSettings().language === 'ko'
   const u = ko ? { d: '일', h: '시간', m: '분', sep: ' ' } : { d: 'd', h: 'h', m: 'm', sep: ' ' }
-  const h = Math.floor(ms / 3600000)
+  // Whole minutes first, so 2h 59.6m reads "3h 0m" and never "2h 60m".
+  const mins = Math.max(1, Math.round(ms / 60000))
+  const h = Math.floor(mins / 60)
   if (h >= 24) return `${Math.round(h / 24)}${u.d}`
-  if (h >= 1) return `${h}${u.h}${u.sep}${Math.round((ms % 3600000) / 60000)}${u.m}`
-  return `${Math.max(1, Math.round(ms / 60000))}${u.m}`
+  if (h >= 1) return `${h}${u.h}${u.sep}${mins % 60}${u.m}`
+  return `${mins}${u.m}`
 }
 export function remaining(l: PlanLimit): number {
   return Math.max(0, Math.round(100 - l.usedPct))
@@ -181,6 +188,41 @@ export function pickAccount(
   )
 }
 
+// An account with something to show: a plan window, or tokens spent today.
+export function hasUsage(a: AccountUsage | null | undefined): boolean {
+  return !!a && (!!a.limits?.session || !!a.limits?.weekly || (a.today?.totalTokens ?? 0) > 0)
+}
+
+// The agents the status bar reads out, in order: the Claude account this
+// workspace runs as, then Codex. They are separate budgets, so one never
+// stands in for the other; an agent with nothing to show is left out.
+export function glanceAccounts(
+  accounts: AccountUsage[],
+  opts: { byWorkspace: Record<string, string>; globalId?: string | null; workspace?: string | null }
+): AccountUsage[] {
+  const claude = pickAccount(
+    accounts.filter((a) => a.cli === 'claude'),
+    opts
+  )
+  const codex = accounts.find((a) => a.cli === 'codex') ?? null
+  return [claude, codex].filter((a): a is AccountUsage => hasUsage(a))
+}
+
+// Codex's long window in days when it is not a week (0 otherwise): the label
+// "weekly" is only right for seven.
+export function oddWindowDays(a: AccountUsage | null | undefined): number {
+  if (a?.cli !== 'codex') return 0
+  const days = Math.round((a.codexWindowMinutes ?? 0) / 1440)
+  return days && days !== 7 ? days : 0
+}
+
+// How long an account's short window runs, in hours: five for Claude, and
+// for Codex whatever its log says (five when it does not).
+export function sessionHours(a: AccountUsage | null | undefined): number {
+  const m = a?.cli === 'codex' ? (a.codexSessionMinutes ?? 0) : 0
+  return m > 0 ? Math.max(1, Math.round(m / 60)) : 5
+}
+
 // The window an at-a-glance bar should show: the tightest one the account
 // reports. A weekly figure with the 5-hour session already exhausted would be
 // reassuring and wrong.
@@ -189,6 +231,15 @@ export function tightestLimit(a: AccountUsage | null): PlanLimit | null {
   const { session, weekly } = a.limits
   if (session && weekly) return used(session) >= used(weekly) ? session : weekly
   return session ?? weekly ?? null
+}
+
+// How loud a window is, from what is LEFT of it: under 20% it is about to stop
+// you, under 50% it is worth a look, otherwise it is fine. The status bar and
+// the folded rows only colour the first two, so a healthy budget stays quiet.
+export type UsageTone = 'ok' | 'warn' | 'danger'
+export function toneOf(l: PlanLimit): UsageTone {
+  const left = remaining(l)
+  return left < 20 ? 'danger' : left < 50 ? 'warn' : 'ok'
 }
 
 // Remaining-based color: <20% danger, <50% warning, else accent.

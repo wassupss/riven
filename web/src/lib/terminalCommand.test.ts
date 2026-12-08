@@ -8,7 +8,29 @@ describe('classifyTerminalCommand', () => {
     expect(allowed('claude')).toBe(true)
     expect(allowed('claude --model haiku')).toBe(true)
     expect(allowed('codex')).toBe(true)
-    expect(allowed('/usr/local/bin/claude')).toBe(true)
+    expect(allowed('codex --model=gpt-5.2-codex')).toBe(true)
+    expect(allowed('claude -m opus')).toBe(true)
+  })
+
+  // The name alone says little: what follows it decides what is started.
+  it('asks when the launcher is given more than a model', () => {
+    for (const c of [
+      'claude -p "delete the logs"',
+      'claude --dangerously-skip-permissions',
+      'claude --permission-mode bypassPermissions',
+      'codex exec fix-it',
+      'codex -c sandbox_mode=danger-full-access',
+      'claude --model opus --dangerously-skip-permissions',
+      'claude --model'
+    ]) {
+      expect(classifyTerminalCommand(c)).toEqual({ allow: false, reason: 'arguments' })
+    }
+  })
+
+  it('does not take a path for the launcher by its last part', () => {
+    expect(allowed('/usr/local/bin/claude')).toBe(false)
+    expect(allowed('/tmp/x/claude')).toBe(false)
+    expect(allowed('./codex')).toBe(false)
   })
 
   it('asks before running anything else', () => {

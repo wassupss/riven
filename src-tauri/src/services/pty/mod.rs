@@ -39,7 +39,7 @@ use vt::Vt;
 
 // Model scrollback: what a reattach/reveal can restore. The page keeps its
 // own (larger) scrollback for what it has already seen.
-const MODEL_SCROLLBACK: usize = 2000;
+pub const MODEL_SCROLLBACK: usize = 2000;
 // Flow-control water marks (UTF-16 units in flight to the page, per
 // terminal, the unit the page acks in). 2MB is ~20ms of the page's parse
 // rate: enough to stream, small enough that a flood cannot balloon memory.
@@ -274,6 +274,14 @@ pub fn screen_text(key: &str) -> Option<String> {
   let lines: Vec<&str> = all.split('\n').collect();
   let from = lines.len().saturating_sub(st.rows as usize);
   Some(lines[from..].join("\n"))
+}
+
+/// Everything a session's model still holds, scrollback included, as plain
+/// text: for what has scrolled off the visible screen.
+pub fn full_text(key: &str) -> Option<String> {
+  let s = get(key)?;
+  let st = lock(&s);
+  Some(st.model.plain_text())
 }
 
 /// Whether a session is registered under this key (a kill takes it out on

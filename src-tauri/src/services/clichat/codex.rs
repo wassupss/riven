@@ -1,4 +1,5 @@
-// The CLI chat over the interactive `codex` (0.158). Pure parts: hooks, the
+// The CLI chat over the interactive `codex` (0.158, measured again on 0.172:
+// see "0.172" below). Pure parts: hooks, the
 // command line, the rollout translator and the screen heuristics; mod.rs
 // runs the session the same way it runs Claude's (a hidden pty, state from
 // hooks, the conversation from the session's file).
@@ -20,6 +21,28 @@
 //   keyed by event + position + the command's hash, so the commands never
 //   change between runs (everything variable comes from the environment).
 // - Esc interrupts a turn; no Stop hook follows.
+//
+// 0.172 (live probe, 2026-12-08), where it differs:
+//
+// - A message's parts say who wrote them (content_item_metadata provenance
+//   "user" | "harness"). An attached image is three parts: an
+//   `<image name=[Image #1] path=...>` text, the image, `</image>`.
+// - The model works in code mode: one `exec` call holds a script,
+//   `text((await tools.exec_command({cmd:`...`})).output)`, also
+//   tools.write_stdin, tools.web__run, tools.mcp__server__tool, several in a
+//   Promise.all. Its output begins "Script completed\nWall time 0.1
+//   seconds\nOutput:\n". A command that outlives the call answers "Script
+//   running with cell ID 42" and is polled with a `wait` function call
+//   ({cell_id}) or tools.write_stdin({chars:""}).
+// - Enter during a turn hands the message to the running turn (its
+//   UserPromptSubmit fires at once, one Stop for both). Enter then Esc is
+//   "Model interrupted to submit steer instructions": turn_aborted, and the
+//   message runs as a turn of its own.
+// - An interrupted reply is not in the rollout at all, only turn_aborted.
+// - The screen: "Worked for 6s • 2:09 PM" under a finished reply, list items
+//   drawn as "• item", "← for agents · ? for shortcuts" under the input line.
+//   A folder never opened shows the input line for a moment and then "Trust
+//   this folder?" (a menu).
 //
 // The rollout (~/.codex/sessions/YYYY/MM/DD/rollout-*-<id>.jsonl) is turned
 // into records of the shape transcript::Store reads, so the chat view, the
@@ -136,6 +159,19 @@ pub struct Translator {
   last: Option<String>,
   model: String,
   titled: bool,
+  /// Calls that only poll a command still running (`wait`, an empty
+  /// write_stdin): not shown, and what they return is that command's output.
+  /// The value is the call the output belongs to.
+  polls: std::collections::HashMap<String, Option<String>>,
+  /// A running script's cell id -> the call that started it.
+  cells: std::collections::HashMap<String, String>,
+  /// A pty session a poll reads -> the call whose command it is.
+  sessions: std::collections::HashMap<String, String>,
+  /// The last call that ran a shell command: the owner of a pty session the
+  /// first time it is polled (nothing in the rollout names it).
+  last_run: Option<String>,
+  /// The output shown so far for a call whose command is still running.
+  outputs: std::collections::HashMap<String, String>,
 }
 
 // Context Codex hands the model as a user message: the environment, the
@@ -143,6 +179,267 @@ pub struct Translator {
 fn injected(text: &str) -> bool {
   let t = text.trim_start();
   t.starts_with('<') || t.starts_with("# AGENTS.md") || t.starts_with("# Context from my IDE")
+}
+
+/// The wrapper Codex puts around an attached image, as the text parts right
+/// before and after the image part: `<image name=[Image #1] path="...">` and
+/// `</image>`. Only there: the same text typed by the person is theirs.
+fn image_wrapper(content: &[Value], i: usize) -> bool {
+  let is_image = |j: Option<usize>| j.and_then(|j| content.get(j)).and_then(|c| c.get("type")).and_then(Value::as_str) == Some("input_image");
+  let t = content[i].get("text").and_then(Value::as_str).unwrap_or("").trim();
+  (t.starts_with("<image name=[Image #") && t.ends_with('>') && is_image(Some(i + 1))) || (t == "</image>" && is_image(i.checked_sub(1)))
+}
+
+/// What the person sent in a user message: its text and how many images.
+/// None when none of it is theirs. 0.172 says who wrote each part; without
+/// that, a message that begins as injected context is taken for one.
+pub(crate) fn user_parts(p: &Value) -> Option<(String, usize)> {
+  let content = p.get("content").and_then(Value::as_array)?;
+  let meta = p.pointer("/internal_chat_message_metadata_passthrough/content_item_metadata").and_then(Value::as_array);
+  let mut texts: Vec<&str> = Vec::new();
+  let mut images = 0;
+  for (i, c) in content.iter().enumerate() {
+    // Who wrote this part, when the rollout says (it can say for some parts
+    // and not for others: each part is judged on what is known of it).
+    let who = meta.and_then(|m| m.get(i)).and_then(|m| m.pointer("/provenance/type")).and_then(Value::as_str);
+    if who.is_some_and(|w| w != "user") {
+      continue;
+    }
+    match c.get("type").and_then(Value::as_str) {
+      Some("input_image") => images += 1,
+      Some("input_text") => {
+        let t = c.get("text").and_then(Value::as_str).unwrap_or("");
+        if image_wrapper(content, i) || (who.is_none() && injected(t)) {
+          continue;
+        }
+        texts.push(t);
+      }
+      _ => {}
+    }
+  }
+  let text = texts.join("\n");
+  (!text.trim().is_empty() || images > 0).then_some((text, images))
+}
+
+/// A JavaScript string literal starting at `s` (", ' or `): its value, as
+/// the script would have it when it runs. None for one whose value cannot be
+/// told from the text (a template with `${...}` in it, a broken escape):
+/// the caller then shows the script itself rather than a guess.
+fn js_string(s: &str) -> Option<String> {
+  let mut it = s.chars().peekable();
+  let q = it.next().filter(|c| matches!(c, '"' | '\'' | '`'))?;
+  let mut out = String::new();
+  let hex = |it: &mut std::iter::Peekable<std::str::Chars>, n: usize| -> Option<u32> {
+    let h: String = it.by_ref().take(n).collect();
+    (h.len() == n).then(|| u32::from_str_radix(&h, 16).ok()).flatten()
+  };
+  while let Some(c) = it.next() {
+    match c {
+      '\\' => match it.next()? {
+        'n' => out.push('\n'),
+        't' => out.push('\t'),
+        'r' => out.push('\r'),
+        'b' => out.push('\u{8}'),
+        'f' => out.push('\u{c}'),
+        'v' => out.push('\u{b}'),
+        '0' if !it.peek().is_some_and(|c| c.is_ascii_digit()) => out.push('\0'),
+        'x' => out.push(char::from_u32(hex(&mut it, 2)?)?),
+        'u' => {
+          let code = if it.peek() == Some(&'{') {
+            it.next();
+            let h: String = it.by_ref().take_while(|c| *c != '}').collect();
+            u32::from_str_radix(&h, 16).ok()?
+          } else {
+            let hi = hex(&mut it, 4)?;
+            if (0xD800..0xDC00).contains(&hi) {
+              // A surrogate pair: the low half follows as its own escape.
+              if it.next() != Some('\\') || it.next() != Some('u') {
+                return None;
+              }
+              let lo = hex(&mut it, 4)?;
+              if !(0xDC00..0xE000).contains(&lo) {
+                return None;
+              }
+              0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00)
+            } else {
+              hi
+            }
+          };
+          out.push(char::from_u32(code)?);
+        }
+        '\n' => {}
+        other => out.push(other),
+      },
+      '$' if q == '`' && it.peek() == Some(&'{') => return None,
+      c if c == q => return Some(out),
+      c => out.push(c),
+    }
+  }
+  None
+}
+
+/// What is given for `key:` in a script, every time it appears: the string,
+/// or None where it is not a string that can be read (a variable, a
+/// template with a value put into it).
+fn js_values(script: &str, key: &str) -> Vec<Option<String>> {
+  let re = regex::Regex::new(&format!(r"\b{key}\s*:\s*")).unwrap();
+  re.find_iter(script).map(|m| js_string(&script[m.end()..])).collect()
+}
+
+/// Every `key:` of the script as a string, or None if any is not readable.
+fn js_all(script: &str, key: &str) -> Option<Vec<String>> {
+  js_values(script, key).into_iter().collect()
+}
+
+/// The object literal a script hands a tool, starting at `{`, as JSON:
+/// `{path:"/w",n:1}` is {"path":"/w","n":1}. None for anything that is not
+/// plain data (a variable, a call, a spread).
+fn js_object(s: &str) -> Option<Value> {
+  let mut json = String::new();
+  let mut depth = 0usize;
+  let mut i = 0;
+  while i < s.len() {
+    let c = s[i..].chars().next()?;
+    match c {
+      '"' | '\'' | '`' => {
+        let v = js_string(&s[i..])?;
+        // The literal's own length: to its closing quote, escapes skipped.
+        let mut j = i + c.len_utf8();
+        let mut esc = false;
+        for (k, ch) in s[j..].char_indices() {
+          if esc {
+            esc = false;
+          } else if ch == '\\' {
+            esc = true;
+          } else if ch == c {
+            j += k + ch.len_utf8();
+            break;
+          }
+        }
+        json.push_str(&serde_json::to_string(&v).ok()?);
+        i = j;
+        continue;
+      }
+      '{' | '[' => depth += 1,
+      '}' | ']' => {
+        depth = depth.checked_sub(1)?;
+        // A trailing comma is fine in JS and not in JSON.
+        let kept = json.trim_end().trim_end_matches(',').len();
+        json.truncate(kept);
+        json.push(c);
+        i += 1;
+        if depth == 0 {
+          return serde_json::from_str(&json).ok();
+        }
+        continue;
+      }
+      c if c.is_ascii_alphabetic() || c == '_' || c == '$' => {
+        let word: String = s[i..].chars().take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_' || *ch == '$').collect();
+        let after = s[i + word.len()..].trim_start();
+        if after.starts_with(':') {
+          json.push_str(&format!("\"{word}\""));
+        } else if matches!(word.as_str(), "true" | "false" | "null") {
+          json.push_str(&word);
+        } else {
+          return None;
+        }
+        i += word.len();
+        continue;
+      }
+      _ => {}
+    }
+    json.push(c);
+    i += c.len_utf8();
+  }
+  None
+}
+
+/// A code mode script, as the one thing the chat shows for it.
+#[derive(Debug, PartialEq)]
+enum Script {
+  /// Only asks a running command for more output: the pty session it
+  /// reads, when the script names one.
+  Poll(Option<String>),
+  Tool(String, Value),
+}
+
+fn script_call(name: &str, raw: &str) -> Script {
+  static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+  let re = RE.get_or_init(|| regex::Regex::new(r"\btools\.([A-Za-z0-9_]+)\s*\(").unwrap());
+  let calls: Vec<(&str, usize)> = re.captures_iter(raw).map(|c| (c.get(1).unwrap().as_str(), c.get(0).unwrap().end())).collect();
+  let whole = || Script::Tool(name.into(), json!({ "code": raw }));
+  let Some(&(first, after)) = calls.first() else {
+    // No tool at all: the model looking up which tools it has.
+    if raw.contains("ALL_TOOLS") {
+      return Script::Tool("ToolSearch".into(), json!({ "query": js_regex(raw).unwrap_or_default() }));
+    }
+    return whole();
+  };
+  // The commands it runs, whatever else it does around them.
+  let count = |name: &str| calls.iter().filter(|(n, _)| *n == name).count();
+  if count("exec_command") > 0 {
+    // Every command readable, or the script as it is: a command shown
+    // must be the command that ran.
+    return match js_all(raw, "cmd").filter(|c| c.len() == count("exec_command")) {
+      Some(cmds) => Script::Tool("Bash".into(), json!({ "command": cmds.join("\n") })),
+      None => whole(),
+    };
+  }
+  if calls.iter().all(|(n, _)| *n == "write_stdin") {
+    // What was typed into the running command. Nothing typed (chars: "",
+    // said outright) is a poll; anything not readable is shown as it is.
+    let Some(typed) = js_all(raw, "chars").filter(|c| c.len() == calls.len()) else { return whole() };
+    if typed.iter().all(String::is_empty) {
+      static SESSION: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+      let re = SESSION.get_or_init(|| regex::Regex::new(r"\bsession_id\s*:\s*(\d+)").unwrap());
+      return Script::Poll(re.captures(raw).map(|c| c[1].to_string()));
+    }
+    return Script::Tool("Bash".into(), json!({ "command": typed.concat(), "description": "stdin" }));
+  }
+  match first {
+    "apply_patch" => match js_string(raw[after..].trim_start()) {
+      Some(patch) => {
+        let (n, i) = tool_call("apply_patch", &Value::String(patch));
+        Script::Tool(n, i)
+      }
+      None => whole(),
+    },
+    "web__run" => {
+      if let Some(q) = js_values(raw, "q").into_iter().flatten().next() {
+        Script::Tool("WebSearch".into(), json!({ "query": q }))
+      } else if let Some(u) = js_values(raw, "ref_id").into_iter().flatten().next() {
+        Script::Tool("WebFetch".into(), json!({ "url": u }))
+      } else {
+        whole()
+      }
+    }
+    // An MCP tool: its own name and what it was given (the script itself
+    // when that is more than plain data).
+    other if other.starts_with("mcp__") => {
+      let given = raw[after..].trim_start();
+      let input = if given.starts_with(')') { Some(json!({})) } else { js_object(given) };
+      Script::Tool(other.into(), input.unwrap_or_else(|| json!({ "code": raw })))
+    }
+    _ => whole(),
+  }
+}
+
+/// The first regular expression literal of a script (`/riven.*echo/i`).
+fn js_regex(raw: &str) -> Option<String> {
+  static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+  let re = RE.get_or_init(|| regex::Regex::new(r"[(=,>]\s*/((?:[^/\\\n]|\\.)+)/[a-z]*\.").unwrap());
+  re.captures(raw).map(|c| c[1].to_string())
+}
+
+/// A script's output without the line code mode puts before it. Returns the
+/// cell the script still runs in, if it does.
+fn script_output(text: &str) -> (String, Option<String>) {
+  static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+  let re = RE.get_or_init(|| regex::Regex::new(r"\AScript (?:running with cell ID (\w+)|[^\n]*)\nWall time [^\n]*\n(?:Output:\n)?").unwrap());
+  match re.captures(text) {
+    Some(c) => (text[c.get(0).unwrap().end()..].to_string(), c.get(1).map(|m| m.as_str().to_string())),
+    None => (text.to_string(), None),
+  }
 }
 
 fn content_text(content: &Value, kinds: &[&str]) -> String {
@@ -177,14 +474,11 @@ fn output_text(v: &Value) -> String {
 pub fn tool_call(name: &str, input: &Value) -> (String, Value) {
   let raw = input.as_str().unwrap_or("");
   if name == "exec" || name == "code" {
-    // Code mode: a script calling tools. The command it runs, if it is one.
-    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let re = RE.get_or_init(|| regex::Regex::new(r#"exec_command\(\s*\{\s*cmd\s*:\s*"((?:[^"\\]|\\.)*)""#).unwrap());
-    if let Some(c) = re.captures(raw) {
-      let cmd = serde_json::from_str::<String>(&format!("\"{}\"", &c[1])).unwrap_or_else(|_| c[1].to_string());
-      return ("Bash".into(), json!({ "command": cmd }));
-    }
-    return (name.into(), json!({ "code": raw }));
+    // Code mode: a script calling tools.
+    return match script_call(name, raw) {
+      Script::Tool(n, i) => (n, i),
+      Script::Poll(_) => (name.into(), json!({ "code": raw })),
+    };
   }
   if name == "apply_patch" {
     let patch = raw.to_string();
@@ -246,14 +540,7 @@ impl Translator {
         let role = p.get("role").and_then(Value::as_str).unwrap_or("");
         let content = p.get("content").cloned().unwrap_or(Value::Null);
         if role == "user" {
-          let text = content_text(&content, &["input_text"]);
-          if injected(&text) {
-            return out;
-          }
-          let images = content.as_array().map(|c| c.iter().filter(|x| x.get("type").and_then(Value::as_str) == Some("input_image")).count()).unwrap_or(0);
-          if text.trim().is_empty() && images == 0 {
-            return out;
-          }
+          let Some((text, images)) = user_parts(&p) else { return out };
           let mut blocks = vec![json!({ "type": "text", "text": text })];
           blocks.extend((0..images).map(|_| json!({ "type": "image" })));
           // Codex names a conversation by its first message (no AI title).
@@ -282,13 +569,57 @@ impl Translator {
       ("response_item", "function_call" | "custom_tool_call" | "local_shell_call") => {
         let name = p.get("name").and_then(Value::as_str).unwrap_or(if pty == "local_shell_call" { "local_shell" } else { "tool" });
         let input = p.get("arguments").or_else(|| p.get("input")).or_else(|| p.get("action")).cloned().unwrap_or(Value::Null);
-        let (name, input) = tool_call(name, &input);
         let call = p.get("call_id").and_then(Value::as_str).unwrap_or("").to_string();
+        // A poll of a command still running is not a step of its own.
+        // Only one whose command is known: output put under another call's
+        // card would be a wrong record, so a poll that cannot be placed stays
+        // a step of its own.
+        let owner = if name == "wait" {
+          let cell = serde_json::from_str::<Value>(input.as_str().unwrap_or("")).ok().and_then(|a| a.get("cell_id").map(|c| c.as_str().map(str::to_string).unwrap_or_else(|| c.to_string())));
+          cell.and_then(|c| self.cells.get(&c).cloned())
+        } else if let (true, Script::Poll(Some(session))) = (matches!(name, "exec" | "code"), script_call(name, input.as_str().unwrap_or(""))) {
+          match self.sessions.get(&session).cloned() {
+            Some(o) => Some(o),
+            None => {
+              let o = self.last_run.clone();
+              if let Some(o) = &o {
+                self.sessions.insert(session, o.clone());
+              }
+              o
+            }
+          }
+        } else {
+          None
+        };
+        if let Some(owner) = owner {
+          self.polls.insert(call, Some(owner));
+          return out;
+        }
+        let (name, input) = tool_call(name, &input);
+        if name == "Bash" {
+          self.last_run = Some(call.clone());
+        }
         out.push(self.rec(json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "id": call, "name": name, "input": input }] } })));
       }
       ("response_item", "function_call_output" | "custom_tool_call_output") => {
         let call = p.get("call_id").and_then(Value::as_str).unwrap_or("").to_string();
-        let text = output_text(p.get("output").unwrap_or(&Value::Null));
+        let (text, cell) = script_output(&output_text(p.get("output").unwrap_or(&Value::Null)));
+        let (call, text) = match self.polls.remove(&call) {
+          // What a poll returns is more of its command's output.
+          Some(owner) => {
+            let Some(owner) = owner.filter(|_| !text.trim().is_empty()) else { return out };
+            let all = self.outputs.entry(owner.clone()).or_default();
+            all.push_str(&text);
+            (owner, all.clone())
+          }
+          None => {
+            if let Some(cell) = cell {
+              self.cells.insert(cell, call.clone());
+              self.outputs.insert(call.clone(), text.clone());
+            }
+            (call, text)
+          }
+        };
         out.push(self.rec(json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": call, "content": text }] } })));
       }
       ("token_usage_record", _) => {
@@ -305,6 +636,11 @@ impl Translator {
         out.push(self.rec(json!({ "type": "assistant", "message": { "id": id, "model": self.model, "content": [], "usage": usage } })));
       }
       ("event_msg", "task_complete") => {
+        self.polls.clear();
+        self.cells.clear();
+        self.sessions.clear();
+        self.outputs.clear();
+        self.last_run = None;
         let ms = p.get("duration_ms").and_then(Value::as_u64).unwrap_or(0);
         out.push(self.rec(json!({ "type": "system", "subtype": "turn_duration", "durationMs": ms })));
       }
@@ -364,6 +700,123 @@ pub fn blocked(screen: &str) -> Option<&'static str> {
   None
 }
 
+/// The scrollback as it stood when a slash command was typed: how many
+/// echoes of it there were (the command on a line of its own), and the last
+/// written lines above the input line, which this run's echo comes right
+/// under.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct EchoMark {
+  count: usize,
+  above: Vec<String>,
+}
+
+/// How many lines say where the echo has to stand.
+const ABOVE: usize = 3;
+
+fn written_before<'a>(lines: &[&'a str], end: usize) -> Vec<&'a str> {
+  let mut out: Vec<&str> = lines[..end].iter().rev().map(|l| l.trim()).filter(|l| !l.is_empty()).take(ABOVE).collect();
+  out.reverse();
+  out
+}
+
+pub fn echo_mark(text: &str, cmd: &str) -> EchoMark {
+  let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+  let count = lines.iter().filter(|l| l.trim() == cmd).count();
+  let input = (0..lines.len()).rev().find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]));
+  let above = input.map(|i| written_before(&lines, i).into_iter().map(str::to_string).collect()).unwrap_or_default();
+  EchoMark { count, above }
+}
+
+/// What a slash command printed: the lines between its echo ("/status" on a
+/// line of its own) and the input line. `text` is the scrollback, `before`
+/// its echo_mark when the command was typed. None while this run's echo or
+/// the input line is not there, when the command opened something instead,
+/// or when a turn began.
+///
+/// This run's echo: there are more echoes than there were. The scrollback
+/// holds a fixed number of lines, so once it is full a new echo can come in
+/// as the oldest goes out and the count stands still; then, and only then,
+/// the last echo is this run's if it stands right under the lines that were
+/// last above the input line. (The lines after the echo are no sign of a
+/// run: a resize lays the old output out again.)
+pub fn command_output(text: &str, cmd: &str, before: &EchoMark) -> Option<String> {
+  if !has_input_box(text) {
+    return None;
+  }
+  {
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    let last = lines.iter().rposition(|l| l.trim() == cmd)?;
+    let count = lines.iter().filter(|l| l.trim() == cmd).count();
+    let full = lines.len() >= crate::services::pty::MODEL_SCROLLBACK;
+    let under = !before.above.is_empty() && written_before(&lines, last) == before.above;
+    if !(count > before.count || (full && count == before.count && under)) {
+      return None;
+    }
+  }
+  let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+  let input = (0..lines.len()).rev().find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]))?;
+  let echo = lines[..input].iter().rposition(|l| l.trim() == cmd)?;
+  let body = &lines[echo + 1..input];
+  if body.iter().any(|l| l.starts_with(PROMPT) || l.starts_with('•')) {
+    return None;
+  }
+  let text = body.iter().map(|l| l.strip_prefix("  ").unwrap_or(l)).collect::<Vec<_>>().join("\n").trim().to_string();
+  (!text.is_empty()).then_some(text)
+}
+
+/// The lower part of a reply whose first line has run off the top of the
+/// screen: the indented lines under the prompt Codex keeps on the top row,
+/// down to where the reply ends. None when the reply's "• " line is still
+/// shown (extract reads those).
+///
+/// MEASURED on Codex 0.172 (the app's log, 2026-12-08), a 30-paragraph
+/// answer on 50 rows: the top row stays "› <the prompt>", the reply scrolls
+/// under it, and while it is written it is not in the scrollback (50 lines
+/// held), so once its first line is gone there is no place left to read the
+/// whole of it from.
+pub fn extract_tail(screen: &str) -> Option<Vec<String>> {
+  let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+  let input = (0..lines.len()).rev().find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]))?;
+  let region = &lines[..input];
+  let start = region.iter().rposition(|l| l.starts_with(PROMPT)).map(|i| i + 1).unwrap_or(0);
+  let mut out: Vec<String> = Vec::new();
+  for l in &region[start..] {
+    let indent = l.len() - l.trim_start().len();
+    if !l.trim().is_empty() && (indent < 2 || l.trim_start().starts_with('└')) {
+      // A "• " line under the prompt: the reply starts on the screen, or
+      // this is a tool's block. Not a tail either way.
+      return None;
+    }
+    out.push(l.strip_prefix("  ").unwrap_or(l).to_string());
+  }
+  while out.last().is_some_and(|l| l.trim().is_empty() || is_clock(l.trim()) || l.trim().starts_with("Worked for ")) {
+    out.pop();
+  }
+  list_marks(&mut out);
+  let first = out.iter().position(|l| !l.trim().is_empty())?;
+  Some(out.split_off(first))
+}
+
+/// How many of the last lines read are not held to: the TUI is still laying
+/// them out (same log: a paragraph drawn before the blank line above it,
+/// the one before it a tick later).
+const UNSETTLED: usize = 3;
+
+/// `prev` (the reply as read so far) carried on with `tail` (extract_tail):
+/// the tail's first line is found in `prev`, the written lines after it
+/// have to be the same ones, and what the tail has beyond `prev` is added.
+/// Blank lines are not compared (they are drawn in late). None when the two
+/// do not overlap by two settled lines, or do not agree where they overlap.
+pub fn continue_reply(prev: &str, tail: &[String]) -> Option<String> {
+  let lines: Vec<&str> = prev.lines().map(str::trim_end).collect();
+  let had: Vec<(usize, &str)> = lines.iter().copied().enumerate().filter(|(_, l)| !l.trim().is_empty()).collect();
+  let new: Vec<&str> = tail.iter().map(|l| l.trim_end()).filter(|l| !l.trim().is_empty()).collect();
+  let settled = had.len().checked_sub(UNSETTLED)?;
+  let first = *new.first()?;
+  let at = (0..settled).rev().find(|&i| had[i].1 == first && settled - i >= 2 && (i..settled).all(|j| new.get(j - i) == Some(&had[j].1)))?;
+  Some(lines[..had[at].0].iter().copied().chain(tail.iter().map(String::as_str)).collect::<Vec<_>>().join("\n"))
+}
+
 fn is_tool_line(rest: &str) -> bool {
   ["Ran ", "Running ", "Working", "Explored", "Exploring", "Edited ", "Editing ", "Read ", "Searched ", "Added ", "Deleted ", "Updated ", "Waited", "Called ", "Calling "]
     .iter()
@@ -391,12 +844,27 @@ pub fn extract(screen: &str) -> Option<String> {
     }
     out.push(l.strip_prefix("  ").unwrap_or(l).to_string());
   }
-  // The time stamp Codex prints under a finished reply.
-  while out.last().is_some_and(|l| l.trim().is_empty() || is_clock(l.trim())) {
+  // The time stamp Codex prints under a finished reply ("3:20 PM", or
+  // "Worked for 6s • 2:09 PM" since 0.172).
+  while out.last().is_some_and(|l| l.trim().is_empty() || is_clock(l.trim()) || l.trim().starts_with("Worked for ")) {
     out.pop();
   }
+  // A list item is drawn "• item": as markdown again, so the preview reads
+  // as a list (and not as one run-on paragraph) before the transcript lands.
+  list_marks(&mut out);
   let text = out.join("\n").trim().to_string();
   (!text.is_empty()).then_some(text)
+}
+
+/// "• item" back to "- item" (extract and extract_tail both: the lines of
+/// one are matched against the other's).
+fn list_marks(out: &mut [String]) {
+  for l in out {
+    let indent = l.len() - l.trim_start().len();
+    if let Some(rest) = l.trim_start().strip_prefix("• ").or_else(|| l.trim_start().strip_prefix("◦ ")) {
+      *l = format!("{}- {rest}", " ".repeat(indent));
+    }
+  }
 }
 
 fn is_clock(s: &str) -> bool {
@@ -482,6 +950,129 @@ mod tests {
     assert_eq!(crate::services::clichat::transcript::last_reply(&items[..5]).as_deref(), Some("Created it."));
   }
 
+  // Shapes copied from a 0.172 rollout (2026-12-08), text shortened.
+  #[test]
+  fn an_attached_image_keeps_its_message() {
+    let line = r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<image name=[Image #1] path=\"/tmp/a.png\">"},{"type":"input_image","image_url":"data:x"},{"type":"input_text","text":"</image>"},{"type":"input_text","text":"look at this [Image #1]"}],"internal_chat_message_metadata_passthrough":{"content_item_metadata":[{"provenance":{"type":"user"}},{"provenance":{"type":"user"}},{"provenance":{"type":"user"}},{"provenance":{"type":"user"}}]}}}"#;
+    let mut st = Store::default();
+    for r in Translator::default().translate(line) {
+      st.ingest(&r);
+    }
+    assert!(matches!(&st.branch()[..], [Item::User { text, images: 1, .. }] if text == "look at this [Image #1]"));
+  }
+
+  #[test]
+  fn who_wrote_a_part_decides_not_how_it_begins() {
+    let msg = |text: &str, who: &str| {
+      json!({ "type": "response_item", "payload": { "type": "message", "role": "user", "content": [{ "type": "input_text", "text": text }], "internal_chat_message_metadata_passthrough": { "content_item_metadata": [{ "provenance": { "type": who } }] } } }).to_string()
+    };
+    let shown = |line: String| !Translator::default().translate(&line).is_empty();
+    assert!(shown(msg("<button>fix this</button>", "user")));
+    assert!(!shown(msg("<turn_aborted>\nThe user interrupted</turn_aborted>", "harness")));
+    assert!(!shown(msg("plain but from the harness", "harness")));
+    // The image wrapper is one only around an image: typed, it is a message.
+    assert!(shown(msg("<image name=[Image #1] path=\"a.png\">", "user")));
+    assert!(shown(msg("<image href=\"a.png\"></image>", "user")));
+    // No word on who wrote a part: the old rule for that part.
+    let bare = |text: &str| json!({ "type": "response_item", "payload": { "type": "message", "role": "user", "content": [{ "type": "input_text", "text": text }], "internal_chat_message_metadata_passthrough": { "content_item_metadata": [] } } }).to_string();
+    assert!(!shown(bare("<environment_context>x</environment_context>")));
+    assert!(shown(bare("fix the build")));
+  }
+
+  #[test]
+  fn scripts() {
+    let bash = |raw: &str| match script_call("exec", raw) {
+      Script::Tool(n, i) if n == "Bash" => i["command"].as_str().unwrap_or("").to_string(),
+      other => format!("{other:?}"),
+    };
+    // A template literal, with a heredoc in it.
+    assert_eq!(bash("text(await tools.exec_command({cmd:`python3 - <<'PY'\nprint(\\`x\\`)\nPY`}))"), "python3 - <<'PY'\nprint(`x`)\nPY");
+    assert_eq!(bash(r#"text((await tools.exec_command({cmd:"ls -a \"a b\""})).output)"#), "ls -a \"a b\"");
+    // Several at once: every command, whatever runs beside them.
+    assert_eq!(bash(r#"await Promise.all([tools.exec_command({cmd:"head a"}).then(r=>text(r.output)),tools.web__run({open:[{ref_id:"https://x.dev"}]}),tools.exec_command({cmd:"ls"})])"#), "head a\nls");
+    assert_eq!(script_call("exec", r#"text(await tools.write_stdin({session_id:53837,chars:"",yield_time_ms:1000}))"#), Script::Poll(Some("53837".into())));
+    // What cannot be read is shown as written, never as a guess: input from
+    // a variable is not "nothing typed", a template with a value in it is
+    // not the command that ran.
+    assert!(matches!(script_call("exec", "tools.write_stdin({session_id:id,chars:answer})"), Script::Tool(n, i) if n == "exec" && i.get("code").is_some()));
+    assert!(matches!(script_call("exec", "tools.exec_command({cmd:`rm ${dir}/x`})"), Script::Tool(n, _) if n == "exec"));
+    assert_eq!(js_string(r#""\x41\u{1F600}\uD83D\uDE00\0""#).as_deref(), Some("A😀😀\0"));
+    assert_eq!(js_string("`a${b}`"), None);
+    assert_eq!(bash(r#"text(await tools.write_stdin({session_id:1,chars:"y\n"}))"#), "y\n");
+    assert_eq!(script_call("exec", r#"text(await tools.web__run({search_query:[{q:"codex skills"}]}))"#), Script::Tool("WebSearch".into(), json!({ "query": "codex skills" })));
+    assert_eq!(script_call("exec", r#"tools.web__run({open:[{ref_id:"https://x.dev/a"}]})"#), Script::Tool("WebFetch".into(), json!({ "url": "https://x.dev/a" })));
+    assert!(matches!(script_call("exec", r#"text((await tools.mcp__riven__riven_open_workspace({path:"/w"})))"#), Script::Tool(n, _) if n == "mcp__riven__riven_open_workspace"));
+    assert!(matches!(script_call("exec", "tools.apply_patch(\"*** Begin Patch\\n*** Update File: a.rs\\n@@\\n-x\\n+y\\n*** End Patch\")"), Script::Tool(n, i) if n == "Edit" && i["file_path"] == "a.rs"));
+    assert!(matches!(script_call("exec", "text(1 + 1)"), Script::Tool(n, _) if n == "exec"));
+    // As 0.172 wrote it in the live probe: an MCP tool with what it was given.
+    assert_eq!(
+      script_call("exec", "const r = await tools.mcp__riven__riven_echo({text:\"riven-mcp-ok\"});\ntext(r);"),
+      Script::Tool("mcp__riven__riven_echo".into(), json!({ "text": "riven-mcp-ok" }))
+    );
+    assert_eq!(script_call("exec", "text(await tools.mcp__riven__riven_agents())"), Script::Tool("mcp__riven__riven_agents".into(), json!({})));
+    assert_eq!(js_object("{a:'x',b:[1,2,],c:{d:true,},}) rest"), Some(json!({ "a": "x", "b": [1, 2], "c": { "d": true } })));
+    assert_eq!(js_object("{a:`multi\nline`, \"quoted key\": null}"), Some(json!({ "a": "multi\nline", "quoted key": null })));
+    // A template with a value put into it is not a value that can be shown.
+    assert!(matches!(script_call("exec", "tools.mcp__x__y({path:`/repo/${name}`})"), Script::Tool(_, i) if i.get("code").is_some()));
+    // Not plain data: the script stays what is shown.
+    assert!(matches!(script_call("exec", "tools.mcp__x__y({path:dir})"), Script::Tool(_, i) if i.get("code").is_some()));
+    // The model looking for a tool.
+    assert_eq!(
+      script_call("exec", "const hits = ALL_TOOLS.filter(x => /riven.*echo|echo.*riven/i.test(x.name)); text(JSON.stringify(hits))"),
+      Script::Tool("ToolSearch".into(), json!({ "query": "riven.*echo|echo.*riven" }))
+    );
+  }
+
+  // npm run dev, as 0.172 recorded it: the script outlives its call and is
+  // polled; the polls are not steps, and what they return is its output.
+  #[test]
+  fn a_running_command_and_its_polls_are_one_step() {
+    let lines = [
+      r#"{"type":"response_item","payload":{"type":"custom_tool_call","call_id":"c1","name":"exec","input":"text(await tools.exec_command({cmd:\"npm run dev\"}))"}}"#,
+      r#"{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c1","output":[{"type":"input_text","text":"Script running with cell ID 42\nWall time 1.0 seconds\nOutput:\n"},{"type":"input_text","text":"starting\n"}]}}"#,
+      r#"{"type":"response_item","payload":{"type":"function_call","name":"wait","arguments":"{\"cell_id\":\"42\",\"yield_time_ms\":1000}","call_id":"w1"}}"#,
+      r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"w1","output":"Script running with cell ID 42\nWall time 1.0 seconds\nOutput:\n"}}"#,
+      r#"{"type":"response_item","payload":{"type":"function_call","name":"wait","arguments":"{\"cell_id\":\"42\"}","call_id":"w2"}}"#,
+      r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"w2","output":"Script completed\nWall time 9.0 seconds\nOutput:\nready on :3000\n"}}"#,
+      r#"{"type":"response_item","payload":{"type":"custom_tool_call","call_id":"c2","name":"exec","input":"text(await tools.write_stdin({session_id:7,chars:\"\"}))"}}"#,
+      r#"{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c2","output":[{"type":"input_text","text":"Script completed\nWall time 0.1 seconds\nOutput:\n"}]}}"#,
+      // Another tool runs, then session 7 is polled again: still c1's
+      // output, not the patch's.
+      r#"{"type":"response_item","payload":{"type":"custom_tool_call","call_id":"p1","name":"apply_patch","input":"*** Begin Patch\n*** Add File: a.txt\n+x\n*** End Patch"}}"#,
+      r#"{"type":"response_item","payload":{"type":"custom_tool_call","call_id":"c3","name":"exec","input":"text(await tools.write_stdin({session_id:7,chars:\"\"}))"}}"#,
+      r#"{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c3","output":[{"type":"input_text","text":"Script completed\nWall time 0.1 seconds\nOutput:\nlate line\n"}]}}"#,
+      // A cell nobody started here: a step of its own.
+      r#"{"type":"response_item","payload":{"type":"function_call","name":"wait","arguments":"{\"cell_id\":\"99\"}","call_id":"w9"}}"#,
+    ];
+    let mut tr = Translator::default();
+    let mut st = Store::default();
+    for l in lines {
+      for r in tr.translate(l) {
+        st.ingest(&r);
+      }
+    }
+    let seen: Vec<String> = st
+      .branch()
+      .iter()
+      .map(|i| match i {
+        Item::Tool { name, input, .. } => format!("tool:{name}:{}", input["command"].as_str().unwrap_or("")),
+        Item::ToolResult { tool_id, text, .. } => format!("result:{tool_id}:{text}"),
+        other => format!("{other:?}"),
+      })
+      .collect();
+    assert_eq!(
+      seen,
+      vec![
+        "tool:Bash:npm run dev",
+        "result:c1:starting\n",
+        "result:c1:starting\nready on :3000\n",
+        "tool:Edit:",
+        "result:c1:starting\nready on :3000\nlate line\n",
+        "tool:wait:",
+      ]
+    );
+  }
+
   #[test]
   fn tool_calls() {
     let (n, i) = tool_call("apply_patch", &json!("*** Begin Patch\n*** Update File: src/a.rs\n@@\n-x\n+y\n*** End Patch"));
@@ -546,5 +1137,81 @@ mod tests {
     assert_eq!(blocked("Sign in with ChatGPT"), Some("login"));
     let working = "› hi\n\n• Working (3s • esc to interrupt)\n\n› Ask Codex to do anything\n  ? for shortcuts";
     assert_eq!(extract(working), None);
+    // 0.172: list items drawn as bullets, "Worked for" under the reply, a
+    // new line under the input.
+    let listed = "› hi\n\n• Explored\n  └ Read a.txt\n\n• • a.txt contained “hello”.\n  • The directory had two entries.\n\n  Rivers wander\n\n  Worked for 6s • 2:09 PM\n\n› Ask Codex to do anything\n\n  GPT-5.6-Luna low · /w · Inspect files\n  ← for agents · ? for shortcuts";
+    assert!(has_input_box(listed));
+    assert_eq!(extract(listed).as_deref(), Some("- a.txt contained “hello”.\n- The directory had two entries.\n\nRivers wander"));
+    // What /status printed (0.172), and commands that print nothing to read.
+    let status = "  >_ OpenAI Codex (v0.172.0)\n\n/status\n\n  Model:        GPT-5.6-Luna\n  Weekly limit: 99% left\n\n› Ask Codex to do anything\n\n  GPT-5.6-Luna low · /w\n  ← for agents · ? for shortcuts";
+    assert_eq!(command_output(status, "/status", &EchoMark::default()).as_deref(), Some("Model:        GPT-5.6-Luna\nWeekly limit: 99% left"));
+    assert_eq!(command_output(status, "/mcp", &EchoMark::default()), None);
+    // The screen still shows the last run: this run's echo is not there yet.
+    assert_eq!(command_output(status, "/status", &echo_mark(status, "/status")), None);
+    // The scrollback was full: an old echo went out as this one came in, so
+    // the count stands still. This run's echo is the one right under what
+    // was last above the input line when it was typed.
+    let was = format!("{}/status\n\n  old output\n\n• An answer\n  to something\n\n› Ask Codex to do anything\n  ? for shortcuts", "old line\n".repeat(crate::services::pty::MODEL_SCROLLBACK));
+    let mark = echo_mark(&was, "/status");
+    assert_eq!((mark.count, mark.above.len()), (1, 3));
+    let ran = format!("{}  old output\n\n• An answer\n  to something\n\n/status\n\n  new output\n\n› Ask Codex to do anything\n  ? for shortcuts", "old line\n".repeat(crate::services::pty::MODEL_SCROLLBACK));
+    assert_eq!(command_output(&ran, "/status", &mark).as_deref(), Some("new output"));
+    // The old echo with the screen under it laid out again is not a run,
+    // full scrollback or not.
+    let redrawn = was.replace("  to something", "  to\n  something");
+    assert_eq!(command_output(&redrawn, "/status", &mark), None);
+    assert_eq!(command_output(&was, "/status", &mark), None);
+    // A reply longer than the screen: its "• " line is gone, the rest is read
+    // from under the prompt on the top row and joined to what was read before.
+    let off = "› Write thirty paragraphs\n \n  Second, two.\n \n  Third, three.\n \n  Fourth, four.\n  Fifth, five.\n \n  Sixth, six is being wri\n\n› Ask Codex to do anything\n  ? for shortcuts";
+    assert_eq!(extract(off), None);
+    let tail = extract_tail(off).unwrap();
+    assert_eq!(tail.first().map(String::as_str), Some("Second, two."));
+    assert_eq!(tail.last().map(String::as_str), Some("Sixth, six is being wri"));
+    // The lines still being laid out (a blank line not drawn yet, the last
+    // one half written) are taken from the screen as they are now.
+    let prev = "First, one.\n\nSecond, two.\n\nThird, three.\n\nFourth, four.\n\nFifth, five.\nSixth, s";
+    assert_eq!(continue_reply(prev, &tail).as_deref(), Some("First, one.\n\nSecond, two.\n\nThird, three.\n\nFourth, four.\nFifth, five.\n\nSixth, six is being wri"));
+    // Not the same text where they overlap, or too little in common: not joined.
+    assert_eq!(continue_reply("First.\n\nSecond, two.\n\nThird, other.\n\nFourth, four.\n\nFifth, five.\n\nSixth", &tail), None);
+    assert_eq!(continue_reply("Second, two.\nx\ny\nz", &tail), None);
+    // A list longer than the screen: its items read as extract reads them.
+    let items = extract_tail("› List\n\n    • one\n    • two\n    • three\n    • four\n    • five\n    • six\n\n› Ask Codex to do anything\n  ? for shortcuts").unwrap();
+    assert_eq!(continue_reply("Items:\n\n  - one\n  - two\n  - three\n  - four\n  - fi", &items).as_deref(), Some("Items:\n\n  - one\n  - two\n  - three\n  - four\n  - five\n  - six"));
+    // The first line still on the screen: that is extract's.
+    assert_eq!(extract_tail("› Hi\n\n• A reply\n  more\n\n› Ask Codex to do anything\n  ? for shortcuts"), None);
+    assert_eq!(command_output("/compact\n\n• Context compacted · 4s\n\n› Ask Codex to do anything\n  ? for shortcuts", "/compact", &EchoMark::default()), None);
+    // Longer than the screen: the echo is in the scrollback.
+    let long = format!("/mcp\n{}\n\n› Ask Codex to do anything\n  ? for shortcuts", (0..80).map(|i| format!("  • server {i}")).collect::<Vec<_>>().join("\n"));
+    assert_eq!(command_output(&long, "/mcp", &EchoMark::default()).map(|t| t.lines().count()), Some(80));
+    // Two columns, Codex's MCP approval as the probe saw it.
+    let mut m = crate::services::clichat::preview::menu("  Allow the riven MCP server to run tool \"riven_echo\"?\n\n  › 1. Allow                   Run the tool and continue\n    2. Allow for this session  Run the tool and remember this choice for this session\n    3. Cancel                  Cancel this tool call\n  enter to submit | esc to cancel").unwrap();
+    crate::services::clichat::preview::two_columns(&mut m);
+    assert_eq!(m.options[1].label, "Allow for this session (Run the tool and remember this choice for this session)");
+    // A run of spaces that is not a column is left alone.
+    let mut plain = crate::services::clichat::preview::menu("› 1. Yes,   proceed\n  2. No   thanks, not now\n\n  Press enter to confirm").unwrap();
+    crate::services::clichat::preview::two_columns(&mut plain);
+    assert_eq!(plain.options[0].label, "Yes,   proceed");
+    use crate::services::mcp::{asks_first, is_riven_tool};
+    assert!(is_riven_tool("mcp__riven__riven_api_request") && !is_riven_tool("mcp__other__riven_agents") && !is_riven_tool("mcp__rivenx__riven_agents"));
+    let none = serde_json::json!({});
+    for free in ["riven_ask_agent", "riven_note_write", "riven_browser_read", "riven_db_query", "riven_open_panel", "riven_screenshot"] {
+      assert!(!asks_first(free, &none), "{free}");
+    }
+    // Outside riven, or a file written: asked about. So is a tool nobody listed.
+    for asked in ["riven_api_request", "riven_browser_eval", "riven_browser_click", "riven_browser_fill", "riven_browser_open", "riven_open_browser", "riven_browser_go", "riven_doc_write", "riven_note_save_file", "riven_note_new_thing", "riven_new_tool"] {
+      assert!(asks_first(asked, &none), "{asked}");
+    }
+    // A terminal's command is the page's to ask about (it shows the command).
+    assert!(!asks_first("riven_open_panel", &serde_json::json!({ "kind": "terminal", "command": "claude" })));
+    // Not a string: the page still reads it as a URL.
+    assert!(asks_first("riven_open_panel", &serde_json::json!({ "kind": "browser", "url": ["https://a.b"] })));
+    assert!(asks_first("riven_screenshot", &serde_json::json!({ "url": 1 })) && !asks_first("riven_screenshot", &serde_json::json!({ "url": null })));
+    assert!(asks_first("riven_open_panel", &serde_json::json!({ "kind": "browser", "url": "https://a.b" })));
+    assert!(!asks_first("riven_open_panel", &serde_json::json!({ "kind": "chat", "agent": "codex", "message": "hi", "command": " " })));
+    assert!(asks_first("riven_screenshot", &serde_json::json!({ "url": "https://a.b" })));
+    let trust = "  Folder access\n  /w\n\n  Trust this folder? Codex can read, edit, and run files here.\n\n› 1. Trust and continue\n  2. Back to Agent Command Center\n\n  enter continue · esc back";
+    assert!(!has_input_box(trust));
+    assert_eq!(crate::services::clichat::preview::menu(trust).unwrap().options[0].label, "Trust and continue");
   }
 }

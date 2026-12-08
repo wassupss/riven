@@ -28,8 +28,8 @@ function commonPrefixLength(a: string, b: string): number {
 
 /**
  * The part of `target` that should be visible now. `target` normally only grows;
- * when it is rewritten (the screen heuristic can change earlier text) the shown
- * text snaps back to the common prefix and drains forward again. `null` clears it.
+ * when it is rewritten the shown text goes back to the common prefix, or, when
+ * the two barely agree, keeps its length and drains forward. `null` clears it.
  */
 export function useDrainedText(target: string | null, onTick?: () => void): string {
   const [shown, setShown] = useState('')
@@ -49,7 +49,20 @@ export function useDrainedText(target: string | null, onTick?: () => void): stri
       setShown('')
       return
     }
-    if (!goal.startsWith(s.shown)) s.shown = goal.slice(0, commonPrefixLength(goal, s.shown))
+    if (!goal.startsWith(s.shown)) {
+      // Rewritten. A small change near the end (the screen heuristic redrew a
+      // line) goes back to where the two agree. A different rendering of the
+      // same reply does not: Codex's preview is read off its screen, where
+      // markdown is already drawn ("• item" for "- item", no backticks), so the
+      // transcript's copy differs from the first character and going back
+      // typed the whole answer out a second time. Keep what was revealed.
+      // Only for a text at least as long as what is shown: a shorter one is
+      // not the same reply in another rendering, and putting all of it up in
+      // one frame would be a jump of its own.
+      const same = commonPrefixLength(goal, s.shown)
+      const rerendered = same < s.shown.length * 0.6 && goal.length >= s.shown.length
+      s.shown = goal.slice(0, rerendered ? s.shown.length : same)
+    }
     const now = performance.now()
     if (goal.length > s.len) {
       // Learn the input rate from the gap since the previous arrival (EMA, 0.7/0.3).

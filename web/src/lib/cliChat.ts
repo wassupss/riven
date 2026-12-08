@@ -231,7 +231,14 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
     case 'settle':
       return { ...m, preview: null, previewHides: [] }
     case 'sent':
-      return { ...m, pending: [...m.pending, { id: e.id, text: e.text }] }
+      // What a slash command printed (/status) is about the moment it ran:
+      // once the conversation moves on it goes, or it came back after the
+      // next answer looking like the state of things now.
+      return {
+        ...m,
+        pending: [...m.pending, { id: e.id, text: e.text }],
+        notices: m.notices.some((n) => n.level === 'output') ? m.notices.filter((n) => n.level !== 'output') : m.notices
+      }
     case 'preview':
       if (m.preview === e.text) return m
       // A new streamed message: whatever the old one left hidden goes back in order.
@@ -448,7 +455,7 @@ export function toolSummary(name: string, input: unknown): string {
   const raw =
     name === 'Bash'
       ? pick('command')
-      : pick('file_path', 'notebook_path', 'path', 'pattern', 'url', 'query', 'description', 'prompt', 'command')
+      : pick('file_path', 'notebook_path', 'path', 'pattern', 'url', 'query', 'description', 'prompt', 'command', 'code')
   const line = raw.split('\n')[0]
   return line.length > 140 ? `${line.slice(0, 140)}…` : line
 }
@@ -642,6 +649,16 @@ export function lineDiff(before: string, after: string): string {
   return out.join('\n')
 }
 
+/** A Codex patch as diff lines: "*** Begin/End Patch" dropped, each file named once. */
+export function patchBody(patch: string): string {
+  return patch
+    .split('\n')
+    .filter((l) => !/^\*\*\* (Begin|End) Patch\s*$/.test(l))
+    .map((l) => l.replace(/^\*\*\* (Update|Add|Delete) File: (.*)$/, (_m, how: string, file: string) => `@@ ${how.toLowerCase()} ${file}`))
+    .join('\n')
+    .trim()
+}
+
 /** The code a tool row shows: an edit's diff, a command, a file's content. */
 export function toolCode(name: string, input: unknown): { code: string; diff: boolean; path: string | null } | null {
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
@@ -649,7 +666,9 @@ export function toolCode(name: string, input: unknown): { code: string; diff: bo
   const path = str('file_path') || str('notebook_path') || null
   switch (name) {
     case 'Edit':
-      return 'old_string' in o ? { code: lineDiff(str('old_string'), str('new_string')), diff: true, path } : null
+      if ('old_string' in o) return { code: lineDiff(str('old_string'), str('new_string')), diff: true, path }
+      // Codex's apply_patch: the patch is the diff already, minus its envelope.
+      return str('patch') ? { code: patchBody(str('patch')), diff: true, path } : null
     case 'MultiEdit': {
       const edits = Array.isArray(o.edits) ? (o.edits as Record<string, unknown>[]) : []
       const body = edits.map((e) => lineDiff(str('old_string', e), str('new_string', e))).join('\n')
@@ -661,6 +680,11 @@ export function toolCode(name: string, input: unknown): { code: string; diff: bo
       return str('new_source') ? { code: str('new_source'), diff: false, path } : null
     case 'Bash':
       return str('command') ? { code: str('command'), diff: false, path: null } : null
+    // A Codex script riven could not read as one command (what it runs is
+    // worked out as it runs): the script itself.
+    case 'exec':
+    case 'code':
+      return str('code') ? { code: str('code'), diff: false, path: null } : null
     default:
       return null
   }

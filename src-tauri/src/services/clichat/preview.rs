@@ -274,6 +274,35 @@ fn numbered_menu(screen: &str) -> Option<Menu> {
   Some(Menu { title: title_above(&lines[..start]), options, selected })
 }
 
+/// Codex sets some menus in two columns ("Allow            Run the tool and
+/// continue": its MCP approval, its model list): the first is the choice, the
+/// second explains it. Reworded "Allow (Run the tool and continue)", only
+/// when every row has its second column starting at the same place, so text
+/// that merely has a run of spaces in it is left as it is. Codex's menus
+/// only: the caller says which CLI this is.
+pub fn two_columns(menu: &mut Menu) {
+  // Where the second column starts: after the first run of three spaces or
+  // more in any row (the longest choice is only two spaces from it).
+  let start = |l: &str| -> Option<usize> {
+    let gap = l.find("   ")?;
+    Some(l[..l.len() - l[gap..].trim_start().len()].chars().count())
+  };
+  let Some(col) = menu.options.iter().find_map(|o| start(&o.label)) else { return };
+  let split = |l: &str| -> Option<(String, String)> {
+    let c: Vec<char> = l.chars().collect();
+    let ok = col >= 3 && c.len() > col && c[col] != ' ' && c[col - 1] == ' ' && c[col - 2] == ' ' && c[0] != ' ';
+    ok.then(|| (c[..col].iter().collect::<String>().trim_end().to_string(), c[col..].iter().collect::<String>()))
+  };
+  let parts: Vec<Option<(String, String)>> = menu.options.iter().map(|o| split(&o.label)).collect();
+  if parts.iter().any(|p| p.as_ref().is_none_or(|(a, _)| a.is_empty())) {
+    return;
+  }
+  for (o, p) in menu.options.iter_mut().zip(parts) {
+    let (choice, why) = p.unwrap();
+    o.label = format!("{choice} ({why})");
+  }
+}
+
 /// Keys that move the highlight from `from` to `to` and pick it, typing
 /// `text` into the row first when it is a text option.
 pub fn menu_keys(from: usize, to: usize, text: Option<&str>) -> String {

@@ -38,7 +38,7 @@ use tauri::{AppHandle, Manager};
 /// How long riven waits on a tool call that needs a person (the confirm prompt). Agents
 /// are told to wait as long (MCP_TOOL_TIMEOUT, the server's `timeout`).
 pub const REQUEST_TIMEOUT_MS: u64 = 1_800_000;
-/// allowedTools entry so every riven tool auto-approves in a chat pane.
+/// (Which of them ask the person first: asks_first.)
 pub const TOOL_PREFIX: &str = "mcp__riven";
 
 const RELOADED: &str = "riven: the app reloaded before this could be answered \u{2014} ask again if you still need it.";
@@ -139,6 +139,77 @@ fn tool(name: &str) -> Option<&'static Tool> {
 }
 
 /// Tool names this build can service, as advertised to agents.
+/// riven's tools that act inside riven and nowhere else (panes, notes, other
+/// agents, reading a page or a table): the ones an agent may call without the
+/// person being asked. Each by name, no families: a tool added later is asked
+/// about until it is put here on purpose. riven_db_execute is here because it
+/// asks for itself, with the SQL (db_call).
+fn stays_inside(name: &str) -> bool {
+  const NAMES: &[&str] = &[
+    "open_file", "panels", "open_panel", "close_panel", "workspaces", "open_workspace", "add_root", "remove_root", "screenshot",
+    "browser_tab", "browser_state", "browser_read", "browser_wait", "browser_scroll", "browser_logs",
+    "agents", "ask_agent", "ask_agents", "start_pipeline",
+    "db_connections", "db_browse", "db_describe", "db_query", "db_execute",
+    "goal_start", "goal_state", "goal_post", "goal_round", "goal_finish",
+    "group_add_agent", "group_remove_agent", "group_broadcast", "group_delete",
+    "team_tasks", "team_update",
+    "note_list", "note_read", "note_write", "note_append",
+  ];
+  name.strip_prefix("riven_").is_some_and(|n| NAMES.contains(&n))
+}
+
+/// Whether this call waits for the person's word first. Everything that
+/// reaches outside riven or writes a file does: an HTTP request, a page
+/// opened or acted on in the browser (it carries the person's logins), a
+/// file written to the repository.
+///
+/// Asked HERE, where the tool runs, and not by the CLI's own permission
+/// prompt. MEASURED 2026-12-08 in the app: a Claude Code chat in auto mode
+/// ran riven_api_request with no prompt at all, because that mode never
+/// raises one; an agent in a terminal, or one that allowed the server for
+/// its session, is the same. The CLIs are told riven's tools need no prompt
+/// of theirs (is_riven_tool) so the person is asked once, not twice.
+pub fn asks_first(name: &str, args: &Value) -> bool {
+  // Given at all, whatever its type: the page turns a number or a list into
+  // text and uses it (mcpTools.ts `s`), so only a string counting here let a
+  // URL through unasked when it was sent as anything else.
+  let given = |k: &str| match args.get(k) {
+    None | Some(Value::Null) => false,
+    Some(Value::String(v)) => !v.trim().is_empty(),
+    Some(_) => true,
+  };
+  match name {
+    // A pane is riven's own; a URL loaded in it is not. A command for a new
+    // terminal is asked about by the page (mcpTools.ts openPanel), which
+    // shows the command and lets a known agent CLI start outright: asking
+    // here as well asked twice for one run.
+    "riven_open_panel" => given("url"),
+    "riven_screenshot" => given("url"),
+    _ => !stays_inside(name),
+  }
+}
+
+/// A tool of riven's server as a CLI names it ("mcp__riven__riven_agents").
+pub fn is_riven_tool(tool: &str) -> bool {
+  tool.strip_prefix(TOOL_PREFIX).is_some_and(|t| t.starts_with("__"))
+}
+
+const ALLOW: &str = "허용";
+
+/// What the person is shown under the question: what the tool was given.
+fn approval_detail(name: &str, args: &Value) -> String {
+  let detail = match name {
+    "riven_api_request" => format!(
+      "{} {}",
+      args.get("method").and_then(Value::as_str).unwrap_or("GET"),
+      args.get("url").and_then(Value::as_str).unwrap_or("")
+    ),
+    _ => args.to_string(),
+  };
+  let detail: String = if detail.chars().count() > 600 { detail.chars().take(600).chain("…".chars()).collect() } else { detail };
+  detail
+}
+
 pub fn implemented_tool_names() -> Vec<String> {
   catalog().tools.iter().filter(|t| t.implemented && t.advertised).map(|t| t.name.clone()).collect()
 }
@@ -518,6 +589,13 @@ fn api_call(args: &Value, call: &Call) -> Option<String> {
 // One tools/call. None: the client is gone, nothing to answer.
 fn call_tool(name: &str, args: &Value, cwd: Option<&str>, pane: Option<&str>, call: &Call) -> Option<String> {
   let known = tool(name);
+  if known.is_some_and(|t| t.implemented) && asks_first(name, args) {
+    let ask = json!({ "title": format!("에이전트의 {name} 실행을 허용할까요?"), "question": approval_detail(name, args), "options": [ALLOW, "거부"] });
+    let answer = page_call("confirm", &ask, cwd, pane, None, call)?;
+    if answer != ALLOW {
+      return Some(format!("not run: the user did not approve {name} ({}).", if answer.is_empty() { "no answer" } else { &answer }));
+    }
+  }
   if name == "riven_api_request" {
     return api_call(args, call);
   }

@@ -8,7 +8,7 @@ import { rosterFor } from '../../../state/roster'
 import { getSettings } from '../../../state/settings'
 import { scrollWithin } from '../../../lib/scrollWithin'
 import ScheduleControl from '../chatkit/Schedule'
-import { DEFAULT_SLASH, menuCommands, slashDesc, slashMatches } from '../chatkit/slash'
+import { CODEX_SLASH, DEFAULT_SLASH, menuCommands, slashDesc, slashMatches } from '../chatkit/slash'
 import { CliNote } from './Note'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -221,7 +221,7 @@ const Composer = forwardRef<
       .catch(() => {})
   }, [slashOn, cli, cwd, configDir])
   const native = cli === 'codex' ? ['resume', 'model', 'config'] : ['resume', 'mcp', 'model', 'config']
-  const slash = slashOn && !mentionOpen ? slashMatches(input, menuCommands(cli === 'codex' ? [] : sessionCommands, native)) : []
+  const slash = slashOn && !mentionOpen ? slashMatches(input, menuCommands(cli === 'codex' ? [...CODEX_SLASH] : sessionCommands, native)) : []
   const slashOpen = slash.length > 0
   const si = Math.min(slashIndex, Math.max(0, slash.length - 1))
   const lang = getSettings().language
@@ -354,7 +354,7 @@ const Composer = forwardRef<
               }}
             >
               <span className="slash-name">/{c}</span>
-              <span className="slash-desc">{slashDesc(c, lang)}</span>
+              <span className="slash-desc">{slashDesc(c, lang, cli)}</span>
             </button>
           ))}
         </div>
