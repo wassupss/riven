@@ -13,7 +13,7 @@ import { BlockedNotice, MenuCard, PermissionCard, QuestionCard } from './clichat
 import Composer, { type ComposerHandle, type Outgoing } from './clichat/Composer'
 import { CODEX_MODES, MODE_KEY, CliControls } from './clichat/Header'
 import { useClaudeCatalog } from '../../state/modelCatalog'
-import { modelLabel, modelsFor, pinnedModels } from '../../lib/models'
+import { codexModelLabel, modelLabel, modelsFor, pinnedModels } from '../../lib/models'
 import SessionPicker from './clichat/SessionPicker'
 import { getAgentStatus, resolveAgent, setAgentStatus, useAgents, type AgentController } from '../../state/agents'
 import { markPaneSeen, rosterFor, useRoster, type RosterEntry } from '../../state/roster'
@@ -259,6 +259,10 @@ export default function CliChatPanel({
     const el = scrollRef.current
     if (el && atBottom.current) el.scrollTop = el.scrollHeight
   }, [])
+  // A note under the conversation (what /mcp printed) is new content too.
+  useEffect(() => {
+    followBottom()
+  }, [model.notices, followBottom])
   // The reply in flight: streamed text drawn out toward the transcript's text (the tail of the last turn).
   const livePreview = model.preview ? (
     <LivePreview
@@ -478,7 +482,7 @@ export default function CliChatPanel({
   // What the phone sees and changes: the same choices as the header.
   const catalog = useClaudeCatalog(cli === 'codex' ? undefined : configDir)
   const models = cli === 'codex' ? modelsFor('codex') : [...modelsFor('claude'), ...pinnedModels(catalog).map((p) => p.value)]
-  const labelOf = (v: string): string => (cli === 'codex' ? v : modelLabel(v, catalog))
+  const labelOf = (v: string): string => (cli === 'codex' ? codexModelLabel(v) : modelLabel(v, catalog))
   const remoteRef = useRef<NonNullable<AgentController['remote']>>(null!)
   remoteRef.current = {
     info: () => ({
@@ -566,8 +570,14 @@ export default function CliChatPanel({
 
   const lastNotice = model.notices[model.notices.length - 1]
   const inTerminal = state.terminal && !state.dead
+  // 'output': what a Codex slash command printed (/status, /mcp). It is on
+  // the CLI's screen only, never in the transcript, so it is shown as a note
+  // until the next message, and for longer than a passing warning.
   const showNotice =
-    lastNotice && (lastNotice.level === 'error' || lastNotice.level === 'update' || lastNotice.level === 'unsent') && Date.now() - lastNotice.at < 60_000
+    lastNotice &&
+    (lastNotice.level === 'output'
+      ? Date.now() - lastNotice.at < 600_000 && !state.busy
+      : (lastNotice.level === 'error' || lastNotice.level === 'update' || lastNotice.level === 'unsent') && Date.now() - lastNotice.at < 60_000)
 
   return (
     <div
@@ -656,7 +666,7 @@ export default function CliChatPanel({
                 {t('chat.loadEarlier', { n: turns.length - limit })}
               </button>
             )}
-            {turns.length === 0 && !model.preview && <div className="cli-chat-empty">{t('clichat.empty')}</div>}
+            {turns.length === 0 && !model.preview && <div className="cli-chat-empty">{t('clichat.empty', { cli })}</div>}
             {shown.map((turn, i) => (
               <TurnView
                 key={turn.key}
@@ -720,7 +730,7 @@ export default function CliChatPanel({
               </CliNote>
             )}
             {showNotice && (
-              <CliNote level={lastNotice.level}>
+              <CliNote level={lastNotice.level} className={lastNotice.level === 'output' ? 'shrink-0 overflow-x-auto overflow-y-hidden whitespace-pre font-mono text-[11px]' : undefined}>
                 {lastNotice.level === 'update' ? t('clichat.updated') : lastNotice.level === 'unsent' ? t('clichat.unsent') : lastNotice.text}
               </CliNote>
             )}

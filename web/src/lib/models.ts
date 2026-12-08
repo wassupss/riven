@@ -8,17 +8,39 @@
 export type Cli = 'claude' | 'codex'
 
 export const CLAUDE_MODELS = ['default', 'fable', 'opus', 'sonnet', 'haiku']
-// Codex's own ids (from its app-server model/list). "default" is the account's.
-export const CODEX_MODELS = ['default', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5']
+// Codex's own ids. "default" is the account's. This list is only what is
+// offered until Codex's own list has been read (setCodexModels): its models
+// change with every release and by plan, and a list written here went stale
+// (it still offered gpt-5.5 when the picker had moved on to the 6 family).
+export const CODEX_MODELS = ['default', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-terra', 'gpt-6-luna']
+
+let codexModels: string[] = CODEX_MODELS
+const codexLabels = new Map<string, string>()
+
+/** What Codex's model picker lists on this machine (usage:codex reads it). */
+export function setCodexModels(list: Array<{ value: string; label: string }> | null | undefined): void {
+  if (!list?.length) return
+  codexModels = ['default', ...list.map((m) => m.value).filter((v) => v !== 'default')]
+  codexLabels.clear()
+  for (const m of list) codexLabels.set(m.value, m.label)
+}
+
+/** Codex's name for one of its models ("GPT-6.2-Sol"), or the id itself. */
+export function codexModelLabel(value: string): string {
+  return codexLabels.get(value) ?? value
+}
 
 export function modelsFor(cli: Cli | string | null | undefined): string[] {
-  return cli === 'codex' ? CODEX_MODELS : CLAUDE_MODELS
+  return cli === 'codex' ? codexModels : CLAUDE_MODELS
 }
 
 /** A model picked for one CLI means nothing to the other: fall back to default. */
 export function modelForCli(model: string | null | undefined, cli: Cli): string {
   const m = model ?? 'default'
   if (modelsFor(cli).includes(m)) return m
+  // A Codex model picked earlier that the list no longer shows (or that was
+  // set before the list was read) is still Codex's to accept or refuse.
+  if (cli === 'codex' && /^(gpt|codex|o\d)[\w.-]*$/.test(m)) return m
   // A version pinned from the catalog ("claude-opus-5") is a Claude model too.
   if (cli === 'claude' && isPinnedClaude(m)) return m
   return 'default'

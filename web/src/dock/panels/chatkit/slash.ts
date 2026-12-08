@@ -48,6 +48,19 @@ export const DEFAULT_SLASH = [
 export const NATIVE_SLASH = ['resume', 'mcp', 'model', 'config'] as const
 
 
+// Codex's own commands that work from a chat (measured on 0.172): they run a
+// turn (/review, /init), act on the conversation (/compact) or print
+// something the chat shows as a note (/status, /mcp). Its other commands open
+// screens of the TUI (/diff is a pager, /keymap, /hooks): those are for the
+// terminal view.
+export const CODEX_SLASH = ['compact', 'review', 'init', 'status', 'mcp'] as const
+export const CODEX_SLASH_DESC: Record<string, { ko: string; en: string }> = {
+  init: { ko: 'AGENTS.md 생성', en: 'Create an AGENTS.md' },
+  review: { ko: '현재 변경 사항 리뷰', en: 'Review my current changes' },
+  status: { ko: '모델·권한·계정·한도 보기', en: 'Model, permissions, account and limits' },
+  mcp: { ko: '연결된 MCP 서버 보기', en: 'Connected MCP servers' }
+}
+
 /** The menu's commands: riven's own first, then the session's (deduped). */
 export function menuCommands(session: string[], native: readonly string[] = NATIVE_SLASH): string[] {
   return [...native, ...session.filter((c) => !native.includes(c))]
@@ -67,8 +80,8 @@ export function nativeCommand(text: string, native: readonly string[] = NATIVE_S
 }
 
 /** A command's description in the UI language ('' for one riven does not know). */
-export function slashDesc(name: string, lang: string): string {
-  const d = SLASH_DESC[name]
+export function slashDesc(name: string, lang: string, cli: 'claude' | 'codex' = 'claude'): string {
+  const d = (cli === 'codex' ? CODEX_SLASH_DESC[name] : undefined) ?? SLASH_DESC[name]
   return d ? (lang === 'ko' ? d.ko : d.en) : ''
 }
 

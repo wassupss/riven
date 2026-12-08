@@ -4,9 +4,12 @@ import {
   useUsage,
   resetIn,
   used,
-  usedColor,
   remaining,
-  remainingColor,
+  toneOf,
+  tightestLimit,
+  hasUsage,
+  oddWindowDays,
+  sessionHours,
   fmtTokens,
   type AccountUsage,
   type PlanLimit
@@ -18,17 +21,15 @@ import { useT } from '../i18n'
 type T = ReturnType<typeof useT>
 
 // One number per window, and it means the same thing everywhere: the status bar
-// and this list both follow the "used / left" setting. The popover used to show
-// "65%" left under a status bar that said "35%" used, with nothing saying which.
-function pctOf(l: PlanLimit, showUsed: boolean): { v: number; color: string } {
-  const v = showUsed ? used(l) : remaining(l)
-  return { v, color: showUsed ? usedColor(v) : remainingColor(v) }
-}
+// and this list both follow the "used / left" setting.
+const pctOf = (l: PlanLimit, showUsed: boolean): number => (showUsed ? used(l) : remaining(l))
 
 function pctText(v: number, showUsed: boolean, t: T): string {
   return showUsed ? t('usage.usedPct', { n: v }) : t('usage.leftPct', { n: v })
 }
 
+// One plan window on two lines: what it is, how long it runs and when it
+// starts over on the left, the number on the right; the bar beneath.
 function Window({
   name,
   span,
@@ -42,21 +43,19 @@ function Window({
   showUsed: boolean
   t: T
 }): JSX.Element {
-  const { v, color } = pctOf(l, showUsed)
+  const v = pctOf(l, showUsed)
   const reset = resetIn(l.resetsAt)
+  const when = [span, reset ? t('usage.resetIn', { t: reset }) : ''].filter(Boolean).join(' · ')
   return (
-    <div className="usage-win">
+    <div className={`usage-win tone-${toneOf(l)}`}>
       <div className="usage-win-top">
         <span className="usage-win-name">{name}</span>
-        <span className="usage-win-span">{span}</span>
-        <span className="usage-win-pct" style={{ color }}>
-          {pctText(v, showUsed, t)}
-        </span>
+        <span className="usage-win-when">{when}</span>
+        <span className="usage-win-pct">{pctText(v, showUsed, t)}</span>
       </div>
       <div className="usage-limit-track">
-        <div className="usage-limit-fill" style={{ width: `${v}%`, background: color }} />
+        <div className="usage-limit-fill" style={{ width: `${v}%` }} />
       </div>
-      {reset && <div className="usage-win-reset">{t('usage.resetIn', { t: reset })}</div>}
     </div>
   )
 }
@@ -70,9 +69,10 @@ function modelLabel(m: string): string {
 // Usage per account.
 //
 // Usage belongs to whichever ACCOUNT ran the agent, so a single set of bars is a
-// lie as soon as a second account exists: the workspace you are looking at may be
-// pinned to a different Claude login than the global default. The current
-// workspace's account opens by default; the rest fold to a one-line summary.
+// lie as soon as a second account exists. Claude Code and Codex are separate
+// budgets and both are read out in full. Only a second Claude login makes the
+// list fold: then the one this workspace runs as (and Codex) start open and the
+// other logins are a one-line summary.
 export default function UsageAccounts(): JSX.Element | null {
   const t = useT()
   const accounts = useUsage((s) => s.accounts)
@@ -81,7 +81,8 @@ export default function UsageAccounts(): JSX.Element | null {
   const globalId = useSettings((s) => s.settings.claudeProfileId)
   const showUsed = useSettings((s) => s.settings.usageShowUsed)
   const activeWs = useSession((s) => s.activeWorkspace)
-  const [openId, setOpenId] = useState<string | null>(null)
+  // What the person folded or unfolded by hand; the rest follow the default.
+  const [toggled, setToggled] = useState<Record<string, boolean>>({})
 
   // Rows come from SETTINGS (reactive), data is looked up by id. Deriving the row
   // list from the fetched data instead made accounts appear late: the first fetch
@@ -95,67 +96,69 @@ export default function UsageAccounts(): JSX.Element | null {
   if (accounts.some((a) => a.cli === 'codex')) all.push({ id: 'codex', cli: 'codex', label: '' })
   // An account with nothing to report is a row that only says "none". Still
   // loading is different — that row stays so it can fill in.
-  const hasData = (a: AccountUsage | undefined): boolean =>
-    !a || !!a.limits?.session || !!a.limits?.weekly || (a.today?.totalTokens ?? 0) > 0
-  const withData = all.filter((r) => hasData(byId.get(r.id)))
+  const withData = all.filter((r) => !byId.has(r.id) || hasUsage(byId.get(r.id)))
   const rows = withData.length ? withData : all.slice(0, 1)
   if (!rows.length) return null
 
   // The account this workspace's agents actually run as (workspace override
   // first, then the global default, then the single implicit login).
-  const currentId = (activeWs && byWs[activeWs]) || globalId || 'claude'
-  const known = rows.some((r) => r.id === currentId)
-  const open = openId ?? (known ? currentId : rows[0].id)
-  const foldable = rows.length > 1
+  const claudeRows = rows.filter((r) => r.cli === 'claude')
+  const wanted = (activeWs && byWs[activeWs]) || globalId || 'claude'
+  const currentId = claudeRows.some((r) => r.id === wanted) ? wanted : claudeRows[0]?.id
+  const foldable = claudeRows.length > 1
+  const isOpen = (row: Row): boolean =>
+    !foldable || (toggled[row.id] ?? (row.cli === 'codex' || row.id === currentId))
 
   const title = (cli: 'claude' | 'codex'): string =>
     cli === 'codex' ? t('usage.cli.codex') : t('usage.cli.claude')
 
-  // A folded row still answers "how much, for which agent" in words.
+  // A folded row still answers "how much" with its tightest window.
   const summary = (a: AccountUsage | undefined): JSX.Element => {
-    if (!a) return <span className="usage-acc-sum dim">{t('settings.account.aiChecking')}</span>
-    const l = a.limits?.session ?? a.limits?.weekly
-    if (l) {
-      const { v, color } = pctOf(l, showUsed)
-      return (
-        <span className="usage-acc-sum" style={{ color }}>
-          {pctText(v, showUsed, t)}
-        </span>
-      )
-    }
-    return <span className="usage-acc-sum dim">{fmtTokens(a.today?.totalTokens ?? 0)}</span>
+    if (!a) return <span className="usage-acc-sum">{t('settings.account.aiChecking')}</span>
+    const l = tightestLimit(a)
+    if (l) return <span className={`usage-acc-sum tone-${toneOf(l)}`}>{pctText(pctOf(l, showUsed), showUsed, t)}</span>
+    return <span className="usage-acc-sum">{t('usage.tokens', { n: fmtTokens(a.today?.totalTokens ?? 0) })}</span>
   }
 
   return (
     <div className="usage-accs">
       {rows.map((row) => {
         const a = byId.get(row.id)
-        const isOpen = !foldable || row.id === open
+        const open = isOpen(row)
         const today = a?.today && a.today.totalTokens > 0 ? a.today : null
         const models = today ? [...today.perModel].sort((x, y) => y.cost - x.cost || y.input - x.input) : []
-        const codexDays = Math.round((a?.codexWindowMinutes ?? 0) / 1440)
+        const days = oddWindowDays(a)
+        const head = (
+          <>
+            {foldable && <ChevronRight size={12} className="usage-acc-chev" />}
+            <span className="usage-acc-name">{title(row.cli)}</span>
+            {/* The account name only matters once there are several to tell apart. */}
+            {row.cli === 'claude' && profiles.length > 1 && row.label && (
+              <span className="usage-acc-sub">{row.label}</span>
+            )}
+            {foldable && row.id === currentId && <span className="usage-acc-here">{t('usage.thisWorkspace')}</span>}
+            {(!open || !a) && summary(a)}
+          </>
+        )
         return (
-          <section className={`usage-acc${isOpen ? ' open' : ''}`} key={row.id}>
-            <button
-              className={`usage-acc-head${foldable ? '' : ' static'}`}
-              onClick={() => foldable && setOpenId(isOpen ? '' : row.id)}
-              aria-expanded={isOpen}
-            >
-              {foldable && <ChevronRight size={12} className="usage-acc-chev" />}
-              <span className="usage-acc-name">{title(row.cli)}</span>
-              {/* The account name only matters once there are several to tell apart. */}
-              {row.cli === 'claude' && profiles.length > 1 && row.label && (
-                <span className="usage-acc-sub">{row.label}</span>
-              )}
-              {foldable && row.id === currentId && <span className="usage-acc-here">{t('usage.thisWorkspace')}</span>}
-              {!isOpen && summary(a)}
-            </button>
-            {isOpen && a && (
+          <section className={`usage-acc${open ? ' open' : ''}`} key={row.id}>
+            {foldable ? (
+              <button
+                className="usage-acc-head"
+                onClick={() => setToggled((s) => ({ ...s, [row.id]: !open }))}
+                aria-expanded={open}
+              >
+                {head}
+              </button>
+            ) : (
+              <div className="usage-acc-head static">{head}</div>
+            )}
+            {open && a && (
               <div className="usage-acc-body">
                 {a.limits?.session && (
                   <Window
                     name={t('usage.sessionShort')}
-                    span={t('usage.span5h')}
+                    span={t('usage.spanHours', { h: String(sessionHours(a)) })}
                     l={a.limits.session}
                     showUsed={showUsed}
                     t={t}
@@ -163,8 +166,8 @@ export default function UsageAccounts(): JSX.Element | null {
                 )}
                 {a.limits?.weekly && (
                   <Window
-                    name={row.cli === 'codex' && codexDays && codexDays !== 7 ? t('usage.windowShort') : t('usage.weeklyShort')}
-                    span={row.cli === 'codex' && codexDays ? t('usage.spanDays', { d: String(codexDays) }) : t('usage.span7d')}
+                    name={days ? t('usage.windowShort') : t('usage.weeklyShort')}
+                    span={days ? t('usage.spanDays', { d: String(days) }) : t('usage.span7d')}
                     l={a.limits.weekly}
                     showUsed={showUsed}
                     t={t}
@@ -184,14 +187,14 @@ export default function UsageAccounts(): JSX.Element | null {
                     <span>{t('usage.todayShort')}</span>
                     {today ? (
                       <span className="usage-today-total">
+                        <span>{t('usage.tokens', { n: fmtTokens(today.totalTokens) })}</span>
                         {/* Codex tokens are counted but not priced: its models
                             are not in riven's Claude rate table, so a dollar
                             figure would be made up. */}
                         {row.cli === 'claude' && <b>${today.totalCost.toFixed(2)}</b>}
-                        <span>{t('usage.tokens', { n: fmtTokens(today.totalTokens) })}</span>
                       </span>
                     ) : (
-                      <span className="usage-today-total dim">{t('usage.noneToday')}</span>
+                      <span className="usage-today-total">{t('usage.noneToday')}</span>
                     )}
                   </div>
                   {models.length > 1 &&

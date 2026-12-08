@@ -38,8 +38,8 @@ import { onTaskFinished, useChatWork, workCount, type LiveWork } from './chatWor
 import { nextRunOf, useJobs, type Job } from './jobs'
 import { runJob } from './jobRunner'
 import { claudeCatalog } from './modelCatalog'
-import { useUsage, type AccountUsage } from './usage'
-import { modelLabel, modelsFor } from '../lib/models'
+import { oddWindowDays, useUsage, type AccountUsage } from './usage'
+import { codexModelLabel, modelLabel, modelsFor } from '../lib/models'
 import { t } from '../i18n'
 import { attachTerms, dropTermDevice, handleTermMsg, pushTerms } from './remoteTerms'
 
@@ -441,7 +441,7 @@ function chatInfo(chatKey: string): ChatInfo | null {
     cli,
     model: pane.model || 'default',
     mode: pane.mode || 'default',
-    models: modelsFor(cli).map((v) => ({ value: v, label: cli === 'codex' ? v : modelLabel(v, catalog) })),
+    models: modelsFor(cli).map((v) => ({ value: v, label: cli === 'codex' ? codexModelLabel(v) : modelLabel(v, catalog) })),
     modes: MODES.map((value) => ({ value, label: modeLabel(value) })),
     busy: !!useRoster.getState().live[chatKey]?.busy
   }
@@ -566,7 +566,7 @@ function pushJobs(): void {
 // ---- usage -------------------------------------------------------------------
 
 function usageOf(a: AccountUsage): RemoteUsage {
-  const days = a.cli === 'codex' ? Math.round((a.codexWindowMinutes ?? 0) / 1440) : 0
+  const days = oddWindowDays(a)
   return {
     id: a.id,
     cli: a.cli,
@@ -575,7 +575,7 @@ function usageOf(a: AccountUsage): RemoteUsage {
     todayCost: a.cli === 'claude' && a.today ? a.today.totalCost : null,
     session: a.limits?.session ?? null,
     weekly: a.limits?.weekly ?? null,
-    ...(days && days !== 7 ? { windowDays: days } : {}),
+    ...(days ? { windowDays: days } : {}),
     ...(a.limits?.stale ? { stale: true } : {})
   }
 }

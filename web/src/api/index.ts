@@ -896,9 +896,14 @@ const api = {
       totalTokens: number
       // The part of totalTokens that was cached input (missing from older builds).
       cachedTokens?: number
-      primary: { usedPct: number; resetsAt: string | null } | null
-      primaryWindowMinutes: number | null
-      secondary: { usedPct: number; resetsAt: string | null } | null
+      // Told apart by length, not by Codex's slot: up to a day is the session.
+      session: { usedPct: number; resetsAt: string | null } | null
+      weekly: { usedPct: number; resetsAt: string | null } | null
+      weeklyWindowMinutes: number | null
+      // How long the short window really is (300 for five hours).
+      sessionWindowMinutes?: number | null
+      // What Codex's own model picker lists for this account, in its order.
+      models?: Array<{ value: string; label: string }>
     }> => ipcRenderer.invoke('usage:codex'),
     limits: (configDir?: string): Promise<{
       session: { usedPct: number; resetsAt: string | null } | null

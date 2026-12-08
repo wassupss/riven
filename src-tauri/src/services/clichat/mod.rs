@@ -78,6 +78,13 @@ const UNSENT_CHECK: Duration = Duration::from_millis(2500);
 const UNSENT_TRIES: u8 = 3;
 /// After a Stop hook with a message still queued in the CLI: how long its
 /// own turn has to show up in the transcript before the pane is idle.
+/// How long after a Codex slash command its output is read off the screen,
+/// and when to stop looking (it opened a menu, or printed nothing).
+/// How long another text has to stay on the screen, growing, before it
+/// takes the preview's place.
+const RIVAL_AFTER: Duration = Duration::from_millis(1000);
+const PRINT_SETTLE: Duration = Duration::from_millis(1200);
+const PRINT_GIVE_UP: Duration = Duration::from_secs(6);
 const HANDOFF_WAIT: Duration = Duration::from_millis(2500);
 /// A turn the transcript closed (turn_duration) whose Stop hook never came.
 const LOST_STOP: Duration = Duration::from_secs(3);
@@ -240,6 +247,9 @@ struct Sess {
   // What the screen showed when the real message landed: the same reply is
   // still on screen afterwards and must not come back as a preview.
   landed: Option<String>,
+  // Another text the screen has kept showing in place of the preview, and
+  // since when (see RIVAL_AFTER).
+  rival: Option<(String, Instant)>,
   // The reply in flight is in the transcript: its preview is no longer read from
   // the screen (it would only repeat the reply), until the next message is sent.
   reply_landed: bool,
@@ -266,6 +276,11 @@ struct Sess {
   /// When riven last interrupted a turn itself: Esc from the chat view, or a
   /// message pushed into a running turn ("send now").
   steered: Option<Instant>,
+  /// Codex: a slash command just typed, and when. What it prints (/status,
+  /// /mcp) is on the screen only: no hook, nothing in the rollout.
+  /// With how many echoes of it the screen already held, so an earlier run
+  /// of the same command is not taken for this one.
+  printed: Option<(Instant, String, codex::EchoMark)>,
   /// A message typed in whose turn has not been seen to start: when it was
   /// typed (or Enter last pressed), how it begins, and the Enters pressed since.
   unsent: Option<(Instant, String, u8)>,
@@ -321,6 +336,7 @@ impl Sess {
       stream: stream::Stream::default(),
       preview: None,
       landed: None,
+      rival: None,
       reply_landed: false,
       terminal: false,
       perms: Vec::new(),
@@ -337,6 +353,7 @@ impl Sess {
       agents_polled: now,
       typing: Arc::new(tokio::sync::Mutex::new(())),
       steered: None,
+      printed: None,
       unsent: None,
       turn_open: false,
       queued: 0,
@@ -748,6 +765,8 @@ async fn launch_env(key: &str, opts: &StartOpts) -> (HashMap<String, String>, Fl
   }
   let external = crate::services::agentcli::mcp::configured_mcp_servers(&opts.cwd, opts.config_dir.as_deref().filter(|d| !d.is_empty())).await;
   let base = crate::services::agentcli::allowed_base(&opts.tools_denied);
+  // riven's server as a whole: riven asks for its risky tools itself
+  // (mcp::asks_first), so the CLI need not ask a second time.
   let allowed = crate::services::agentcli::mcp::allowed_tools_value(&base, crate::services::mcp::TOOL_PREFIX, &external, &[]);
   (extras, Flags { mcp, prompt: prompt.is_some(), allowed: Some(allowed) })
 }
@@ -1063,7 +1082,10 @@ fn pump(st: &mut Sess) {
     }
     // A card is up for it (permission, question): the TUI's own copy of
     // the dialog is not a second menu.
-    let menu = if blocked.is_some() && st.perms.is_empty() { preview::menu(screen) } else { None };
+    let mut menu = if blocked.is_some() && st.perms.is_empty() { preview::menu(screen) } else { None };
+    if let (true, Some(m)) = (codex, menu.as_mut()) {
+      preview::two_columns(m);
+    }
     let ready = boxed && blocked.is_none();
     // Only while the box is the CLI's alone: idle, nothing of ours on its
     // way in, and the person not typing in the terminal view.
@@ -1075,6 +1097,23 @@ fn pump(st: &mut Sess) {
       st.menu = menu;
       st.suggestion = suggestion;
       emit_state(st);
+    }
+  }
+  // Codex: what a slash command printed, once the screen has settled on it.
+  // Read from the scrollback, not the visible rows: a long /mcp list pushes
+  // the command's own echo off the top. A turn that began (/review) or a
+  // menu that opened (/model) is not output: nothing to collect.
+  if let Some((at, cmd, before)) = st.printed.clone() {
+    if st.turn_open || st.menu.is_some() {
+      st.printed = None;
+    } else if at.elapsed() > PRINT_SETTLE {
+      let text = crate::services::pty::full_text(&st.key).and_then(|all| codex::command_output(&all, &cmd, &before));
+      if text.is_some() || at.elapsed() > PRINT_GIVE_UP {
+        st.printed = None;
+      }
+      if let Some(text) = text {
+        emit(&st.label, json!({ "key": st.key, "kind": "notice", "level": "output", "text": text }));
+      }
     }
   }
   // A message whose Enter the CLI did not take. A long paste is still being
@@ -1125,29 +1164,119 @@ fn pump(st: &mut Sess) {
   // 5. The reply in flight, for a CLI that does not send it (Codex): read
   // off the screen. With MessageDisplay it goes out from the hook itself.
   if st.busy && !st.stream.hooked() {
-    let from_screen = if st.reply_landed {
-      None
-    } else {
-      screen.as_deref().and_then(extract).filter(|t| st.landed.as_deref() != Some(t.as_str()))
-    };
-    let next = pick_preview(st.preview.as_deref(), from_screen);
+    // What the screen shows that is not the message that last landed (the
+    // same text, or more or less of it: the screen keeps showing it, and
+    // lays it out again as lines are added under it).
+    let landed = st.landed.clone();
+    let read = |t: &str| extract(t).filter(|t| !landed.as_deref().is_some_and(|l| shows_landed(l, t)));
+    let mut cand = screen.as_deref().and_then(read);
+    // A long answer runs off the top of the screen: its first line, the one
+    // it is found by, is gone, and the preview stood still until the whole
+    // answer landed. What is still shown carries on what was read before.
+    if cand.is_none() && st.codex.is_some() {
+      if let (Some(cur), Some(tail)) = (st.preview.as_deref(), screen.as_deref().and_then(codex::extract_tail)) {
+        cand = codex::continue_reply(cur, &tail);
+      }
+    }
+    // A turn is several messages: Codex says what it is about to do, runs
+    // its tools, then answers. One of them landing used to end the preview
+    // for the rest of the turn, so the answer itself, the long one, never
+    // streamed: the pane said "working" and then showed all of it at once.
+    // A different message on the screen after one landed is the next one.
+    if st.reply_landed && cand.is_some() && st.compacting.is_none() {
+      st.reply_landed = false;
+      st.preview = None;
+    }
+    let from_screen = if st.reply_landed { None } else { cand };
+    let next = pick_preview(st.preview.as_deref(), from_screen.clone());
     if next.is_some() {
+      st.rival = None;
       set_preview(st, next);
+    } else if let Some(other) = from_screen {
+      // Not the preview further along. For a moment that is the last reply
+      // or a menu passing by; one text that stays and grows is the reply in
+      // flight, and the preview is what is out of date (a message taken for
+      // the next one, say). Without this it stood there until the turn ended.
+      let since = st.rival.as_ref().filter(|(r, _)| same_reply(r, &other)).map(|(_, t)| *t).unwrap_or_else(Instant::now);
+      if since.elapsed() >= RIVAL_AFTER {
+        st.rival = None;
+        set_preview(st, Some(other));
+      } else {
+        st.rival = Some((other, since));
+      }
+    } else {
+      // Not on the screen this tick: the time it has stayed starts over.
+      st.rival = None;
     }
   }
 }
 
-/// The text a screen-read preview shows this tick. A candidate that does not
-/// extend what is already shown is not a continuation of this reply: the screen
-/// can still show the last reply or a menu for a moment. Switching to it made
-/// the streamed text vanish and come back, so the shown text only grows until
-/// the transcript lands and settles it (and starts over with the next turn).
+/// The text a screen-read preview shows this tick. A candidate that is not
+/// this reply further along is not taken: the screen can still show the last
+/// reply or a menu for a moment, and switching to it made the streamed text
+/// vanish and come back.
+///
+/// "Further along" is not "begins with what is shown": the TUI redraws what
+/// it is writing. MEASURED on Codex 0.172 (the app's own log, 2026-12-08):
+/// the opening backtick of `code` is printed and then the word drawn without
+/// it, and when a line fills up the one before it is laid out again, so the
+/// text read back shrank from 78 to 57 characters and later differed two
+/// lines up. An exact prefix stopped the preview a few lines into the answer
+/// for the rest of the turn. Another text altogether (the last reply, a
+/// menu) shares next to nothing with what is shown; the same reply further
+/// along shares most of it.
 fn pick_preview(current: Option<&str>, from_screen: Option<String>) -> Option<String> {
   let cand = from_screen?;
-  match current {
-    Some(cur) if !cand.starts_with(cur) => None,
-    _ => Some(cand),
+  let Some(cur) = current else { return Some(cand) };
+  same_reply(cur, &cand).then_some(cand)
+}
+
+/// Whether `cand` is the reply `cur` further along: they share at least
+/// half of `cur` from the start. Spacing is left out of the comparison: once
+/// the paragraph after a list starts, the blank line between the two is
+/// drawn in (MEASURED, same log: 242 of 653 characters matched, the rest was
+/// the same text one line down), and that stopped the preview for the rest
+/// of the answer.
+fn same_reply(cur: &str, cand: &str) -> bool {
+  fn ink(t: &str) -> impl Iterator<Item = u8> + '_ {
+    t.bytes().filter(|b| !b.is_ascii_whitespace())
   }
+  let total = ink(cur).count();
+  let same = ink(cur).zip(ink(cand)).take_while(|(a, b)| a == b).count();
+  total > 0 && same * 2 >= total
+}
+
+/// Whether what the screen shows (`shown`) is still the message that landed
+/// (`landed`: the screen as it was then): the same text, a copy of it laid
+/// out again, or more or less of it.
+///
+/// "One begins with the other" is how more of it looks (the screen was a
+/// line behind when it landed), and also how the next answer looks when it
+/// opens with the words of a short one before it ("Review results" then
+/// "Review results are as follows..."), which was then never previewed. So
+/// for a short message it holds only while the two are about as long.
+/// MEASURED 2026-12-08 in the app, the other way round: with no allowance
+/// for a short one, "I'll run the command" read a moment early came back as
+/// the next message and the answer after the tool was not previewed at all.
+fn shows_landed(landed: &str, shown: &str) -> bool {
+  const LONG: usize = 80;
+  const MORE: usize = 200;
+  let (a, b) = (landed.trim().chars().count(), shown.trim().chars().count());
+  landed == shown || same_copy(landed, shown) || (stream::same_message(landed, shown) && (a.min(b) >= LONG || a.max(b) <= a.min(b) + MORE))
+}
+
+/// Whether two screen reads are one message drawn twice (the one that
+/// landed, laid out again): they agree over half of the LONGER one. Half of
+/// the shorter is not enough: a landed "Review results" would then claim
+/// every later answer that begins "Review", and that answer was never
+/// previewed.
+fn same_copy(a: &str, b: &str) -> bool {
+  fn ink(t: &str) -> impl Iterator<Item = u8> + '_ {
+    t.bytes().filter(|b| !b.is_ascii_whitespace())
+  }
+  let longer = ink(a).count().max(ink(b).count());
+  let same = ink(a).zip(ink(b)).take_while(|(x, y)| x == y).count();
+  longer > 0 && same * 2 >= longer
 }
 
 fn set_preview(st: &mut Sess, text: Option<String>) {
@@ -1206,6 +1335,11 @@ fn type_message(st: &mut Sess, m: Outgoing) {
   let settle = PASTE_SETTLE + Duration::from_millis((bytes as u64 / 100).min(1500));
   if !command && st.codex.is_none() {
     st.unsent = Some((Instant::now() + settle, message_head(&m.text), 0));
+  }
+  if command && st.codex.is_some() {
+    let cmd = m.text.trim().to_string();
+    let before = crate::services::pty::full_text(&st.key).map(|s| codex::echo_mark(&s, &cmd)).unwrap_or_default();
+    st.printed = Some((Instant::now(), cmd, before));
   }
   let was_busy = st.busy;
   // Prose always starts a turn. A slash command may not (/cost just
@@ -1753,6 +1887,14 @@ fn session_hook(s: &Arc<Mutex<Sess>>, pane: &str, event: &str, body: &str) -> (u
       }
       emit_state(&st);
     }
+    // riven's own tools get no card from the CLI: the risky ones are asked
+    // about where they run (mcp::asks_first), in every CLI and every mode.
+    // Claude Code has riven's server on its allow list; Codex has no such
+    // list, so it asked for every riven_agents and riven_open_file a chat
+    // made, and a pane working with another agent stopped at each step.
+    "PermissionRequest" if st.codex.is_some() && crate::services::mcp::is_riven_tool(&tool) => {
+      return (200, hooks::permission_answer(Decision::Allow).map(|v| v.to_string()));
+    }
     // The terminal view is up: the person answers in the CLI's own dialog, which
     // they are looking at. A card opened now would be answered there too, and
     // then sit in the chat view asking a question that is already settled.
@@ -1912,6 +2054,28 @@ mod preview_pick_tests {
     // A different text (the last reply still on screen, a menu) does not replace it.
     assert_eq!(pick_preview(Some("Hello"), Some("Earlier answer".into())), None);
     assert_eq!(pick_preview(Some("Hello"), None), None);
+    // The line being written is redrawn (a backtick drawn, then gone): the
+    // lines before it stand, so this is the same reply further along.
+    assert_eq!(pick_preview(Some("# Notes\n\n- one\nThe `"), Some("# Notes\n\n- one\nThe ls output".into())).as_deref(), Some("# Notes\n\n- one\nThe ls output"));
+    // Another text from near its start: not this reply.
+    assert_eq!(pick_preview(Some("# Notes\n\n- one\nThe `"), Some("# Other\n\n- one\nThe ls".into())), None);
+    // A line two up laid out again once the next one filled: still this reply.
+    assert_eq!(pick_preview(Some("# Notes\n\n- one and a half\n- two is `\nThe"), Some("# Notes\n\n- one and a half\n- two is code here\nThe rest".into())).map(|t| t.len()), Some(53));
+    assert_eq!(pick_preview(Some("The `"), Some("The ls output".into())).as_deref(), Some("The ls output"));
+    // The landed message laid out again is itself; a longer answer that
+    // starts like a short landed one is not.
+    assert!(same_copy("# Notes\n- one\nThe rest of it", "# Notes\n\n- one\nThe rest of it."));
+    assert!(!same_copy("Review results", "Review targets are the three files changed in this branch, starting with"));
+    // The filter itself: a short landed message does not claim the answer
+    // that begins with it; a long one cut short is still itself.
+    let next = format!("Review results are as follows: {}", "the three files changed in this branch were read in full. ".repeat(5));
+    assert!(!shows_landed("Review results", &next));
+    // More of a short one, read a moment early when it landed.
+    assert!(shows_landed("I'll run the com", "I'll run the command and then write up what it shows."));
+    let long = "The collaboration note describes what happens when a lead agent starts a discussion with two reviewers and waits.";
+    assert!(shows_landed(&long[..90], long) && shows_landed(long, long));
+    // The blank line after a list is drawn in once the paragraph starts.
+    assert!(pick_preview(Some("# T\n- a\n- b\nThe long paragraph that follows the list here"), Some("# T\n- a\n- b\n\nThe long paragraph that follows the list here and on".into())).is_some());
   }
 
   fn user(k: &str) -> Item {

@@ -25,6 +25,8 @@ describe('modelsFor', () => {
 describe('modelForCli', () => {
   it('keeps a model the CLI actually has', () => {
     expect(modelForCli('fable', 'claude')).toBe('fable')
+    expect(modelForCli('gpt-6.2-sol', 'codex')).toBe('gpt-6.2-sol')
+    // Not in the list any more, still Codex's to accept or refuse.
     expect(modelForCli('gpt-5.5', 'codex')).toBe('gpt-5.5')
   })
 
@@ -102,5 +104,21 @@ describe('modelForCli with pinned versions', () => {
   it('keeps a pinned Claude version, and drops it for Codex', () => {
     expect(modelForCli('claude-opus-4-8', 'claude')).toBe('claude-opus-4-8')
     expect(modelForCli('claude-opus-4-8', 'codex')).toBe('default')
+  })
+})
+
+describe('setCodexModels', () => {
+  it("replaces the built-in list with Codex's own, default first", async () => {
+    const m = await import('./models')
+    m.setCodexModels(null)
+    expect(m.modelsFor('codex')).toEqual(m.CODEX_MODELS)
+    m.setCodexModels([
+      { value: 'gpt-9-sol', label: 'GPT-9-Sol' },
+      { value: 'gpt-9-luna', label: 'GPT-9-Luna' }
+    ])
+    expect(m.modelsFor('codex')).toEqual(['default', 'gpt-9-sol', 'gpt-9-luna'])
+    expect(m.codexModelLabel('gpt-9-sol')).toBe('GPT-9-Sol')
+    expect(m.codexModelLabel('default')).toBe('default')
+    expect(m.modelsFor('claude')).toEqual(m.CLAUDE_MODELS)
   })
 })

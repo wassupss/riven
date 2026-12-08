@@ -200,7 +200,9 @@ fn probe() {
     extra_c.extend(extra.iter().filter_map(|a| a.strip_prefix("c:").map(str::to_string)));
     let resume = std::env::var("RIVEN_PROBE_RESUME").ok();
     let start = resume.as_deref().map(super::codex::Start::Resume).unwrap_or(super::codex::Start::New);
-    let line = super::codex::command_line(None, &start, Some("gpt-5.6-luna"), Some("plan"), &extra_c);
+    // RIVEN_PROBE_MODE: the chat's permission mode (plan = read-only, never asks).
+    let mode = std::env::var("RIVEN_PROBE_MODE").unwrap_or_else(|_| "plan".into());
+    let line = super::codex::command_line(None, &start, Some(std::env::var("RIVEN_PROBE_MODEL").as_deref().unwrap_or("gpt-5.6-luna")), Some(&mode), &extra_c);
     let mut c = CommandBuilder::new("/bin/zsh");
     c.args(["-c", &format!("exec {line} --dangerously-bypass-hook-trust")]);
     c.env("RIVEN_CLICHAT_URL", format!("http://127.0.0.1:{port}/clichat"));
@@ -262,11 +264,13 @@ fn probe() {
   // The session's side: pumped as its own loop does, and everything it
   // sends to its page stamped as it appears.
   let page: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-  if std::env::var("RIVEN_PROBE_SESSION").is_ok() && !codex && !product {
+  if std::env::var("RIVEN_PROBE_SESSION").is_ok() {
     let sid = extra.iter().position(|a| a == "--session-id" || a == "--resume").and_then(|i| extra.get(i + 1)).cloned().unwrap_or_default();
-    let path = super::transcript::transcript_path(&cwd, None, &sid);
-    let opts = super::StartOpts { cwd: cwd.clone(), ..Default::default() };
-    let sess = Arc::new(Mutex::new(super::Sess::new("probe".into(), "main".into(), sid, opts, path, Vec::new(), None, false)));
+    // Codex: the id and the rollout's path arrive with SessionStart.
+    let is_codex = codex || product;
+    let path = if is_codex { std::path::PathBuf::new() } else { super::transcript::transcript_path(&cwd, None, &sid) };
+    let opts = super::StartOpts { cwd: cwd.clone(), cli: is_codex.then(|| "codex".to_string()), ..Default::default() };
+    let sess = Arc::new(Mutex::new(super::Sess::new("probe".into(), "main".into(), if is_codex { String::new() } else { sid }, opts, path, Vec::new(), None, is_codex)));
     sh.lock().unwrap().sess = Some(sess.clone());
     let page = page.clone();
     std::thread::spawn(move || {
@@ -296,7 +300,8 @@ fn probe() {
     match op {
       "ready" => {
         let w = Instant::now();
-        while w.elapsed() < Duration::from_secs(arg.parse().unwrap_or(30)) && !preview::has_input_box(&scr()) {
+        let boxed = |s: &str| if codex || product { super::codex::has_input_box(s) } else { preview::has_input_box(s) };
+        while w.elapsed() < Duration::from_secs(arg.parse().unwrap_or(30)) && !boxed(&scr()) {
           std::thread::sleep(Duration::from_millis(100));
         }
       }
@@ -438,4 +443,27 @@ fn probe() {
     }
   }
   println!("probe done, exited cleanly: {exited}, args: {}", extra.join(" "));
+}
+
+// A rollout through the translator, one line per item, to see what a chat
+// would show for a real Codex conversation:
+//   RIVEN_ROLLOUT=~/.codex/sessions/.../rollout-*.jsonl cargo test clichat::probe::rollout -- --ignored --nocapture
+#[test]
+#[ignore]
+fn rollout() {
+  let Ok(path) = std::env::var("RIVEN_ROLLOUT") else { return };
+  let text = std::fs::read_to_string(path).unwrap();
+  let mut tr = super::codex::Translator::default();
+  let mut st = super::transcript::Store::default();
+  for l in text.lines() {
+    for r in tr.translate(l) {
+      st.ingest(&r);
+    }
+  }
+  for it in st.branch() {
+    let v = serde_json::to_value(&it).unwrap_or_default();
+    let short = |s: &str| s.replace('\n', "\\n").chars().take(110).collect::<String>();
+    let body = v.get("text").and_then(|t| t.as_str()).map(short).unwrap_or_else(|| short(&v.get("input").map(|i| i.to_string()).unwrap_or_default()));
+    println!("{:>10} {} {}", v.get("kind").and_then(|k| k.as_str()).unwrap_or("?"), v.get("name").and_then(|k| k.as_str()).unwrap_or(""), body);
+  }
 }

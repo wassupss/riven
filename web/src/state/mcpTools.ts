@@ -213,12 +213,14 @@ const s = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : 
 
 // A database write waits for the person's word in its own dialog. The dialog does
 // not need a conversation to belong to, so it is not refused for a non-chat caller.
-function confirmDb(args: Args): Promise<string> {
+function confirmDb(args: Args, onCancel?: (fn: () => void) => void): Promise<string> {
   const question = s(args.question)
   const options = Array.isArray(args.options) ? (args.options as unknown[]).map(s) : []
   if (!options.length) return Promise.resolve('error: options is required')
   return new Promise<string>((resolve) => {
-    useConfirmDialog.getState().ask({ title: question.split('\n')[0] || question, body: question, options, resolve })
+    const id = useConfirmDialog.getState().ask({ title: s(args.title) || question.split('\n')[0] || question, body: question, options, resolve })
+    // The agent gave up or the call timed out: nothing would run on an answer now.
+    onCancel?.(() => useConfirmDialog.getState().drop(id))
   })
 }
 
@@ -870,6 +872,25 @@ async function askOneAgent(ref: string, message: string, wait: boolean, c: Ctx):
   if (entry.kind === 'terminal') {
     if (entry.busy)
       return `error: "${entry.title}" is mid-turn; its CLI would read this as an answer to what it is currently asking. Try again when riven_agents shows it idle.`
+    // Text and Enter typed into a terminal run as a command if a shell is
+    // what reads them, and nothing here can tell what is at the prompt right
+    // now: the roster is brought up to date by events and a poll seconds
+    // apart, so a CLI that just exited still reads as an idle agent. So this
+    // is always asked about first, with the text shown. (A chat pane takes a
+    // message as a message; that needs no asking.)
+    const approved = await new Promise<boolean>((resolve) => {
+      const id = useConfirmDialog.getState().ask({
+        title: `에이전트가 터미널 "${entry.title}"에 입력하려 합니다. 허용할까요?`,
+        body: message,
+        options: ['허용', '거부'],
+        resolve: (choice) => resolve(choice === '허용')
+      })
+      c.onCancel?.(() => {
+        useConfirmDialog.getState().drop(id)
+        resolve(false)
+      })
+    })
+    if (!approved) return `not sent: the user did not approve typing into "${entry.title}".`
     const replyP = wait && entry.replies ? terminalReply(entry.id, QUIET_LIMIT_MS, NO_REPLY) : null
     // Delivered the way a person types it: the text, a pause, then Enter as its
     // own write. `message + '\r'` in a single write left the message sitting
@@ -882,8 +903,18 @@ async function askOneAgent(ref: string, message: string, wait: boolean, c: Ctx):
     //
     // Newlines collapse to spaces, because each one WOULD submit — a two-line
     // message would otherwise arrive as two half-questions.
+    // The roster was read a moment ago (and a confirmation may have been
+    // waited on since): the CLI can have exited by now, leaving its shell at
+    // the prompt. Checked again right before the text, and before the Enter
+    // that would make a shell run it.
+    const agentThere = (): boolean => {
+      const now = resolveRosterAgent(entry.id, c.ws as string, c.self)
+      return !!now && now.id === entry.id && now.kind === 'terminal' && !now.busy
+    }
+    if (!agentThere()) return `error: "${entry.title}" no longer has an idle agent CLI at its prompt; nothing was typed. See riven_agents.`
     window.api.pty.write(entry.id, message.replace(/\r?\n/g, ' '))
     await sleep(120)
+    if (!agentThere()) return `error: the agent CLI in "${entry.title}" went away while the message was being typed; it was not submitted.`
     window.api.pty.write(entry.id, '\r')
     if (!replyP)
       return `typed into "${entry.title}" (${entry.id}), ${
@@ -1274,12 +1305,26 @@ function groupAddAgent(args: Args, c: Ctx): string {
 }
 async function confirmAsk(question: string, c: Ctx): Promise<boolean> {
   return new Promise<boolean>((resolve) => {
+    const id = Math.random().toString(36).slice(2)
+    // Answered once, by whichever comes first. The call going away (cancelled,
+    // timed out) is a "no": what it asked about ran all the same when someone
+    // clicked yes on the card it left behind.
+    let done = false
+    const settle = (ok: boolean): void => {
+      if (done) return
+      done = true
+      resolve(ok)
+    }
     useAskUser.getState().enqueue({
-      id: Math.random().toString(36).slice(2),
+      id,
       chatKey: c.chatPane,
       question,
       options: ['예', '아니오'],
-      resolve: (choice) => resolve(choice === '예')
+      resolve: (choice) => settle(choice === '예')
+    })
+    c.onCancel?.(() => {
+      settle(false)
+      useAskUser.getState().expire(id)
     })
   })
 }
@@ -1441,9 +1486,10 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
   // so an await inside a tool cannot pick up a different agent's attribution.
   const c = { ...resolveCtx(caller), onCancel: caller.onCancel }
   switch (tool) {
-    // Internal: the person's confirmation before a database write. Not an agent tool.
+    // Internal: the person's confirmation before a database write or a tool
+    // that reaches outside riven (mcp::asks_first). Not an agent tool.
     case 'confirm':
-      return confirmDb(args)
+      return confirmDb(args, caller.onCancel)
     case 'riven_open_file':
       return openFile(args, c)
     case 'riven_panels':
@@ -1568,12 +1614,15 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
 export function registerMcpToolHandler(): () => void {
   // Cancellers for calls still in flight, so main can tell the UI to stop
   // waiting when the agent behind a blocking tool hangs up.
-  const cancels = new Map<string, () => void>()
+  // Every one a call registered: riven_ask_agents can be waiting on several
+  // confirmations at once, and keeping the last alone left the others open
+  // and answerable after the call was gone.
+  const cancels = new Map<string, Array<() => void>>()
   const offInvoke = window.api.mcp.onInvoke((e) => {
     dispatch(e.tool, e.args, {
       key: e.key,
       cwd: e.cwd,
-      onCancel: (fn) => cancels.set(e.id, fn)
+      onCancel: (fn) => cancels.set(e.id, [...(cancels.get(e.id) ?? []), fn])
     })
       .then((result) => window.api.mcp.result(e.id, result))
       .catch((err) =>
@@ -1582,7 +1631,7 @@ export function registerMcpToolHandler(): () => void {
       .finally(() => cancels.delete(e.id))
   })
   const offCancel = window.api.mcp.onCancel(({ id }) => {
-    cancels.get(id)?.()
+    for (const fn of cancels.get(id) ?? []) fn()
     cancels.delete(id)
   })
   return () => {
