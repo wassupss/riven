@@ -218,9 +218,31 @@ function confirmDb(args: Args, onCancel?: (fn: () => void) => void): Promise<str
   const options = Array.isArray(args.options) ? (args.options as unknown[]).map(s) : []
   if (!options.length) return Promise.resolve('error: options is required')
   return new Promise<string>((resolve) => {
-    const id = useConfirmDialog.getState().ask({ title: s(args.title) || question.split('\n')[0] || question, body: question, options, resolve })
+    const id = useConfirmDialog.getState().ask({ title: question.split('\n')[0] || question, body: question, options, resolve })
     // The agent gave up or the call timed out: nothing would run on an answer now.
     onCancel?.(() => useConfirmDialog.getState().drop(id))
+  })
+}
+
+// The person's word before a tool that reaches outside riven runs, or before
+// text is typed into a terminal (mcp::asks_first, askOneAgent). Asked through
+// the ask queue, not the confirm dialog: the queue is what a paired phone
+// sees and answers, and it draws the question in the pane that asked. The
+// dialog is a window of the desktop app only, so with the person on their
+// phone the agent sat waiting for a click nobody was there to make.
+const APPROVE = '허용'
+function askApproval(title: string, detail: string, c: Ctx): Promise<string> {
+  return new Promise<string>((resolve) => {
+    const id = Math.random().toString(36).slice(2)
+    useAskUser.getState().enqueue({
+      id,
+      chatKey: c.chatPane ?? null,
+      question: detail ? `${title}\n\n${detail}` : title,
+      options: [APPROVE, '거부'],
+      resolve
+    })
+    // The call is gone (cancelled, timed out): an answer now would run nothing.
+    c.onCancel?.(() => useAskUser.getState().expire(id))
   })
 }
 
@@ -878,18 +900,7 @@ async function askOneAgent(ref: string, message: string, wait: boolean, c: Ctx):
     // apart, so a CLI that just exited still reads as an idle agent. So this
     // is always asked about first, with the text shown. (A chat pane takes a
     // message as a message; that needs no asking.)
-    const approved = await new Promise<boolean>((resolve) => {
-      const id = useConfirmDialog.getState().ask({
-        title: `에이전트가 터미널 "${entry.title}"에 입력하려 합니다. 허용할까요?`,
-        body: message,
-        options: ['허용', '거부'],
-        resolve: (choice) => resolve(choice === '허용')
-      })
-      c.onCancel?.(() => {
-        useConfirmDialog.getState().drop(id)
-        resolve(false)
-      })
-    })
+    const approved = (await askApproval(`에이전트가 터미널 "${entry.title}"에 입력하려 합니다. 허용할까요?`, message, c)) === APPROVE
     if (!approved) return `not sent: the user did not approve typing into "${entry.title}".`
     const replyP = wait && entry.replies ? terminalReply(entry.id, QUIET_LIMIT_MS, NO_REPLY) : null
     // Delivered the way a person types it: the text, a pause, then Enter as its
@@ -1489,7 +1500,7 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
     // Internal: the person's confirmation before a database write or a tool
     // that reaches outside riven (mcp::asks_first). Not an agent tool.
     case 'confirm':
-      return confirmDb(args, caller.onCancel)
+      return s(args.title) ? askApproval(s(args.title), s(args.question), c) : confirmDb(args, caller.onCancel)
     case 'riven_open_file':
       return openFile(args, c)
     case 'riven_panels':

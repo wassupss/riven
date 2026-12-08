@@ -927,6 +927,10 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.showChat': { ko: '챗으로 보기', en: 'Back to chat' },
   'clichat.interrupt': { ko: '중단 (Esc)', en: 'Interrupt (Esc)' },
   'clichat.send': { ko: '보내기', en: 'Send' },
+  'clichat.quietCommand': {
+    ko: '{cmd} 을(를) 보냈습니다. 챗에 표시할 출력이 없는 명령입니다. 결과는 터미널로 보기에서 확인하세요.',
+    en: 'Sent {cmd}. It printed nothing this view can show. See the terminal view for what it did.'
+  },
   'clichat.blocked.trust': {
     ko: '이 폴더를 신뢰할지 CLI가 묻고 있습니다. 터미널로 보기에서 답하세요.',
     en: 'The CLI is asking whether to trust this folder. Answer it in the terminal view.'
@@ -934,6 +938,26 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.blocked.menu': {
     ko: 'CLI가 챗 화면에서 그릴 수 없는 메뉴나 대화상자를 띄웠습니다. 터미널로 보기에서 답하세요.',
     en: 'The CLI opened a menu or dialog this view cannot draw. Answer it in the terminal view.'
+  },
+  'clichat.blocked.screen': {
+    ko: 'Codex가 입력창이 아닌 다른 화면을 띄워 놓았습니다. 닫히기 전에는 메시지가 들어가지 않습니다. 터미널로 보기에서 닫으세요. 그 화면의 키 안내: {screen}',
+    en: 'Codex is on a screen that is not its input line. No message goes in until it is closed; close it in the terminal view. Its key hints: {screen}'
+  },
+  'clichat.blocked.held': {
+    ko: 'Codex 입력창에 보내지 않은 글이 남아 있어, 방금 보낸 메시지가 기다리고 있습니다. 터미널로 보기에서 그 글을 보내거나 지우세요.',
+    en: 'Text that was never sent is on the Codex input line, so the message you just sent is waiting. Send or clear that text in the terminal view.'
+  },
+  'clichat.blocked.locked': {
+    ko: '이 대화가 다른 앱(Codex 앱이나 다른 창)에서 열려 있어 Codex가 멈췄습니다. 그쪽에서 닫은 뒤 터미널로 보기에서 R을 누르세요. Esc는 누르지 마세요(대화 목록으로 넘어갑니다).',
+    en: 'This conversation is open in another app (the Codex app or another pane), so Codex has stopped. Close it there, then press R in the terminal view. Do not press Esc (it goes to the list of conversations).'
+  },
+  'clichat.blocked.agents': {
+    ko: 'Codex가 대화 목록(Agent command center)을 띄웠습니다. 여기서 Enter를 누르면 이 창이 다른 대화로 바뀝니다. 터미널로 보기에서 Esc로 닫으세요.',
+    en: 'Codex is showing its list of conversations (Agent command center). Enter there turns this pane into another conversation. Close it with Esc in the terminal view.'
+  },
+  'clichat.switched': {
+    ko: '이 창의 Codex가 다른 대화로 넘어갔습니다{name}. 원래 대화로 돌아가려면 대화 기록에서 다시 고르세요.',
+    en: 'Codex in this pane moved to another conversation{name}. Pick the earlier one from the history to go back.'
   },
   'clichat.blocked.login': {
     ko: 'CLI 로그인이 필요합니다. 터미널로 보기에서 진행하세요.',

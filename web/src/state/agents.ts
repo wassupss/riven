@@ -26,6 +26,10 @@ export interface AgentController {
   ask?: (message: string) => Promise<string>
   // The pane was opened with a first message it hasn't sent yet.
   hasPendingOpening?: () => boolean
+  // What the pane is stopped on with NO turn running: a menu the person
+  // opened, a sign-in screen, a list of conversations. Nothing a message can
+  // answer, and no turn end will ever follow it.
+  standing?: () => string | null
   // When this pane last showed a sign of life (text, a tool call, a tool's
   // heartbeat, thinking). Delegation waits on silence, not on elapsed time —
   // see askChatTurnNow. A pane that does not report it falls back to a plain
@@ -133,6 +137,25 @@ function quietGuard(
   return { promise, cancel: () => clearTimeout(timer) }
 }
 
+// How long a message waits for a pane to leave a screen only the person can
+// answer, before the caller is told it was not delivered.
+const STANDING_WAIT_MS = 20_000
+
+/** What the caller is told when its message could not be put to the pane. */
+export function notDelivered(title: string, what: string): string {
+  return `(not delivered: "${title}" is stopped on a screen that the person has to answer first (${what}), so nothing was typed into it. Tell the user; ask again once it is cleared.)`
+}
+
+/** Waits for the pane to leave such a screen; false when it is still there. */
+async function leftStanding(target: AgentController, ms: number): Promise<boolean> {
+  const until = Date.now() + ms
+  while (target.standing?.()) {
+    if (Date.now() >= until) return false
+    await pause(250)
+  }
+  return true
+}
+
 async function askChatTurnNow(
   target: AgentController,
   message: string,
@@ -147,6 +170,15 @@ async function askChatTurnNow(
         const raced = await Promise.race([pause(150).then(() => null), guard.promise])
         if (raced !== null) return timeoutText
         continue
+      }
+      // MEASURED 2026-12-08: a Codex pane left on such a screen read as idle,
+      // took every delegated message into a queue nothing ever emptied, and
+      // the lead was never told. No turn runs, so waiting for one to end
+      // (below) would wait for nothing.
+      const held = target.standing?.()
+      if (held) {
+        if (await leftStanding(target, STANDING_WAIT_MS)) continue
+        return notDelivered(target.getTitle(), held)
       }
       if (target.isBusy()) {
         const raced = await Promise.race([target.waitNext().then(() => null), guard.promise])
@@ -198,12 +230,18 @@ export function returnToCaller(chatKey: string, text: string, notice: string): v
         await pause(150)
         continue
       }
+      // No turn is running, so none will end: look again when the person
+      // has answered what the pane is stopped on.
+      if (c.standing?.()) {
+        await pause(500)
+        continue
+      }
       if (c.isBusy()) {
         await c.waitNext()
         continue
       }
       await pause(120)
-      if (c.isBusy() || c.hasPendingOpening?.()) continue
+      if (c.isBusy() || c.hasPendingOpening?.() || c.standing?.()) continue
       const batch = returning.get(chatKey) ?? []
       returning.delete(chatKey)
       // An earlier run already took this one along with its own.

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { askChatTurn, listAgents, registerAgent, renameAgent, resolveAgent, type AgentController } from './agents'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { askChatTurn, listAgents, notDelivered, registerAgent, renameAgent, resolveAgent, type AgentController } from './agents'
 
 // The agent roster is what riven_agents / riven_ask_agent resolve against. It is
 // GLOBAL (one map for every workspace), so the workspace filter is the only
@@ -143,6 +143,42 @@ describe('askChatTurn', () => {
       waitNext: () => new Promise(() => {})
     }
     expect(await askChatTurn(pane, 'q', 100, 'timeout')).toBe('timeout')
+  })
+})
+
+// MEASURED 2026-12-08: a Codex pane stopped on a screen the person had opened
+// read as idle, queued every delegated message for good, and the lead was told
+// nothing. No turn runs there, so there is no turn end to wait for.
+describe('askChatTurn and a pane stopped outside a turn', () => {
+  it('says the message was not delivered, and types nothing', async () => {
+    vi.useFakeTimers()
+    try {
+      const { pane, sent } = fakePane()
+      pane.standing = () => 'menu'
+      const got = askChatTurn(pane, 'q', 300_000, 'timeout')
+      await vi.advanceTimersByTimeAsync(21_000)
+      expect(await got).toBe(notDelivered('x', 'menu'))
+      expect(sent).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sends once the person has answered it', async () => {
+    vi.useFakeTimers()
+    try {
+      const { pane, sent } = fakePane()
+      let held: string | null = 'menu'
+      pane.standing = () => held
+      const got = askChatTurn(pane, 'q', 300_000, 'timeout')
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(sent).toEqual([])
+      held = null
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(await got).toBe('re: q')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

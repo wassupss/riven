@@ -14,6 +14,7 @@
 //   paste <text>          bracketed paste (\n escapes allowed)
 //   type <text>           raw text
 //   key <enter|esc|up|down|left|right|tab|btab|space|ctrlc|bs|1..9>
+//   hex <bytes>           raw bytes as hex, space separated (14 = Ctrl+T)
 //   sleep <ms>
 //   stop <secs>           wait for the next Stop hook
 //   until <secs> <text>   wait until the screen contains text
@@ -30,6 +31,10 @@
 //
 // Always opt-in (#[ignore] and the variables), haiku, no MCP servers, and
 // the CLI is ended (Ctrl+C twice, then a kill) before the test returns.
+// Codex: the conversations the run started are deleted after it
+// (RIVEN_PROBE_KEEP=1 keeps them). A probe can still change the person's
+// ~/.codex/config.toml (MEASURED: /fast wrote service_tier): copy it first
+// and compare after.
 
 use super::hooks;
 use super::preview;
@@ -311,6 +316,11 @@ fn probe() {
       }
       "type" => { writer.write_all(arg.as_bytes()).ok(); }
       "key" => { writer.write_all(&key_bytes(arg)).ok(); }
+      // Raw bytes, as hex ("14" = Ctrl+T): keys that have no name here.
+      "hex" => {
+        let b: Vec<u8> = arg.split_whitespace().filter_map(|h| u8::from_str_radix(h, 16).ok()).collect();
+        writer.write_all(&b).ok();
+      }
       "sleep" => std::thread::sleep(Duration::from_millis(arg.parse().unwrap_or(500))),
       "stop" => {
         let before = sh.lock().unwrap().stops;
@@ -441,6 +451,20 @@ fn probe() {
       let kinds: Vec<String> = st.branch().iter().map(|i| serde_json::to_value(i).ok().and_then(|v| v.get("kind").and_then(|k| k.as_str()).map(str::to_string)).unwrap_or_default()).collect();
       std::fs::write(out.join("items.txt"), kinds.join("\n") + "\n").unwrap();
     }
+    // The conversations a probe leaves behind show up in the person's own
+    // Codex lists (/resume, the Agent command center): removed, unless asked
+    // to keep them (RIVEN_PROBE_KEEP=1). Only the ones this run STARTED
+    // (SessionStart "startup" or "fork"): one it resumed, or opened from a
+    // list, is somebody's conversation.
+    if std::env::var("RIVEN_PROBE_KEEP").is_err() && std::env::var("RIVEN_PROBE_RESUME").is_err() {
+      for e in sh.lock().unwrap().events.iter().filter_map(|e| serde_json::from_str::<serde_json::Value>(e).ok()) {
+        let b = &e["body"];
+        let ours = b["hook_event_name"] == "SessionStart" && matches!(b["source"].as_str(), Some("startup" | "fork"));
+        if let (true, Some(p)) = (ours, b["transcript_path"].as_str()) {
+          let _ = std::fs::remove_file(p);
+        }
+      }
+    }
   }
   println!("probe done, exited cleanly: {exited}, args: {}", extra.join(" "));
 }
@@ -465,5 +489,38 @@ fn rollout() {
     let short = |s: &str| s.replace('\n', "\\n").chars().take(110).collect::<String>();
     let body = v.get("text").and_then(|t| t.as_str()).map(short).unwrap_or_else(|| short(&v.get("input").map(|i| i.to_string()).unwrap_or_default()));
     println!("{:>10} {} {}", v.get("kind").and_then(|k| k.as_str()).unwrap_or("?"), v.get("name").and_then(|k| k.as_str()).unwrap_or(""), body);
+  }
+}
+
+// How the chat reads every Codex screen a set of probes recorded: one line
+// per screen (probe dir, label, codex::bottom, the screen's title).
+//   RIVEN_SCREENS=/scratch/out cargo test clichat::probe::classify -- --ignored --nocapture
+#[test]
+#[ignore]
+fn classify() {
+  let Ok(dir) = std::env::var("RIVEN_SCREENS") else { return };
+  let mut dirs: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+  dirs.sort();
+  for d in dirs {
+    let Ok(text) = std::fs::read_to_string(d.join("screens.txt")) else { continue };
+    let name = d.file_name().unwrap().to_string_lossy().to_string();
+    let mut label = String::new();
+    let mut body = String::new();
+    let flush = |label: &str, body: &str| {
+      if !label.is_empty() {
+        println!("{name}\t{label}\t{:?}\t{}", super::codex::bottom(body), super::codex::screen_title(body).unwrap_or_default());
+      }
+    };
+    for l in text.lines() {
+      if let Some(h) = l.strip_prefix("===== ") {
+        flush(&label, &body);
+        label = h.split(" @").next().unwrap_or("").to_string();
+        body.clear();
+      } else {
+        body.push_str(l);
+        body.push('\n');
+      }
+    }
+    flush(&label, &body);
   }
 }

@@ -233,6 +233,11 @@ struct Sess {
   blocked: Option<&'static str>,
   // The input box has been on screen at least once (startup is not a menu).
   box_seen: bool,
+  /// Codex: the input line has something on it (codex::Bottom::Held).
+  held: bool,
+  /// Codex: the heading of a screen that is neither the input line nor a
+  /// menu the chat can draw, for the pane to name.
+  screen: Option<String>,
   menu_since: Option<Instant>,
   menu: Option<preview::Menu>,
   /// The plan of an ExitPlanMode waiting in the TUI's approval menu.
@@ -283,7 +288,7 @@ struct Sess {
   printed: Option<(Instant, String, codex::EchoMark)>,
   /// A message typed in whose turn has not been seen to start: when it was
   /// typed (or Enter last pressed), how it begins, and the Enters pressed since.
-  unsent: Option<(Instant, String, u8)>,
+  unsent: Option<(Instant, String, u8, usize)>,
   /// The CLI has taken a prompt and not finished with it (UserPromptSubmit ..
   /// Stop). `busy` alone also covers a message typed in and not yet taken.
   turn_open: bool,
@@ -327,6 +332,8 @@ impl Sess {
       ready: false,
       blocked: None,
       box_seen: false,
+      held: false,
+      screen: None,
       menu_since: None,
       menu: None,
       plan: None,
@@ -459,7 +466,7 @@ fn emit_state(s: &Sess) {
     &s.label,
     json!({
       "key": s.key, "kind": "state", "busy": s.busy, "compacting": s.compacting.is_some(), "waiting": s.waiting, "ready": s.ready,
-      "blocked": s.blocked, "sessionId": s.session_id, "dead": s.dead, "terminal": s.terminal,
+      "blocked": s.blocked, "held": s.held, "screen": s.screen, "queue": s.queue.len(), "sessionId": s.session_id, "dead": s.dead, "terminal": s.terminal,
       "parked": s.parked, "mode": s.mode.clone().or_else(|| s.opts.permission_mode.clone()),
       "model": s.opts.model, "background": s.background, "menu": s.menu, "plan": s.plan, "suggestion": s.suggestion,
       "restartPending": s.reconfigure || s.updated
@@ -1069,7 +1076,10 @@ fn pump(st: &mut Sess) {
     let codex = st.codex.is_some();
     let boxed = if codex { codex::has_input_box(screen) } else { preview::has_input_box(screen) };
     let mut blocked = if codex { codex::blocked(screen) } else { preview::blocked(screen) };
-    if boxed {
+    // Codex, text on the input line: our own message between its paste and
+    // its Enter, or what the person types in the terminal view. Not a menu.
+    let held = codex && codex::bottom(screen) == codex::Bottom::Held;
+    if boxed || held {
       st.box_seen = true;
       st.menu_since = None;
     } else if blocked.is_none() && st.box_seen && st.perms.is_empty() {
@@ -1082,16 +1092,29 @@ fn pump(st: &mut Sess) {
     }
     // A card is up for it (permission, question): the TUI's own copy of
     // the dialog is not a second menu.
-    let mut menu = if blocked.is_some() && st.perms.is_empty() { preview::menu(screen) } else { None };
+    // (The Agent command center is a list of conversations, not a question:
+    // no card that would pick one.)
+    let mut menu = if blocked.is_some() && blocked != Some("agents") && st.perms.is_empty() { preview::menu(screen) } else { None };
     if let (true, Some(m)) = (codex, menu.as_mut()) {
       preview::two_columns(m);
     }
     let ready = boxed && blocked.is_none();
+    // RIVEN_DEBUG_SCREEN=1: the lines this was decided on, whenever it
+    // changes. What a pane stuck in the field was showing could not be told
+    // afterwards (2026-12-08); this says it.
+    if std::env::var("RIVEN_DEBUG_SCREEN").is_ok() && codex && (ready != st.ready || held != st.held) {
+      let l: Vec<&str> = screen.lines().filter(|l| !l.trim().is_empty()).collect();
+      eprintln!("[clichat-debug] {} ready={ready} held={held}\n{}", st.key, l[l.len().saturating_sub(7)..].join("\n"));
+    }
+    // A screen the chat has no card for: named, so the pane can say which.
+    let named = if codex && blocked == Some("menu") && menu.is_none() { codex::screen_title(screen) } else { None };
     // Only while the box is the CLI's alone: idle, nothing of ours on its
     // way in, and the person not typing in the terminal view.
     let quiet = ready && !st.busy && !st.terminal && st.queue.is_empty() && !codex;
     let suggestion = if quiet { preview::input_text(screen) } else { None };
-    if blocked != st.blocked || ready != st.ready || menu != st.menu || suggestion != st.suggestion {
+    if blocked != st.blocked || ready != st.ready || menu != st.menu || suggestion != st.suggestion || held != st.held || named != st.screen {
+      st.held = held;
+      st.screen = named;
       st.blocked = blocked;
       st.ready = ready;
       st.menu = menu;
@@ -1108,11 +1131,17 @@ fn pump(st: &mut Sess) {
       st.printed = None;
     } else if at.elapsed() > PRINT_SETTLE {
       let text = crate::services::pty::full_text(&st.key).and_then(|all| codex::command_output(&all, &cmd, &before));
-      if text.is_some() || at.elapsed() > PRINT_GIVE_UP {
+      let gave_up = text.is_none() && at.elapsed() > PRINT_GIVE_UP;
+      if text.is_some() || gave_up {
         st.printed = None;
       }
       if let Some(text) = text {
         emit(&st.label, json!({ "key": st.key, "kind": "notice", "level": "output", "text": text }));
+      } else if gave_up && st.blocked.is_none() {
+        // Nothing the chat can show came of it (MEASURED on 0.172: /diff in
+        // the hidden terminal leaves the screen as it was). Said, so the
+        // command does not look as if it was never sent.
+        emit(&st.label, json!({ "key": st.key, "kind": "notice", "level": "quiet", "text": cmd }));
       }
     }
   }
@@ -1121,23 +1150,25 @@ fn pump(st: &mut Sess) {
   // the pane said "working" over a CLI that had been asked nothing. Only while
   // the box still holds that very message (not a suggestion, not a menu, not
   // what the person types in the terminal view).
-  if let (Some((at, head, tries)), Some(screen)) = (st.unsent.clone(), &screen) {
+  if let (Some((at, head, tries, chars)), Some(screen)) = (st.unsent.clone(), &screen) {
     if at.elapsed() > UNSENT_CHECK && st.typing.try_lock().is_ok() {
-      let held = st.codex.is_none()
-        && !st.terminal
-        && st.blocked.is_none()
-        && st.perms.is_empty()
-        && preview::input_text(screen).is_some_and(|b| holds_message(&b, &head));
+      let boxed = if st.codex.is_some() { codex::input_text(screen) } else { preview::input_text(screen) };
+      let held = !st.terminal && st.blocked.is_none() && st.perms.is_empty() && boxed.is_some_and(|b| holds_message(&b, &head, chars));
       if held && tries < UNSENT_TRIES {
         eprintln!("[clichat] {}: message still in the input box, Enter again ({})", st.key, tries + 1);
         crate::services::pty::write(st.key.clone(), "\r".into());
-        st.unsent = Some((Instant::now(), head, tries + 1));
+        st.unsent = Some((Instant::now(), head, tries + 1, chars));
       } else {
         st.unsent = None;
       }
     }
   }
-  if !st.queue.is_empty() && (st.ready || (st.blocked.is_none() && st.started.elapsed() > READY_TIMEOUT)) {
+  // Typed blind only into a CLI whose input line was never made out (a
+  // version that draws it another way). Codex's has been measured on every
+  // screen it has: once seen, a message waits for it to be free. Typing into
+  // one of its lists picks from the list.
+  let blind = st.blocked.is_none() && st.started.elapsed() > READY_TIMEOUT && !(st.codex.is_some() && st.box_seen);
+  if !st.queue.is_empty() && (st.ready || blind) {
     for m in std::mem::take(&mut st.queue) {
       type_message(st, m);
     }
@@ -1145,7 +1176,8 @@ fn pump(st: &mut Sess) {
   // A message typed into an idle CLI that never became a turn (the CLI took
   // it for something else, or dropped it), with the CLI sitting at its input
   // box: nothing is being worked on, whatever the pane says.
-  if st.busy && !st.turn_open && st.unsent.is_none() && st.codex.is_none() && st.awaiting.is_some_and(|t| t.elapsed() > NEVER_STARTED) {
+  // (Codex too: its UserPromptSubmit comes with the Enter. MEASURED 0.172.)
+  if st.busy && !st.turn_open && st.unsent.is_none() && st.awaiting.is_some_and(|t| t.elapsed() > NEVER_STARTED) {
     st.awaiting = None;
     let idle = st.ready && st.perms.is_empty() && !st.terminal && screen.as_deref().is_some_and(|s| !s.contains("esc to interrupt"));
     if idle {
@@ -1311,8 +1343,13 @@ pub fn message_writes(m: &Outgoing) -> (Vec<String>, bool) {
 /// Is what the input box shows the message that was typed into it? The CLI
 /// folds a long paste into "[Pasted text #1 +40 lines]" and an image into
 /// "[Image #1]"; anything else begins as the message does.
-fn holds_message(boxed: &str, head: &str) -> bool {
+fn holds_message(boxed: &str, head: &str, chars: usize) -> bool {
   let boxed = boxed.trim();
+  // Codex says how long the paste is ("[Pasted Content 1499 chars]",
+  // MEASURED 0.172): another paste put there meanwhile is not this message.
+  if let Some(n) = boxed.split("[Pasted Content ").nth(1).and_then(|r| r.split(' ').next()).and_then(|n| n.parse::<usize>().ok()) {
+    return n.abs_diff(chars) <= 2;
+  }
   if boxed.contains("[Pasted text") || boxed.contains("[Image #") {
     return true;
   }
@@ -1333,8 +1370,8 @@ fn type_message(st: &mut Sess, m: Outgoing) {
   // The CLI reads a paste in at its own pace: the Enter waits longer for a long one.
   let bytes: usize = writes.iter().map(String::len).sum();
   let settle = PASTE_SETTLE + Duration::from_millis((bytes as u64 / 100).min(1500));
-  if !command && st.codex.is_none() {
-    st.unsent = Some((Instant::now() + settle, message_head(&m.text), 0));
+  if !command {
+    st.unsent = Some((Instant::now() + settle, message_head(&m.text), 0, m.text.replace("\r\n", "\n").chars().count()));
   }
   if command && st.codex.is_some() {
     let cmd = m.text.trim().to_string();
@@ -1400,6 +1437,9 @@ pub fn send(key: &str, text: String, images: Vec<String>) {
   }
   if !st.ready {
     st.queue.push(m);
+    // Said (state carries the count): a message held back here was on no
+    // list the pane showed.
+    emit_state(&st);
     return;
   }
   type_message(&mut st, m);
@@ -1430,6 +1470,11 @@ pub fn interrupt(key: &str) {
   let Some(s) = get(key) else { return };
   let mut st = lock(&s);
   if st.parked {
+    return;
+  }
+  // Codex stopped on "open in another app": Esc there opens its list of
+  // conversations (MEASURED 0.172), where the next Enter picks one.
+  if st.blocked == Some("locked") {
     return;
   }
   crate::services::pty::write(key.to_string(), "\x1b".into());
@@ -1937,8 +1982,27 @@ fn session_hook(s: &Arc<Mutex<Sess>>, pane: &str, event: &str, body: &str) -> (u
   if st.codex.is_some() && !sub {
     if let Some(id) = payload.get("session_id").and_then(Value::as_str).filter(|i| transcript::is_uuid(i)) {
       if st.session_id != id {
+        // Not the first id of a new conversation: the TUI went over to
+        // another one by itself (its /resume, /new, /fork, or a row picked
+        // in the Agent command center). The pane follows, and says so: a
+        // team member that turns into another conversation without a word
+        // kept its name and answered as someone else.
+        let switched = !st.session_id.is_empty();
         st.session_id = id.to_string();
+        // What was waiting for the input line was written for the
+        // conversation that was here: not typed into this one.
+        let dropped = switched && !st.queue.is_empty();
+        if dropped {
+          st.queue.clear();
+        }
         emit_state(&st);
+        if switched {
+          let name = crate::services::agentcli::history::codex_name(id).unwrap_or_default();
+          emit(&st.label, json!({ "key": pane, "kind": "notice", "level": "switched", "text": name }));
+        }
+        if dropped {
+          emit(&st.label, json!({ "key": pane, "kind": "notice", "level": "unsent", "text": "a waiting message was dropped: the pane moved to another conversation" }));
+        }
       }
     }
   }
@@ -1978,14 +2042,17 @@ mod tests {
   #[test]
   fn the_input_box_holding_the_typed_message_is_told_from_anything_else() {
     // A long paste and an image are folded by the CLI.
-    assert!(holds_message("[Pasted text #1 +40 lines]", "첫 줄"));
-    assert!(holds_message("see [Image #1]", ""));
+    assert!(holds_message("[Pasted text #1 +40 lines]", "첫 줄", 900));
+    assert!(holds_message("see [Image #1]", "", 0));
+    // Codex gives the paste's length: a paste of another length is not it.
+    assert!(holds_message("[Pasted Content 1499 chars]", "word word", 1500));
+    assert!(!holds_message("[Pasted Content 320 chars]", "word word", 1500));
     // A short message is shown as typed (maybe cut by the box's width).
-    assert!(holds_message("fix the build and", &message_head("fix the build and push\nmore")));
-    assert!(holds_message("한글 메시지입니다", &message_head("  한글 메시지입니다  ")));
+    assert!(holds_message("fix the build and", &message_head("fix the build and push\nmore"), 27));
+    assert!(holds_message("한글 메시지입니다", &message_head("  한글 메시지입니다  "), 9));
     // A suggestion the CLI put there, or a single stray character, is not it.
-    assert!(!holds_message("run the tests", &message_head("fix the build")));
-    assert!(!holds_message("f", &message_head("fix the build")));
+    assert!(!holds_message("run the tests", &message_head("fix the build"), 13));
+    assert!(!holds_message("f", &message_head("fix the build"), 13));
   }
 
   #[test]

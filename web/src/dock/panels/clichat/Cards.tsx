@@ -354,11 +354,20 @@ export function MenuCard({
 }
 
 /** A dialog the chat view cannot draw: say so and offer the terminal view. */
-export function BlockedNotice({ blocked, onTerminal }: { blocked: string; onTerminal: () => void }): JSX.Element {
+export function BlockedNotice({
+  blocked,
+  screen,
+  onTerminal
+}: {
+  blocked: string
+  /** Codex: the heading of the screen it is on, when it could be read. */
+  screen?: string | null
+  onTerminal: () => void
+}): JSX.Element {
   const t = useT()
   return (
     <div className="cli-chat-blocked">
-      <span>{t(`clichat.blocked.${blocked}`)}</span>
+      <span>{blocked === 'menu' && screen ? t('clichat.blocked.screen', { screen }) : t(`clichat.blocked.${blocked}`)}</span>
       <Button size="sm" onClick={onTerminal}>
         <SquareTerminal size={13} /> {t('clichat.showTerminal')}
       </Button>

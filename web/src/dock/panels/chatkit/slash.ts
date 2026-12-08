@@ -48,17 +48,79 @@ export const DEFAULT_SLASH = [
 export const NATIVE_SLASH = ['resume', 'mcp', 'model', 'config'] as const
 
 
-// Codex's own commands that work from a chat (measured on 0.172): they run a
-// turn (/review, /init), act on the conversation (/compact) or print
-// something the chat shows as a note (/status, /mcp). Its other commands open
-// screens of the TUI (/diff is a pager, /keymap, /hooks): those are for the
-// terminal view.
-export const CODEX_SLASH = ['compact', 'review', 'init', 'status', 'mcp'] as const
+// Codex's own commands, all of them, in the order its "/" popup lists them
+// (read off that popup on 0.172, 2026-12-08). Some run a turn (/review,
+// /init), some act on the conversation (/compact), some print something the
+// chat shows as a note (/status, /mcp), some open a picker the chat draws as
+// a card, and some open a screen of the TUI (/diff is a pager, /keymap,
+// /hooks): for those the chat says the CLI is waiting and offers the
+// terminal view. Leaving them out of the menu did not make them go away, it
+// made the menu look broken. /resume, /model and /config are riven's own
+// (Composer's `native`) and come first.
+export const CODEX_SLASH = [
+  'model', 'fast', 'presets', 'daybreak', 'ide', 'permissions', 'keymap', 'vim', 'experimental',
+  'approve', 'memories', 'skills', 'import', 'hooks', 'review', 'rename', 'new', 'archive',
+  'delete', 'resume', 'fork', 'worktree', 'app', 'init', 'compact', 'config', 'recap', 'plan',
+  'voice', 'goal', 'agents', 'side', 'copy', 'export', 'raw', 'tui', 'diff', 'mention', 'status',
+  'daemon', 'rc', 'warnings', 'cd', 'pwd', 'usage', 'title', 'statusline', 'theme', 'pets', 'mcp',
+  'plugins', 'logout', 'exit', 'feedback', 'ps'
+] as const
 export const CODEX_SLASH_DESC: Record<string, { ko: string; en: string }> = {
-  init: { ko: 'AGENTS.md 생성', en: 'Create an AGENTS.md' },
+  model: { ko: '모델과 추론 강도 선택', en: 'Choose the model and reasoning effort' },
+  fast: { ko: '1.5배 속도 (사용량 증가)', en: '1.5x speed, increased usage' },
+  presets: { ko: '재사용 프롬프트·슬래시 명령 실행/저장', en: 'Run or save reusable prompts and slash commands' },
+  daybreak: { ko: '사이버보안 작업용 확장 접근 안내', en: 'Learn about broader access for cybersecurity work' },
+  ide: { ko: 'IDE의 선택 영역·열린 파일을 컨텍스트로 포함', en: 'Include selection and open files from your IDE' },
+  permissions: { ko: 'Codex에 허용할 범위 선택', en: 'Choose what Codex is allowed to do' },
+  keymap: { ko: 'TUI 단축키 변경', en: 'Remap TUI shortcuts' },
+  vim: { ko: '입력창 Vim 모드 전환', en: 'Toggle Vim mode for the composer' },
+  experimental: { ko: '실험 기능 켜기/끄기', en: 'Toggle experimental features' },
+  approve: { ko: '자동 리뷰가 거부한 요청 한 번 재시도 승인', en: 'Approve one retry of a recent auto-review denial' },
+  memories: { ko: '메모리 사용·생성 설정', en: 'Configure memory use and generation' },
+  skills: { ko: '스킬 사용', en: 'Use skills for specific tasks' },
+  import: { ko: 'Claude Code의 설정·프로젝트·최근 대화 가져오기', en: 'Import setup, this project and recent chats from Claude Code' },
+  hooks: { ko: '라이프사이클 훅 보기·관리', en: 'View and manage lifecycle hooks' },
   review: { ko: '현재 변경 사항 리뷰', en: 'Review my current changes' },
-  status: { ko: '모델·권한·계정·한도 보기', en: 'Model, permissions, account and limits' },
-  mcp: { ko: '연결된 MCP 서버 보기', en: 'Connected MCP servers' }
+  rename: { ko: '현재 스레드 이름 바꾸기', en: 'Rename the current thread' },
+  new: { ko: '새 대화 시작', en: 'Start a new chat' },
+  archive: { ko: '이 세션 보관', en: 'Archive this session' },
+  delete: { ko: '이 세션 영구 삭제', en: 'Permanently delete this session' },
+  resume: { ko: '저장된 대화 이어가기', en: 'Resume a saved chat' },
+  fork: { ko: '현재 대화 분기', en: 'Fork the current chat' },
+  worktree: { ko: '새 워크트리에서 대화 시작/이어가기', en: 'Start or continue a conversation in a new worktree' },
+  app: { ko: '데스크톱 앱에서 이 세션 이어가기', en: 'Continue this session in the Desktop app' },
+  init: { ko: 'AGENTS.md 생성', en: 'Create an AGENTS.md' },
+  compact: { ko: '대화를 요약해 컨텍스트 확보', en: 'Summarize the conversation to free context' },
+  config: { ko: 'Codex 환경설정', en: 'Configure Codex preferences' },
+  recap: { ko: '지금 대화 요약', en: 'Summarize the current conversation now' },
+  plan: { ko: '계획 모드로 전환', en: 'Switch to Plan mode' },
+  voice: { ko: '음성 시작/중지', en: 'Start or stop voice' },
+  goal: { ko: '장기 작업의 목표 설정·보기', en: 'Set or view the goal for a long-running task' },
+  agents: { ko: '에이전트 커맨드 센터 열기', en: 'Open the agent command center' },
+  side: { ko: '곁가지 대화 시작', en: 'Start a side conversation' },
+  copy: { ko: '마지막 응답 복사', en: 'Copy the last response or part of it' },
+  export: { ko: '대화를 마크다운으로 내보내기', en: 'Export the conversation as markdown' },
+  raw: { ko: '복사하기 좋은 원본 스크롤백 모드 전환', en: 'Toggle raw scrollback mode' },
+  tui: { ko: '다음 실행의 TUI 모드 선택', en: 'Choose the TUI mode for the next launch' },
+  diff: { ko: 'git diff 보기 (추적 안 된 파일 포함)', en: 'Show git diff (including untracked files)' },
+  mention: { ko: '파일 멘션', en: 'Mention a file' },
+  status: { ko: '세션 설정·토큰 사용량 보기', en: 'Session configuration and token usage' },
+  daemon: { ko: '로컬 백그라운드 서버 관리', en: 'Manage the local background server' },
+  rc: { ko: '백그라운드 서버 원격 제어 관리', en: 'Manage remote control for the background server' },
+  warnings: { ko: '보관된 경고·진단 정보 보기', en: 'View retained warnings and diagnostics' },
+  cd: { ko: '작업 디렉터리 변경', en: 'Change the working directory' },
+  pwd: { ko: '현재 작업 디렉터리 보기', en: 'Show the working directory' },
+  usage: { ko: '계정 사용량 보기·한도 리셋 사용', en: 'View account usage or use a limit reset' },
+  title: { ko: '터미널 제목에 표시할 항목 설정', en: 'Configure the terminal title' },
+  statusline: { ko: '상태 줄에 표시할 항목 설정', en: 'Configure the status line' },
+  theme: { ko: '구문 강조 테마 선택', en: 'Choose a syntax highlighting theme' },
+  pets: { ko: '터미널 펫 선택/숨기기', en: 'Choose or hide the terminal pet' },
+  mcp: { ko: '연결된 MCP 서버·도구 보기', en: 'List MCP servers and tools' },
+  plugins: { ko: '플러그인 둘러보기', en: 'Browse plugins' },
+  logout: { ko: 'Codex 로그아웃', en: 'Log out of Codex' },
+  exit: { ko: 'Codex 종료', en: 'Exit Codex' },
+  feedback: { ko: '로그 보내기 또는 ZIP 저장', en: 'Send logs to maintainers or save a ZIP' },
+  ps: { ko: '백그라운드 터미널 목록', en: 'List background terminals' }
 }
 
 /** The menu's commands: riven's own first, then the session's (deduped). */
@@ -67,7 +129,7 @@ export function menuCommands(session: string[], native: readonly string[] = NATI
 }
 
 /** The commands matching a bare "/query" input (no space yet), else []. */
-export function slashMatches(input: string, commands: string[], max = 40): string[] {
+export function slashMatches(input: string, commands: string[], max = 80): string[] {
   if (!/^\/[^\s]*$/.test(input)) return []
   const q = input.slice(1).toLowerCase()
   return commands.filter((c) => c.toLowerCase().startsWith(q)).slice(0, max)

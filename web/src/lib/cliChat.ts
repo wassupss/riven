@@ -40,6 +40,12 @@ export interface CliState {
   waiting: boolean
   ready: boolean
   blocked: string | null
+  /** Codex: the heading of the screen it is stopped on, when the chat has no card for it. */
+  screen?: string | null
+  /** Codex: the input line has text on it that is not a message being sent. */
+  held?: boolean
+  /** Messages Rust holds until the CLI's input line is free. */
+  queue?: number
   sessionId: string | null
   dead: boolean
   terminal: boolean
@@ -237,7 +243,7 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
       return {
         ...m,
         pending: [...m.pending, { id: e.id, text: e.text }],
-        notices: m.notices.some((n) => n.level === 'output') ? m.notices.filter((n) => n.level !== 'output') : m.notices
+        notices: m.notices.some((n) => n.level === 'output' || n.level === 'quiet') ? m.notices.filter((n) => n.level !== 'output' && n.level !== 'quiet') : m.notices
       }
     case 'preview':
       if (m.preview === e.text) return m
