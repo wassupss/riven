@@ -61,9 +61,22 @@ function updateMissing(): void {
   const server = serversKnown && spec && !availableServers.has(spec.server) ? spec.server : null
   if (useLspMissing.getState().server !== server) useLspMissing.setState({ server })
 }
+// Keep the bundled TS/JS service available in projects without an external server.
+const tsDefaults = [monaco.languages.typescript.typescriptDefaults, monaco.languages.typescript.javascriptDefaults]
+const originalModes = tsDefaults.map((defaults) => defaults.modeConfiguration)
+function configureTypescript(external: boolean): void {
+  tsDefaults.forEach((defaults, index) => {
+    const original = originalModes[index]
+    defaults.setModeConfiguration(external ? {
+      ...original, completionItems: false, hovers: false, definitions: false,
+      signatureHelp: false, diagnostics: false
+    } : original)
+  })
+}
 function loadServers(workspaceRoot: string): Promise<void> {
   return window.api.lsp.servers(workspaceRoot).then((keys) => {
     if (root !== workspaceRoot) return
+    configureTypescript(keys.includes('typescript'))
     availableServers = new Set(keys)
     serversKnown = true
     updateMissing()
@@ -95,7 +108,10 @@ if (typeof window !== 'undefined') window.api?.lsp?.onStopped?.((key) => started
 function ensureStarted(serverKey: string): Promise<unknown> {
   let p = started.get(serverKey)
   if (!p) {
-    p = window.api.lsp.start(serverKey, root!)
+    p = window.api.lsp.start(serverKey, root!).catch((error) => {
+      if (started.get(serverKey) === p) started.delete(serverKey)
+      throw error
+    })
     started.set(serverKey, p)
   }
   return p
@@ -187,11 +203,15 @@ function isManaged(model: monaco.editor.ITextModel): boolean {
 }
 
 function didOpen(model: monaco.editor.ITextModel): void {
+  if (model.uri.scheme !== 'file') return
   const serverKey = serverKeyFor(model.getLanguageId())
   if (!serverKey) return
   const uri = model.uri.toString()
+  if (versions.has(uri)) return
+  const openingRoot = root
   versions.set(uri, 1)
   ensureStarted(serverKey).then(() => {
+    if (model.isDisposed() || root !== openingRoot) return
     window.api.lsp.notify(serverKey, 'textDocument/didOpen', {
       textDocument: {
         uri,
@@ -200,6 +220,9 @@ function didOpen(model: monaco.editor.ITextModel): void {
         text: model.getValue()
       }
     })
+  }).catch((error) => {
+    if (root === openingRoot && !model.isDisposed()) versions.delete(uri)
+    console.error('[lsp] document open failed', error)
   })
 }
 
@@ -257,6 +280,12 @@ function didClose(model: monaco.editor.ITextModel): void {
   window.api.lsp.notify(serverKey, 'textDocument/didClose', { textDocument: { uri } })
 }
 
+async function prepareDocument(model: monaco.editor.ITextModel, serverKey: string): Promise<void> {
+  didOpen(model)
+  await ensureStarted(serverKey)
+  flushChange(model)
+}
+
 // ---- provider registration -------------------------------------------------
 
 function registerProviders(): void {
@@ -265,8 +294,7 @@ function registerProviders(): void {
     async provideCompletionItems(model, position) {
       const serverKey = serverKeyFor(model.getLanguageId())
       if (!serverKey) return { suggestions: [] }
-      await ensureStarted(serverKey)
-      flushChange(model) // server must see the latest buffer before answering
+      await prepareDocument(model, serverKey)
       const res = (await window.api.lsp.request(serverKey, 'textDocument/completion', {
         textDocument: { uri: model.uri.toString() },
         position: toLspPos(position)
@@ -306,8 +334,7 @@ function registerProviders(): void {
     async provideHover(model, position) {
       const serverKey = serverKeyFor(model.getLanguageId())
       if (!serverKey) return null
-      await ensureStarted(serverKey)
-      flushChange(model) // server must see the latest buffer before answering
+      await prepareDocument(model, serverKey)
       const res = (await window.api.lsp.request(serverKey, 'textDocument/hover', {
         textDocument: { uri: model.uri.toString() },
         position: toLspPos(position)
@@ -326,8 +353,7 @@ function registerProviders(): void {
     async provideDefinition(model, position) {
       const serverKey = serverKeyFor(model.getLanguageId())
       if (!serverKey) return null
-      await ensureStarted(serverKey)
-      flushChange(model) // server must see the latest buffer before answering
+      await prepareDocument(model, serverKey)
       const res = (await window.api.lsp.request(serverKey, 'textDocument/definition', {
         textDocument: { uri: model.uri.toString() },
         position: toLspPos(position)
@@ -351,8 +377,7 @@ function registerProviders(): void {
     async provideReferences(model, position, context) {
       const serverKey = serverKeyFor(model.getLanguageId())
       if (!serverKey) return null
-      await ensureStarted(serverKey)
-      flushChange(model) // server must see the latest buffer before answering
+      await prepareDocument(model, serverKey)
       const res = (await window.api.lsp.request(serverKey, 'textDocument/references', {
         textDocument: { uri: model.uri.toString() },
         position: toLspPos(position),
@@ -374,8 +399,7 @@ function registerProviders(): void {
     async provideImplementation(model, position) {
       const serverKey = serverKeyFor(model.getLanguageId())
       if (!serverKey) return null
-      await ensureStarted(serverKey)
-      flushChange(model) // server must see the latest buffer before answering
+      await prepareDocument(model, serverKey)
       const res = (await window.api.lsp.request(serverKey, 'textDocument/implementation', {
         textDocument: { uri: model.uri.toString() },
         position: toLspPos(position)
@@ -397,8 +421,7 @@ function registerProviders(): void {
     async provideTypeDefinition(model, position) {
       const serverKey = serverKeyFor(model.getLanguageId())
       if (!serverKey) return null
-      await ensureStarted(serverKey)
-      flushChange(model) // server must see the latest buffer before answering
+      await prepareDocument(model, serverKey)
       const res = (await window.api.lsp.request(serverKey, 'textDocument/typeDefinition', {
         textDocument: { uri: model.uri.toString() },
         position: toLspPos(position)
@@ -420,8 +443,7 @@ function registerProviders(): void {
     async provideSignatureHelp(model, position) {
       const serverKey = serverKeyFor(model.getLanguageId())
       if (!serverKey) return null
-      await ensureStarted(serverKey)
-      flushChange(model) // server must see the latest buffer before answering
+      await prepareDocument(model, serverKey)
       const res = (await window.api.lsp.request(serverKey, 'textDocument/signatureHelp', {
         textDocument: { uri: model.uri.toString() },
         position: toLspPos(position)
@@ -460,8 +482,7 @@ function registerProviders(): void {
     async provideDocumentFormattingEdits(model, options) {
       const serverKey = serverKeyFor(model.getLanguageId())
       if (!serverKey) return null
-      await ensureStarted(serverKey)
-      flushChange(model) // server must see the latest buffer before answering
+      await prepareDocument(model, serverKey)
       const res = (await window.api.lsp.request(serverKey, 'textDocument/formatting', {
         textDocument: { uri: model.uri.toString() },
         options: { tabSize: options.tabSize, insertSpaces: options.insertSpaces }
@@ -476,8 +497,7 @@ function registerProviders(): void {
     async provideRenameEdits(model, position, newName) {
       const serverKey = serverKeyFor(model.getLanguageId())
       if (!serverKey) return { edits: [] }
-      await ensureStarted(serverKey)
-      flushChange(model) // server must see the latest buffer before answering
+      await prepareDocument(model, serverKey)
       const res = (await window.api.lsp.request(serverKey, 'textDocument/rename', {
         textDocument: { uri: model.uri.toString() },
         position: toLspPos(position),
@@ -563,9 +583,10 @@ export function ensureLspInitialized(workspaceRoot: string): void {
     root = workspaceRoot
     started.clear()
     versions.clear()
-    monaco.editor.getModels().forEach((m) => {
-      if (isManaged(m)) didOpen(m)
-    })
+    availableServers.clear()
+    serversKnown = false
+    for (const timer of changeTimers.values()) clearTimeout(timer)
+    changeTimers.clear()
     // Which servers exist can depend on the workspace (its node_modules).
     void loadServers(workspaceRoot)
       .then(() => monaco.editor.getModels().forEach((m) => manage(m)))

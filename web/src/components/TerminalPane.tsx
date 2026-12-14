@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { DockviewPanelApi } from 'dockview-core'
 import { GhosttyTerm, type GhosttyTheme } from '../lib/ghostty/GhosttyTerm'
 import type { Vt } from '../shared/ghostty/vt'
 import { loadGhostty } from '../lib/ghosttyEngine'
@@ -81,6 +82,7 @@ function terminalTheme(): GhosttyTheme {
 
 export interface TerminalPaneProps {
   sessionKey: string
+  panelApi?: DockviewPanelApi
   cwd: string
   shell?: string
   args?: string[]
@@ -111,6 +113,7 @@ const BACKLOG_CAP_CHARS = 4 * 1024 * 1024
 
 export default function TerminalPane({
   sessionKey,
+  panelApi,
   cwd,
   paneId,
   initialCommand,
@@ -124,7 +127,7 @@ export default function TerminalPane({
   const onFocusRef = useRef(onFocus)
   onFocusRef.current = onFocus
   const searchRef = useRef<Pick<GhosttyTerm, 'findNext' | 'findPrevious' | 'clearDecorations'> | null>(null)
-  const refocusRef = useRef<(() => void) | null>(null)
+  const refocusRef = useRef<(() => boolean) | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   // Until main hands back this session's model, the pane is an empty rectangle.
   // Say that it is loading rather than looking broken.
@@ -140,6 +143,35 @@ export default function TerminalPane({
   useEffect(() => {
     setTermBgRef.current?.(bgOn)
   }, [bgOn])
+
+  useEffect(() => {
+    const container = containerRef.current
+    const win = container?.ownerDocument.defaultView
+    if (!container || !win || !panelApi) return
+    let frame = 0
+    const cancel = (): void => win.cancelAnimationFrame(frame)
+    const requestFocus = (): void => {
+      cancel()
+      const deadline = performance.now() + 3000
+      const attempt = (): void => {
+        if (!panelApi.isActive || !container.getClientRects().length || performance.now() >= deadline) return
+        if (!refocusRef.current?.()) frame = win.requestAnimationFrame(attempt)
+      }
+      frame = win.requestAnimationFrame(attempt)
+    }
+    const active = panelApi.onDidActiveChange(({ isActive }) => {
+      if (isActive) requestFocus()
+      else cancel()
+    })
+    // A chat already selected in the dock can switch into its CLI terminal.
+    if (paneId == null && panelApi.isActive) requestFocus()
+    win.addEventListener('pointerdown', cancel, true)
+    return () => {
+      cancel()
+      active.dispose()
+      win.removeEventListener('pointerdown', cancel, true)
+    }
+  }, [panelApi, paneId])
 
   useEffect(() => {
     const container = containerRef.current
@@ -594,10 +626,8 @@ export default function TerminalPane({
         onFocusRef.current?.()
       }
       container.addEventListener('focusin', onFocusIn)
-      if (paneId != null) {
-        disposers.push(registerPaneFocuser(paneId, () => term.focus()))
-        disposers.push(registerPaneClearer(paneId, () => term.clear()))
-      }
+      disposers.push(registerPaneFocuser(sessionKey, () => opened && term.focus()))
+      if (paneId != null) disposers.push(registerPaneClearer(paneId, () => term.clear()))
 
       return () => {
         torn = true

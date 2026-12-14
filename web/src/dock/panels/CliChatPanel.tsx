@@ -512,7 +512,7 @@ export default function CliChatPanel({
   const rootRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const focus = (): void => {
-      if (!api.isActive) return
+      if (!api.isActive || (state.terminal && !state.dead)) return
       const root = rootRef.current
       const active = root?.ownerDocument.activeElement
       if (root && active && root.contains(active)) return
@@ -526,7 +526,7 @@ export default function CliChatPanel({
       clearTimeout(first)
       d.dispose()
     }
-  }, [api])
+  }, [api, state.terminal, state.dead])
 
   // The finished-turn ring, until the person touches the pane (as the chat
   // pane draws it; the roster remembers it across an unmount).
@@ -637,7 +637,7 @@ export default function CliChatPanel({
           </div>
           {/* The same pty, attached by its key: whatever the chat view cannot
               draw is answered here. */}
-          <TerminalPane sessionKey={key} cwd={cwd} configDir={configDir} />
+          <TerminalPane panelApi={api} sessionKey={key} cwd={cwd} configDir={configDir} />
         </div>
       )}
       {/* Kept while the terminal view is up: what was typed in the box, the

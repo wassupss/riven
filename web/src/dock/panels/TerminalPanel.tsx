@@ -283,6 +283,7 @@ export default function TerminalPanel({
         </div>
       )}
       <TerminalPane
+        panelApi={api}
         sessionKey={sessionKey}
         cwd={cwdRoot}
         configDir={claudeConfigDirFor(workspace)}

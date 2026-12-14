@@ -110,7 +110,7 @@ export function registerDefaultActions(): void {
       if (!sink) return
       // Same reason as ⌘E: front first, caret second.
       activateTerminalById(sink.paneId)
-      afterPaint(() => focusPane(sink.paneId))
+      afterPaint(() => focusPane(`term-${sink.paneId}`))
     }
   })
   keymap.register({

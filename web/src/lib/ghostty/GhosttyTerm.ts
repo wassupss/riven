@@ -626,8 +626,10 @@ export class GhosttyTerm {
     this.scrollViewport(SCROLL.DELTA, n)
   }
 
-  focus(): void {
-    this.input?.focus({ preventScroll: true })
+  focus(): boolean {
+    if (!this.input) return false
+    this.input.focus({ preventScroll: true })
+    return this.input.ownerDocument.activeElement === this.input
   }
 
   blur(): void {
@@ -737,22 +739,22 @@ export class GhosttyTerm {
   }
 
   // Selects screen row `y` from column a to b inclusive.
-  private selectCells(y: number, a: number, b: number): void {
+  private selectCells(y: number, a: number, b: number, endRow = y): void {
     const vt = this.vt
     const sel = this.mem + S.SEL
     const p = this.mem + S.POINT
     const d = vt.dv()
     for (let i = 0; i < SIZEOF.SELECTION; i++) d.setUint8(sel + i, 0)
     d.setUint32(sel, SIZEOF.SELECTION, true)
-    for (const [off, col] of [
-      [4, a],
-      [16, b]
+    for (const [off, col, row] of [
+      [4, a, y],
+      [16, b, endRow]
     ]) {
       const dv = vt.dv()
       for (let i = 0; i < SIZEOF.POINT; i++) dv.setUint8(p + i, 0)
       dv.setInt32(p, POINT.SCREEN, true)
       dv.setUint16(p + 8, col, true)
-      dv.setUint32(p + 12, y, true)
+      dv.setUint32(p + 12, row, true)
       dv.setUint32(sel + off, SIZEOF.GRID_REF, true)
       if (vt.x.ghostty_terminal_grid_ref(this.t, p, sel + off) !== RESULT.SUCCESS) return
     }
@@ -1915,7 +1917,20 @@ export class GhosttyTerm {
       el.addEventListener(type, fn as EventListener)
       this.cleanup.push(() => el.removeEventListener(type, fn as EventListener))
     }
-    on(input, 'keydown', (e) => this.onKey(e, e.repeat ? KEY_ACTION.REPEAT : KEY_ACTION.PRESS))
+    const selectAll = (e: Event): void => {
+      e.preventDefault()
+      const last = this.scrollbar().total - 1
+      if (last >= 0) this.selectCells(0, 0, this.cols - 1, last)
+    }
+    const editCommand = (event: Event): void => {
+      if ((event as CustomEvent<string>).detail === 'selectAll') selectAll(event)
+    }
+    input.addEventListener('riven-edit-command', editCommand)
+    this.cleanup.push(() => input.removeEventListener('riven-edit-command', editCommand))
+    on(input, 'keydown', (e) => {
+      if (e.metaKey && e.code === 'KeyA' && !e.ctrlKey && !e.altKey && !e.shiftKey) selectAll(e)
+      else this.onKey(e, e.repeat ? KEY_ACTION.REPEAT : KEY_ACTION.PRESS)
+    })
     on(input, 'keyup', (e) => this.onKey(e, KEY_ACTION.RELEASE))
     on(input, 'compositionstart', () => {
       this.composing = true

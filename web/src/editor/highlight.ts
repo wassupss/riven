@@ -249,73 +249,41 @@ async function start(): Promise<void> {
   }
 }
 
-// A grammar that colors nothing, standing in until the real one has loaded.
-const PLAIN = {
-  tokenizeLine2: (_line: string, ruleStack: unknown) => ({
-    tokens: new Uint32Array([0, 0]),
-    ruleStack,
-    stoppedEarly: false
-  })
-}
-
-// shikiToMonaco gives a tokens provider to every Monaco language the
-// highlighter reports as loaded, and each provider looks its grammar up on
-// every line. So it is handed a view that reports every language we have a
-// grammar for, and answers a lookup for one not loaded yet with PLAIN while
-// that grammar loads. When it lands, the language's provider is registered
-// again, which makes Monaco re-tokenize that language's models with it.
+// Keep Monaco's current tokenizer until the requested TextMate grammar is ready.
 function attach(
   highlighter: HighlighterCore,
   shikiToMonaco: (h: HighlighterCore, m: typeof monaco) => void
 ): void {
-  const loaded = new Set<string>()
-  const waiting = new Set<string>()
   const loading = new Map<Grammar, Promise<void>>()
-  const providers = new Map<string, Parameters<typeof setTokensProvider>[1]>()
-  const setTokensProvider = monaco.languages.setTokensProvider
-
-  const load = (id: string): void => {
-    const grammar = GRAMMAR_FOR[id]
-    waiting.add(id)
-    if (!grammar || loading.has(grammar)) return
-    loading.set(
-      grammar,
-      highlighter
-        .loadLanguage(SHIKI_LANGS[grammar])
-        .then(() => {
-          for (const l of highlighter.getLoadedLanguages()) loaded.add(l)
-          for (const w of [...waiting]) {
-            const p = providers.get(w)
-            if (!loaded.has(w) || !p) continue
-            waiting.delete(w)
-            setTokensProvider(w, p)
-          }
-        })
-        .catch((e) => console.error(`[shiki] grammar ${grammar} failed to load`, e))
-    )
-  }
-
   const view = new Proxy(highlighter, {
     get(target, prop, receiver) {
       if (prop === 'getLoadedLanguages') return () => Object.keys(GRAMMAR_FOR)
-      if (prop === 'getLanguage')
-        return (id: string) => {
-          if (loaded.has(id)) return target.getLanguage(id)
-          if (!waiting.has(id)) load(id)
-          return PLAIN
-        }
       return Reflect.get(target, prop, receiver)
     }
   })
-
-  // Keep each provider shikiToMonaco registers, to register it again later.
-  monaco.languages.setTokensProvider = (id, p) => {
-    providers.set(id, p)
-    return setTokensProvider(id, p)
-  }
-  try {
-    shikiToMonaco(view, monaco)
-  } finally {
-    monaco.languages.setTokensProvider = setTokensProvider
-  }
+  shikiToMonaco(view, {
+    ...monaco,
+    languages: {
+      ...monaco.languages,
+      setTokensProvider(id, provider) {
+        const install = (): void => {
+          const grammar = GRAMMAR_FOR[id]
+          let ready = loading.get(grammar)
+          if (!ready) {
+            ready = highlighter.loadLanguage(SHIKI_LANGS[grammar])
+            loading.set(grammar, ready)
+          }
+          void ready.then(() => monaco.languages.setTokensProvider(id, provider))
+            .catch((e) => console.error(`[shiki] grammar ${grammar} failed to load`, e))
+        }
+        // Monaco's onLanguage only reports the first activation. Shiki may
+        // finish starting after that event, including for the first open file.
+        if (monaco.editor.getModels().some((model) => model.getLanguageId() === id)) {
+          install()
+          return { dispose() {} }
+        }
+        return monaco.languages.onLanguage(id, install)
+      }
+    }
+  })
 }

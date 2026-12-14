@@ -29,23 +29,18 @@ self.MonacoEnvironment = {
   }
 }
 
-// Turn off Monaco's built-in TS/JS language service for the features our LSP
-// client owns, so we don't get duplicate completions/diagnostics. Colorization,
-// bracket matching, formatting and rename stay on (they're a free bonus).
-const offForLsp = {
-  completionItems: false,
-  hovers: false,
-  definitions: false,
-  signatureHelp: false,
-  diagnostics: false
-}
-monaco.languages.typescript.typescriptDefaults.setModeConfiguration({
-  ...monaco.languages.typescript.typescriptDefaults.modeConfiguration,
-  ...offForLsp
-})
-monaco.languages.typescript.javascriptDefaults.setModeConfiguration({
-  ...monaco.languages.typescript.javascriptDefaults.modeConfiguration,
-  ...offForLsp
+// The macOS Edit menu gets these shortcuts before WebKit sends a keydown.
+monaco.editor.onDidCreateEditor((editor) => {
+  const host = editor.getContainerDomNode()
+  const handle = (event: Event): void => {
+    if (!editor.hasTextFocus()) return
+    const command = (event as CustomEvent<string>).detail
+    if (!['undo', 'redo', 'selectAll'].includes(command)) return
+    event.preventDefault()
+    editor.trigger('menu', command === 'selectAll' ? 'editor.action.selectAll' : command, null)
+  }
+  host.addEventListener('riven-edit-command', handle)
+  editor.onDidDispose(() => host.removeEventListener('riven-edit-command', handle))
 })
 
 // Use the bundled monaco instead of fetching from a CDN.

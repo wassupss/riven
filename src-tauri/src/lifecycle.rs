@@ -183,6 +183,7 @@ fn confirm_quit(app: &AppHandle, running: usize) -> bool {
 pub fn menu_template() -> Value {
   let item = |id: &str, label: &str, acc: &str| json!({ "kind": "item", "id": format!("app:{id}"), "label": label, "accelerator": acc });
   let pre = |role: &str| json!({ "kind": "predefined", "role": role });
+  let edit = |role: &str, label: &str, acc: &str| if cfg!(target_os = "macos") { item(role, label, acc) } else { pre(role) };
   let sep = || json!({ "kind": "separator" });
   json!({ "items": [
     { "kind": "submenu", "label": "riven", "items": [
@@ -196,7 +197,8 @@ pub fn menu_template() -> Value {
       item("close-window", "Close Window", "CmdOrCtrl+Shift+W"),
     ] },
     { "kind": "submenu", "label": "Edit", "items": [
-      pre("undo"), pre("redo"), sep(), pre("cut"), pre("copy"), pre("paste"), pre("selectAll"),
+      edit("undo", "Undo", "CmdOrCtrl+Z"), edit("redo", "Redo", "CmdOrCtrl+Shift+Z"),
+      sep(), pre("cut"), pre("copy"), pre("paste"), edit("selectAll", "Select All", "CmdOrCtrl+A"),
     ] },
     { "kind": "submenu", "label": "View", "items": [
       item("reload", "Reload", "CmdOrCtrl+R"),
@@ -231,9 +233,45 @@ fn focused(app: &AppHandle) -> Option<String> {
     .or_else(|| ws.into_iter().next())
 }
 
+// AppKit consumes the menu accelerator before Monaco or the terminal receives
+// a keydown. Route undo, redo and select-all to the focused control. Keep the
+// native responder chain for browser panels and native text fields.
+#[cfg(target_os = "macos")]
+fn edit_command(mtm: objc2::MainThreadMarker, command: &'static str) {
+  use objc2::{msg_send, sel, ClassType};
+  use objc2_foundation::NSObjectProtocol;
+  use objc2_app_kit::NSApplication;
+  use objc2_foundation::NSString;
+  use objc2_web_kit::WKWebView;
+  let ns = NSApplication::sharedApplication(mtm);
+  let mut responder = ns.keyWindow().and_then(|window| window.firstResponder());
+  while let Some(current) = responder {
+    if current.isKindOfClass(WKWebView::class()) {
+      let view = unsafe { &*(&*current as *const _ as *const WKWebView) };
+      if unsafe { view.URL() }.and_then(|url| url.scheme()).is_some_and(|scheme| scheme.to_string() == "riven") {
+        let js = format!("if (document.activeElement?.dispatchEvent(new CustomEvent('riven-edit-command', {{detail:'{command}',bubbles:true,cancelable:true}}))) document.execCommand('{command}')");
+        unsafe { view.evaluateJavaScript_completionHandler(&NSString::from_str(&js), None) };
+        return;
+      }
+      break;
+    }
+    responder = unsafe { current.nextResponder() };
+  }
+  unsafe {
+    let nil = std::ptr::null_mut::<objc2::runtime::AnyObject>();
+    let action = match command { "undo" => sel!(undo:), "redo" => sel!(redo:), _ => sel!(selectAll:) };
+    let _: bool = msg_send![&*ns, sendAction: action, to: nil, from: nil];
+  }
+}
+
 /// A menu item was chosen (main thread). True if it was one of these.
 pub fn on_menu(app: &AppHandle, id: &str) -> bool {
   let Some(what) = id.strip_prefix("app:") else { return false };
+  #[cfg(target_os = "macos")]
+  if let Some(command) = ["undo", "redo", "selectAll"].into_iter().find(|id| *id == what) {
+    let _ = app.run_on_main_thread(move || edit_command(objc2::MainThreadMarker::new().unwrap(), command));
+    return true;
+  }
   let app = app.clone();
   let what = what.to_string();
   std::thread::spawn(move || {
@@ -368,6 +406,14 @@ mod tests {
     let t = menu_template().to_string();
     for acc in ["CmdOrCtrl+W", "CmdOrCtrl+Alt+W", "CmdOrCtrl+Shift+W", "CmdOrCtrl+Q", "CmdOrCtrl+0", "CmdOrCtrl+=", "CmdOrCtrl+-", "CmdOrCtrl+Alt+I"] {
       assert!(t.contains(&format!("\"{acc}\"")), "{acc}");
+    }
+    #[cfg(target_os = "macos")]
+    {
+      let template = menu_template();
+      let edits = template["items"].as_array().unwrap().iter().find(|menu| menu["label"] == "Edit").unwrap();
+      for (id, chord) in [("app:undo", "CmdOrCtrl+Z"), ("app:redo", "CmdOrCtrl+Shift+Z"), ("app:selectAll", "CmdOrCtrl+A")] {
+        assert!(edits["items"].as_array().unwrap().iter().any(|item| item["id"] == id && item["accelerator"] == chord));
+      }
     }
     assert!(t.contains("\"app:close-tab\"") && t.contains("\"app:quit\""));
   }

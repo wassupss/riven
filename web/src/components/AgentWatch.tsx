@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { pathOf, useSession } from '../state/session'
-import { useAgentEdits, cacheSet } from '../state/agentEdits'
+import { useAgentEdits } from '../state/agentEdits'
 import { workspaceOfPane } from '../state/roster'
 
 // Records the files riven's agents actually wrote (the Explorer, Editor and Git
@@ -28,7 +28,6 @@ export default function AgentWatch(): null {
       window.api.onAgentFileEdit(async ({ pane, path, before, after }) => {
         const workspace = workspaceOfPane(pane)
         if (!workspace) return
-        cacheSet(path, after)
 
         if (before !== null) {
           record(workspace, path, { before, after, hasBaseline: true }, false)

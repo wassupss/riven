@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Select } from '@/components/ui/Controls'
 import { useSession, pathOf } from '../../state/session'
-import { useAgentEdits, cacheSet, cacheGet } from '../../state/agentEdits'
+import { useAgentEdits } from '../../state/agentEdits'
 import { ensureEditor } from '../registry'
 import { useT } from '../../i18n'
 import { promptInput } from '../../components/promptInput'
@@ -127,9 +127,6 @@ export default function GitPanel({
       window.api.git.showFile(workspace, rel),
       window.api.workspace.readFile(abs).catch(() => '')
     ])
-    // Only seed the diff baseline cache when there's no agent baseline yet, so a
-    // git view can't repoint the "last known content" an agent edit diffs from.
-    if (cacheGet(abs) == null) cacheSet(abs, after)
     if (before != null) setEdit(abs, { before, after, hasBaseline: true, source: 'git' })
   }
 

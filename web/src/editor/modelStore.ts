@@ -11,7 +11,7 @@ export const modelRev = new Map<string, number>()
 export const modelSaved = new Map<string, number>()
 
 function disposeNow(path: string): void {
-  const uri = monaco.Uri.parse(`file://${path}`)
+  const uri = monaco.Uri.file(path)
   const key = uri.toString()
   monaco.editor.getModel(uri)?.dispose()
   modelRev.delete(key)
