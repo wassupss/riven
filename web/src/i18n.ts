@@ -485,11 +485,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
 
   // ---- MonacoEditorPane ----
   'editor.revertThisChange': { ko: '이 변경 되돌리기', en: 'Revert this change' },
-  'editor.sendSelTitle': { ko: '선택 영역을 @파일:줄 과 함께 실행 중인 에이전트로 전송 (⌘L)', en: 'Send selection with @file:line to the running agent (⌘L)' },
-  'editor.noAgentTitle': { ko: '실행 중인 에이전트가 없어요 — 누르면 에이전트를 열어요', en: 'No agent running — click to open one' },
-  'editor.toAgent': { ko: '에이전트로', en: 'To agent' },
-  'editor.openAgent': { ko: '에이전트 열기', en: 'Open agent' },
-  'editor.lines': { ko: '{n}줄', en: '{n} lines' },
+  'editor.sendSelectionToAgent': { ko: '선택한 코드를 에이전트로 보내기', en: 'Send Selected Code to Agent' },
   'editor.change': { ko: '변경 {cur}/{total}', en: 'Change {cur}/{total}' },
   'editor.prevChange': { ko: '이전 변경', en: 'Previous change' },
   'editor.nextChange': { ko: '다음 변경', en: 'Next change' },

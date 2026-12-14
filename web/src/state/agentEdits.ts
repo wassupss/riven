@@ -137,24 +137,10 @@ export const useAgentEdits = create<AgentEditsState>((set) => ({
     set((s) => ({ reloadNonce: { ...s.reloadNonce, [path]: (s.reloadNonce[path] ?? 0) + 1 } }))
 }))
 
-// Last-known content per path — the baseline for diffing an agent edit. Updated
-// whenever the editor loads or saves a file, and after an edit is processed.
-const cache = new Map<string, string>()
-export const cacheGet = (p: string): string | undefined => cache.get(p)
-export const cacheSet = (p: string, content: string): void => {
-  cache.set(p, content)
-}
-
-// Free a closed workspace's state. Timeline entries are wid-keyed and always
-// dropped. The baseline caches (fed by the editor as files are opened, saved
-// and reverted) are keyed by absolute file path and thus SHARED between
-// instances of the same folder, so they're only pruned when `evictBaselines`
-// is set (i.e. the last
-// instance of that path is closing) — otherwise a sibling instance keeps them.
+// File reviews are shared by workspaces opened on the same folder.
 export function evictWorkspace(wid: string, path: string, evictBaselines: boolean): void {
   const prefix = path.endsWith('/') ? path : `${path}/`
   const under = (p: string): boolean => p === path || p.startsWith(prefix)
-  if (evictBaselines) for (const p of [...cache.keys()]) if (under(p)) cache.delete(p)
   useAgentEdits.setState((s) => {
     const edits: Record<string, AgentEdit> = evictBaselines
       ? Object.fromEntries(Object.entries(s.edits).filter(([p]) => !under(p)))

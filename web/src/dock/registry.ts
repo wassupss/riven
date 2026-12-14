@@ -672,6 +672,27 @@ export function splitTerminal(direction: 'right' | 'below'): void {
   })
 }
 
+function activateForKeyboard(panel: DockviewApi['activePanel']): void {
+  if (!panel) return
+  panel.api.setActive()
+  arriveByKeyboard(panel)
+  if (panel.id.startsWith('term-')) {
+    const doc = panel.group.element.ownerDocument
+    const previous = doc.activeElement
+    const deadline = performance.now() + 3000
+    const focus = (): void => {
+      if (activeApi?.activePanel !== panel || performance.now() >= deadline) return
+      if (doc.activeElement !== previous && doc.activeElement !== doc.body) return
+      if (!focusPane(panel.id)) requestAnimationFrame(focus)
+    }
+    focus()
+  } else if (panel.id === 'editor') {
+    focusEditor()
+  } else if (!focusPane(panel.id)) {
+    panel.focus()
+  }
+}
+
 // Cycle tabs within the active group (next/prev terminal tab).
 export function cycleGroupTab(delta: number): void {
   const api = activeApi
@@ -681,8 +702,7 @@ export function cycleGroupTab(delta: number): void {
   if (panels.length < 2) return
   const i = panels.findIndex((p) => p.id === group.activePanel?.id)
   const next = panels[(((i < 0 ? 0 : i) + delta) % panels.length + panels.length) % panels.length]
-  next.api.setActive()
-  arriveByKeyboard(next)
+  activateForKeyboard(next)
 }
 
 // Focus the nth terminal (1-based) in the active workspace.
@@ -690,7 +710,7 @@ export function selectTerminal(n: number): void {
   const api = activeApi
   if (!api) return
   const terms = api.panels.filter((p) => p.id.startsWith('term-'))
-  terms[n - 1]?.api.setActive()
+  activateForKeyboard(terms[n - 1])
 }
 
 // Select the Nth tab in the ACTIVE dock group (any panel kind) — VS Code-style
@@ -699,10 +719,7 @@ export function selectPanelInGroup(n: number): void {
   const api = activeApi
   if (!api) return
   const group = api.activeGroup ?? api.groups[0]
-  const panel = group?.panels[n - 1]
-  if (!panel) return
-  panel.api.setActive()
-  arriveByKeyboard(panel)
+  activateForKeyboard(group?.panels[n - 1])
 }
 
 export type FocusDir = 'left' | 'right' | 'up' | 'down'
@@ -754,19 +771,7 @@ export function focusGroupInDirection(dir: FocusDir): void {
   const target = best?.g
   const panel = target?.activePanel
   if (!panel) return
-  // Activate the tab, then route to the real focuser so the caret actually
-  // lands there — dockview's panel.focus() only calls setActive(), which shows
-  // the pane but leaves keyboard focus in the group you came from.
-  panel.api.setActive()
-  arriveByKeyboard(panel)
-  if (panel.id.startsWith('term-')) {
-    const paneId = Number(panel.id.slice('term-'.length))
-    if (Number.isFinite(paneId)) focusPane(paneId)
-  } else if (panel.id === 'editor') {
-    focusEditor()
-  } else {
-    panel.focus()
-  }
+  activateForKeyboard(panel)
 }
 
 // Cycle the active dockview panel (keyboard navigation across the grid).
@@ -777,8 +782,7 @@ export function cyclePanel(delta: number): void {
   if (panels.length < 2) return
   const i = panels.findIndex((p) => p.id === api.activePanel?.id)
   const next = panels[(((i < 0 ? 0 : i) + delta) % panels.length + panels.length) % panels.length]
-  next.api.setActive()
-  arriveByKeyboard(next)
+  activateForKeyboard(next)
 }
 
 // Pop the active panel's group out into a separate OS window (useful when the

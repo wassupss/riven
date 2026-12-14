@@ -89,13 +89,15 @@ export function saveActiveEditor(): void {
   editorSaver?.()
 }
 
-const paneFocusers = new Map<number, () => void>()
-export function registerPaneFocuser(id: number, fn: () => void): () => void {
+const paneFocusers = new Map<string, () => boolean>()
+export function registerPaneFocuser(id: string, fn: () => boolean): () => void {
   paneFocusers.set(id, fn)
-  return () => paneFocusers.delete(id)
+  return () => {
+    if (paneFocusers.get(id) === fn) paneFocusers.delete(id)
+  }
 }
-export function focusPane(id: number): void {
-  paneFocusers.get(id)?.()
+export function focusPane(id: string): boolean {
+  return paneFocusers.get(id)?.() ?? false
 }
 
 // A terminal the user just opened should take the caret, but it can't yet: the terminal

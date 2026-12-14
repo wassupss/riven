@@ -9,7 +9,7 @@ import { useSession } from '../../state/session'
 import { useEditorSplit, type Edge, type SplitNode } from '../../state/editorSplit'
 import { openEditorSplit } from '../registry'
 import { useExplorerReveal } from '../../state/explorerReveal'
-import { useAgentEdits, cacheSet } from '../../state/agentEdits'
+import { useAgentEdits } from '../../state/agentEdits'
 import { useEditorBottom } from '../../state/editorBottomPanel'
 import EditorBottomDrawer from './EditorBottomDrawer'
 import EditorStatusBar from './EditorStatusBar'
@@ -124,7 +124,6 @@ function EditorGroupView({
     if (activePath && isTextEditable(activePath)) {
       window.api.workspace.readFile(activePath).then((content) => {
         if (!cancelled) {
-          cacheSet(activePath, content)
           setFile({ path: activePath, content, revision: revisions.current.get(activePath) ?? 0 })
         }
       })
@@ -152,7 +151,6 @@ function EditorGroupView({
   const onAgentRevert = async (newAfter: string): Promise<void> => {
     if (!activePath || !agentEdit) return
     appliedAgentAfter.current = newAfter
-    cacheSet(activePath, newAfter)
     await window.api.workspace.writeFile(activePath, newAfter)
     const rev = (revisions.current.get(activePath) ?? 0) + 1
     revisions.current.set(activePath, rev)
@@ -164,7 +162,6 @@ function EditorGroupView({
   const reloadFromDisk = async (): Promise<void> => {
     if (!activePath) return
     const disk = await window.api.workspace.readFile(activePath)
-    cacheSet(activePath, disk)
     const rev = (revisions.current.get(activePath) ?? 0) + 1
     revisions.current.set(activePath, rev)
     setFile({ path: activePath, content: disk, revision: rev })
@@ -173,7 +170,6 @@ function EditorGroupView({
 
   const handleSave = async (path: string, content: string): Promise<void> => {
     await window.api.workspace.writeFile(path, content)
-    cacheSet(path, content)
     clearEdit(path)
     setFile({ path, content, revision: revisions.current.get(path) ?? 0 })
   }
@@ -192,7 +188,6 @@ function EditorGroupView({
   const revertAgentEdit = async (): Promise<void> => {
     if (!activePath || !agentEdit) return
     const before = agentEdit.before
-    cacheSet(activePath, before)
     await window.api.workspace.writeFile(activePath, before)
     const rev = (revisions.current.get(activePath) ?? 0) + 1
     revisions.current.set(activePath, rev)

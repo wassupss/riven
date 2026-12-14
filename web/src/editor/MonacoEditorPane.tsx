@@ -21,7 +21,7 @@ import {
 import { editorTheme } from './highlight'
 import { useSettings, getSettings } from '../state/settings'
 import { useT, t as staticT } from '../i18n'
-import { SendHorizontal, Bot, ChevronLeft, ChevronRight, Check, Undo2 } from 'lucide-react'
+import { Bot, ChevronLeft, ChevronRight, Check, Undo2 } from 'lucide-react'
 
 type BlameLine = { author: string; time: number; summary: string; hash: string }
 
@@ -68,7 +68,6 @@ export default function MonacoEditorPane({
   const [dirty, setDirty] = useState(false)
   const [hunks, setHunks] = useState<Hunk[]>([])
   const [hunkIdx, setHunkIdx] = useState(0)
-  const [selBox, setSelBox] = useState<{ top: number; left: number; lines: number } | null>(null)
   // Cursor-style per-hunk review: accepted (dismissed) hunks + hover toolbar.
   const [dismissed, setDismissed] = useState<Set<string>>(new Set())
   const [hunkHover, setHunkHover] = useState<{ top: number; idx: number } | null>(null)
@@ -313,7 +312,6 @@ export default function MonacoEditorPane({
       code = model.getValue()
     }
     const ok = contextBus.sendText(root, `\n@${loc}\n\`\`\`${lang}\n${code}\n\`\`\`\n`)
-    setSelBox(null)
     // No agent running → offer to launch one (the text was queued, flushed on up).
     if (!ok && root) useUI.getState().setAgentPicker(root)
   }
@@ -325,6 +323,7 @@ export default function MonacoEditorPane({
     installCrossFileNavigation()
     const cfg = getSettings()
     const ed = monaco.editor.create(containerRef.current!, {
+      model: null,
       theme: editorTheme(),
       fontFamily: cfg.editorFontFamily,
       fontSize: cfg.editorFontSize,
@@ -355,31 +354,6 @@ export default function MonacoEditorPane({
     // ⌘S is an app-level action (see keybindings/actions.ts 'app.save') so it
     // fires even when focus is on the tab/gutter, not the Monaco textarea.
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyL, () => sendRef.current())
-
-    // Selection → floating "send to terminal" chip (Copilot/Cursor style).
-    const refreshSelBox = (): void => {
-      const sel = ed.getSelection()
-      if (!sel || sel.isEmpty()) {
-        setSelBox(null)
-        return
-      }
-      const pos = ed.getScrolledVisiblePosition({
-        lineNumber: sel.startLineNumber,
-        column: sel.startColumn
-      })
-      if (!pos) {
-        setSelBox(null)
-        return
-      }
-      const top = (containerRef.current?.offsetTop ?? 0) + pos.top
-      setSelBox({
-        top: Math.max(0, top - 30),
-        left: Math.min(pos.left, (containerRef.current?.clientWidth ?? 400) - 160),
-        lines: sel.endLineNumber - sel.startLineNumber + 1
-      })
-    }
-    ed.onDidChangeCursorSelection(refreshSelBox)
-    ed.onDidScrollChange(refreshSelBox)
 
     ed.onDidChangeModelContent(() => recomputeDirty())
     // Click the gutter ↩ glyph to revert that hunk.
@@ -436,6 +410,17 @@ export default function MonacoEditorPane({
   }, [])
 
   useEffect(() => {
+    const action = editorRef.current?.addAction({
+      id: 'riven.sendSelectionToAgent',
+      label: t('editor.sendSelectionToAgent'),
+      precondition: 'editorHasSelection',
+      contextMenuGroupId: 'navigation',
+      run: () => sendRef.current()
+    })
+    return () => action?.dispose()
+  }, [t])
+
+  useEffect(() => {
     const ed = editorRef.current
     if (!ed) return
     if (!file) {
@@ -446,7 +431,7 @@ export default function MonacoEditorPane({
     const rootWs = useSession.getState().activeWorkspace
     const root = rootWs ? pathOf(rootWs) : null
     if (root) ensureLspInitialized(root)
-    const uri = monaco.Uri.parse(`file://${file.path}`)
+    const uri = monaco.Uri.file(file.path)
     const key = uri.toString()
     const rev = file.revision ?? 0
     let model = monaco.editor.getModel(uri)
@@ -576,25 +561,6 @@ export default function MonacoEditorPane({
 
   return (
     <div className="editor-wrap">
-      {/* Floating "send to terminal LLM" chip, appears at the selection. */}
-      {selBox && file && (
-        <button
-          className="sel-send"
-          style={{ top: selBox.top, left: selBox.left }}
-          title={
-            contextBus.hasAgent(activeWorkspace)
-              ? t('editor.sendSelTitle')
-              : t('editor.noAgentTitle')
-          }
-          onMouseDown={(e) => {
-            e.preventDefault()
-            sendSelection()
-          }}
-        >
-          <SendHorizontal size={13} /> {contextBus.hasAgent(activeWorkspace) ? t('editor.toAgent') : t('editor.openAgent')} ({t('editor.lines', { n: selBox.lines })})
-        </button>
-      )}
-
       {displayed.length > 0 && (
         <div className="hunk-nav">
           <span className="hunk-count"><Bot size={13} /> {t('editor.change', { cur: Math.min(hunkIdx + 1, displayed.length), total: displayed.length })}</span>

@@ -5,6 +5,7 @@ import { confirmPaneClose, confirmPanesClose, setChatTitle, setTabColor, widForA
 import { useAgentGroups } from '../state/agentGroups'
 import { useUI } from '../state/ui'
 import { leaveTeam } from '../state/teamOps'
+import { focusPane } from '../keybindings/focus'
 import { useAgents, getAgentStatus } from '../state/agents'
 import { useRoster } from '../state/roster'
 import { activityOf } from '../state/rosterActivity'
@@ -136,6 +137,12 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
     <div
       className={`riven-tab${status === 'done' ? ' done' : ''}${tint ? ' tinted' : ''}`}
       style={tint ? { background: tint.background, color: tint.color } : undefined}
+      onClick={(e) => {
+        if (editing || e.detail > 1) return
+        requestAnimationFrame(() => {
+          if (api.isActive) focusPane(api.id)
+        })
+      }}
       onDoubleClick={() => setEditing(true)}
       onContextMenu={(e) => {
         e.preventDefault()
