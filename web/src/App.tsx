@@ -9,6 +9,7 @@ import { Folder, PanelLeft, Settings as SettingsIcon } from 'lucide-react'
 import ImageLightbox from './components/ImageLightbox'
 import PortsWidget from './components/PortsWidget'
 import ScriptRunner from './components/ScriptRunner'
+import PersonalAssistant from './components/PersonalAssistant'
 import StatusBar from './components/StatusBar'
 import ErrorBoundary from './components/ErrorBoundary'
 import AgentWatch from './components/AgentWatch'
@@ -21,16 +22,13 @@ import TeamBind from './components/TeamBind'
 import AskUserModal from './components/AskUserModal'
 import ConfirmDialog from './components/ConfirmDialog'
 import RemotePairPrompt from './components/RemotePairPrompt'
-import PetHost from './components/PetHost'
 import { useAskUser } from './state/askUser'
-import { usePet } from './state/pet'
 import { useUsage } from './state/usage'
 import { initBrowserEvents } from './state/browser'
 import { registerMcpToolHandler, __devDispatch } from './state/mcpTools'
 import { startTrayFeed } from './state/trayFeed'
 import { startRemote } from './state/remote'
 import { startCliChats } from './state/cliChats'
-import { startPetAssistants } from './state/petAssistants'
 import { startRoster, useRoster, rosterFor, markPaneSeen, busyWorkspaces } from './state/roster'
 import { startTeamSync } from './state/teamSync'
 import { useAgentGroups } from './state/agentGroups'
@@ -138,7 +136,6 @@ export default function App(): JSX.Element {
         groups: useAgentGroups,
         rosterFor,
         askUser: useAskUser,
-        pet: usePet,
         settings: useSettings,
         usage: useUsage
       }
@@ -183,8 +180,6 @@ export default function App(): JSX.Element {
     // CLI chat panes (services/clichat) feed the roster, notifications, the
     // ask queue and delegation from one app-level listener.
     const offCliChats = startCliChats()
-    // 펫 비서: the pets' Claude sessions live here, in the main window.
-    const offPetAssistants = startPetAssistants()
     // The menu bar icon's list, from the roster just started.
     const offTray = startTrayFeed()
     // Remote control from a phone, when the user has turned it on (state/remote).
@@ -300,7 +295,6 @@ export default function App(): JSX.Element {
       offRoster()
       offTeams()
       offCliChats()
-      offPetAssistants()
       offTray()
       offRemote()
       offBrowser()
@@ -315,7 +309,7 @@ export default function App(): JSX.Element {
   // A renderer overlay (settings/palette/quick panel/agent picker/the confirm prompt) paints
   // BEHIND the main-process browser views, so hide those views while one is up.
   const overlayOpen = useUI(
-    (s) => s.settingsOpen || s.keybindingsOpen || !!s.palette || s.quickPanel || !!s.agentPicker || !!s.teamBind
+    (s) => s.assistantOpen || s.settingsOpen || s.keybindingsOpen || !!s.palette || s.quickPanel || !!s.agentPicker || !!s.teamBind
   )
   const askOpen = useAskUser((s) => s.pending.some((r) => !r.chatKey))
   useEffect(() => {
@@ -441,10 +435,8 @@ export default function App(): JSX.Element {
       <ConfirmDialog />
       <RemotePairPrompt />
       <AgentWatch />
-      {/* The floating virtual-pet device — always on top of the workbench, never
-          a dock tab (a pet behind a tab is a pet you forget to feed). */}
-      <ErrorBoundary label={t('pet.title')}>
-        <PetHost />
+      <ErrorBoundary label={t('assistant.title')}>
+        <PersonalAssistant />
       </ErrorBoundary>
     </div>
   )

@@ -144,7 +144,7 @@ fn result_text(c: &Value) -> String {
   }
 }
 
-fn tag<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+pub(super) fn tag<'a>(text: &'a str, name: &str) -> Option<&'a str> {
   let open = format!("<{name}>");
   let close = format!("</{name}>");
   let a = text.find(&open)? + open.len();
@@ -400,6 +400,23 @@ impl Store {
   /// Feed one complete line. Returns whether it was a conversation record.
   pub fn ingest(&mut self, line: &str) -> bool {
     let Ok(v) = serde_json::from_str::<Value>(line) else { return false };
+    self.ingest_value(v)
+  }
+
+  pub fn ingest_live(&mut self, line: &str, tasks: &mut Vec<Value>) -> bool {
+    let Ok(v) = serde_json::from_str::<Value>(line) else { return false };
+    let input = v["sourceToolAssistantUUID"].as_str().and_then(|id| self.recs.get(id)).and_then(|r| {
+      r.items.iter().find_map(|item| match item {
+        Item::Tool { tool_id, input, .. } if v["message"]["content"][0]["tool_use_id"] == tool_id.as_str() => Some(input),
+        _ => None,
+      })
+    });
+    let changed = super::background::observe(tasks, &v, input);
+    self.ingest_value(v);
+    changed
+  }
+
+  fn ingest_value(&mut self, v: Value) -> bool {
     match v.get("type").and_then(Value::as_str) {
       Some("custom-title") => {
         if let Some(t) = s(&v, "customTitle") {

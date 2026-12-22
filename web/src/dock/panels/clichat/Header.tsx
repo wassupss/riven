@@ -2,7 +2,7 @@ import { History, MessageSquare, RotateCcw, SquareTerminal } from 'lucide-react'
 import { Select } from '@/components/ui/Controls'
 import { ModelSelect } from '../../../components/ModelOptions'
 import { useT } from '../../../i18n'
-import { prettyModelId } from '../../../lib/models'
+import { isPinnedClaude, prettyModelId } from '../../../lib/models'
 import { MODES, modeValue, type CliState } from '../../../lib/cliChat'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 // typed, because the CLI saves that as the person's global default.
 
 export const MODE_KEY: Record<string, string> = {
+  cliDefault: 'clichat.cliDefault',
   default: 'chat.mode.ask',
   acceptEdits: 'chat.mode.acceptEdits',
   plan: 'chat.mode.plan',
@@ -27,7 +28,7 @@ export const MODE_KEY: Record<string, string> = {
  * Codex's modes, as the sandbox + approval policy services/clichat/codex.rs
  * maps them to: workspace-write asking on request, read-only, full access.
  */
-export const CODEX_MODES = ['acceptEdits', 'plan', 'bypassPermissions'] as const
+export const CODEX_MODES = ['cliDefault', 'acceptEdits', 'plan', 'bypassPermissions'] as const
 
 /**
  * Mode and model of the CLI, as two quiet selects that sit in the composer, the way
@@ -37,6 +38,7 @@ export function CliControls({
   cli = 'claude',
   state,
   usedModel,
+  liveModel,
   model,
   mode,
   configDir,
@@ -54,6 +56,7 @@ export function CliControls({
   state: CliState
   /** The model the last reply came from, per the transcript. */
   usedModel: string | null
+  liveModel: string | null
   /** What the pane asked for ('default' = the account's). */
   model: string
   mode: string
@@ -95,6 +98,9 @@ export function CliControls({
       </Select>
       <ModelSelect cli={cli} configDir={configDir} current={model} className="chat-chip"
         value={model}
+        selectedLabel={!codex && liveModel && isPinnedClaude(liveModel) && !state.restartPending && !isPinnedClaude(model)
+          ? prettyModelId(liveModel)
+          : undefined}
         disabled={state.dead}
         title={usedModel ? t('clichat.modelUsed', { model: prettyModelId(usedModel) }) : t('chat.modelTitle')}
         onChange={(e) => onModel(e.target.value)} />

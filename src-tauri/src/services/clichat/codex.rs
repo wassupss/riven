@@ -143,8 +143,11 @@ pub fn command_line(real: Option<&str>, start: &Start, model: Option<&str>, mode
   if let Some(m) = model.filter(|m| !m.is_empty() && *m != "default") {
     c.push(format!("-m {}", sq(m)));
   }
-  let (sandbox, approval) = policy(mode);
-  c.push(format!("-s {sandbox} -a {approval}"));
+  // Without an explicit pane choice, Codex resolves its own profile and project policy.
+  if let Some(m) = mode.filter(|m| !m.is_empty() && *m != "default") {
+    let (sandbox, approval) = policy(Some(m));
+    c.push(format!("-s {sandbox} -a {approval}"));
+  }
   c.join(" ")
 }
 
@@ -1268,7 +1271,9 @@ mod tests {
       "'/b/codex' -c 'hooks.Stop=[]' -c check_for_update_on_startup=false -m 'gpt-5.6-luna' -s workspace-write -a on-request"
     );
     assert_eq!(command_line(None, &Start::Resume("id-1"), Some("default"), Some("plan"), &[]), "codex resume 'id-1' -c check_for_update_on_startup=false -s read-only -a never");
-    assert_eq!(command_line(None, &Start::Fork("id-1"), None, None, &[]), "codex fork 'id-1' -c check_for_update_on_startup=false -s workspace-write -a on-request");
+    assert_eq!(command_line(None, &Start::New, None, None, &[]), "codex -c check_for_update_on_startup=false");
+    assert_eq!(command_line(None, &Start::Resume("id-1"), Some("default"), Some("default"), &[]), "codex resume 'id-1' -c check_for_update_on_startup=false");
+    assert_eq!(command_line(None, &Start::Fork("id-1"), None, None, &[]), "codex fork 'id-1' -c check_for_update_on_startup=false");
   }
 
   #[test]

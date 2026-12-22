@@ -320,7 +320,7 @@ export function applyTheme(id: string): void {
 }
 
 // The editor's Shiki theme follows the app theme, but this module must not
-// import the editor: the pet window loads themes too, and a static import of
+// import the editor: a static import of
 // editor/highlight dragged all of Monaco and Shiki (~10MB of JS) into it.
 // highlight.ts subscribes here when it loads instead, and is told the current
 // theme at once if one has already been applied.

@@ -64,6 +64,9 @@ const Composer = forwardRef<
     cwd: string
     configDir?: string
     busy: boolean
+    waiting: boolean
+    canSchedule: boolean
+    placeholder?: string
     dead: boolean
     parked: boolean
     /** The CLI's suggested next prompt: shown greyed in the empty box, Tab or Right arrow takes it (as in the CLI). */
@@ -75,7 +78,7 @@ const Composer = forwardRef<
     onSubmit: (msg: Outgoing, now: boolean) => void
     onStop: () => void
   }
->(function Composer({ chatKey, workspace, cli, cwd, configDir, busy, dead, parked, suggestion, getTitle, controls, onSubmit, onStop }, ref): JSX.Element {
+>(function Composer({ chatKey, workspace, cli, cwd, configDir, busy, waiting, canSchedule, placeholder, dead, parked, suggestion, getTitle, controls, onSubmit, onStop }, ref): JSX.Element {
   const t = useT()
   const [input, setInput] = useState('')
   const [atts, setAtts] = useState<Attachment[]>([])
@@ -365,7 +368,7 @@ const Composer = forwardRef<
         className="chat-input"
         value={input}
         rows={1}
-        placeholder={suggestion || (dead ? t('clichat.deadPlaceholder') : parked ? t('clichat.parkedPlaceholder') : t('clichat.placeholder'))}
+        placeholder={suggestion || placeholder || (dead ? t('clichat.deadPlaceholder') : parked ? t('clichat.parkedPlaceholder') : t('clichat.placeholder'))}
         title={suggestion ? t('clichat.suggestionHint') : undefined}
         onChange={(e) => {
           setInput(e.target.value)
@@ -407,22 +410,22 @@ const Composer = forwardRef<
       <div className="chat-actions">
         {controls}
         <div className="chat-actions-spacer" />
-        <ScheduleControl
+        {canSchedule && <ScheduleControl
           workspace={workspace}
           chatKey={chatKey}
           getTitle={getTitle}
           getText={() => inputRef.current?.value ?? input}
           onScheduled={clear}
-        />
+        />}
         {busy ? (
           <Button
             variant="default"
-            className="cli-chat-send stop"
+            className={waiting ? 'cli-chat-iconbtn' : 'cli-chat-send stop'}
             onClick={onStop}
             title={t('clichat.interrupt')}
             aria-label={t('clichat.interrupt')}
           >
-            <Square size={11} fill="currentColor" />
+            {waiting ? <XIcon size={13} /> : <Square size={11} fill="currentColor" />}
           </Button>
         ) : (
           <Button

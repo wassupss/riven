@@ -264,8 +264,6 @@ export const RUST_INVOKE: Record<string, readonly string[]> = {
   'browser:suggest': ['payload'],
   'browser:barMenu': ['a'],
   'browser:pickElement': ['a'],
-  // phase 7's leftovers (commands/desk.rs). tray:feed and the pet's drags are
-  // sends; 'update:status' and the pet's events come back from Rust.
   'usage:limits': ['configDir'],
   'remoteKey:available': [],
   'remoteKey:load': [],
@@ -280,29 +278,6 @@ export const RUST_INVOKE: Record<string, readonly string[]> = {
   'perm:open': ['kind'],
   'tray:feed': ['feed'],
   'tray:diag': [],
-  'pet:open': [],
-  'pet:close': [],
-  'pet:hide': [],
-  'pet:dock': [],
-  'pet:isOpen': [],
-  'pet:cursorInside': [],
-  'pet:resize': ['height', 'width'],
-  'pet:dragStart': [],
-  'pet:dragMove': [],
-  'pet:dragEnd': [],
-  'pet:windowBox': [],
-  'pet:room': ['open', 'width', 'height'],
-  'pet:setBreak': ['min'],
-  'pet:setOnTop': ['on'],
-  'pet:askOnTop': ['on'],
-  'pet:isOnTop': [],
-  'pet:focusable': ['on'],
-  'pet:copy': ['text'],
-  'pet:openSettings': ['tab'],
-  // the pet maker's one-shot AI (commands/petai.rs)
-  'petAi:run': ['req'],
-  'petAi:cancel': ['id'],
-  'petAi:engines': []
 }
 
 // ipcRenderer.sendSync channels, each with its async twin. Tauri has no

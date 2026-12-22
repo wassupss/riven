@@ -9,29 +9,19 @@ export type SettingsTab =
   | 'perm'
   | 'notify'
   | 'remote'
-  | 'pet'
   | 'keys'
   | 'account'
   | 'about'
 
 interface UIState {
+  assistantOpen: boolean
+  toggleAssistant: () => void
   keybindingsOpen: boolean
   setKeybindingsOpen: (v: boolean) => void
   settingsOpen: boolean
   setSettingsOpen: (v: boolean) => void
   settingsTab: SettingsTab
   openSettings: (tab?: SettingsTab) => void
-  /** Bumped to open Settings > 리븐펫 with the decoration layout of the shown pet open. */
-  petLayoutAsk: number
-  openPetLayout: () => void
-  /** Bumped to open Settings > 리븐펫 with the motion editor (움직임) of the shown pet open. */
-  petMotionAsk: number
-  openPetMotion: () => void
-  /** Set to open Settings > 리븐펫 with the species maker open on a new species; taken (cleared) by it. */
-  petMakerAsk: boolean
-  openPetMaker: () => void
-  /** The species maker is open over Settings: Escape is its, not Settings'. */
-  petMakerOpen: boolean
   // The entire left sidebar (workspaces + explorer + usage). ⌘B toggles this.
   showSidebar: boolean
   toggleSidebar: () => void
@@ -56,19 +46,14 @@ interface UIState {
 }
 
 export const useUI = create<UIState>((set) => ({
+  assistantOpen: false,
+  toggleAssistant: () => set((s) => ({ assistantOpen: !s.assistantOpen, quickPanel: false, palette: null, agentPicker: null })),
   keybindingsOpen: false,
   setKeybindingsOpen: (v) => set({ keybindingsOpen: v }),
   settingsOpen: false,
   setSettingsOpen: (v) => set({ settingsOpen: v }),
   settingsTab: 'general',
   openSettings: (tab = 'general') => set({ settingsOpen: true, settingsTab: tab }),
-  petLayoutAsk: 0,
-  openPetLayout: () => set((s) => ({ settingsOpen: true, settingsTab: 'pet', petLayoutAsk: s.petLayoutAsk + 1 })),
-  petMotionAsk: 0,
-  openPetMotion: () => set((s) => ({ settingsOpen: true, settingsTab: 'pet', petMotionAsk: s.petMotionAsk + 1 })),
-  petMakerAsk: false,
-  openPetMaker: () => set({ settingsOpen: true, settingsTab: 'pet', petMakerAsk: true }),
-  petMakerOpen: false,
   showSidebar: true,
   toggleSidebar: () => set((s) => ({ showSidebar: !s.showSidebar })),
   metaHeld: false,

@@ -28,7 +28,7 @@ use tauri::AppHandle;
 pub const SCHEME: &str = "riven";
 pub const ORIGIN: &str = "riven://localhost";
 
-/// The page's URL for a renderer file ("index.html", "pet.html").
+/// The page's URL for a renderer file ("index.html", "popout.html").
 pub fn url(file: &str) -> String {
   format!("{ORIGIN}/{file}")
 }

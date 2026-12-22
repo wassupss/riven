@@ -13,25 +13,53 @@ interface CatalogState {
 
 const useCatalog = create<CatalogState>(() => ({ byDir: {} }))
 const inflight = new Set<string>()
+const stale = new Set<string>()
+const refreshAfterLoad = new Set<string>()
+
+// Keep the previous labels on screen. Closing a chat never spawns a CLI:
+// the next consumer of this profile will refresh the list once.
+export function invalidateClaudeCatalog(configDir?: string): void {
+  stale.add(configDir ?? '')
+}
 
 export function ensureClaudeCatalog(configDir?: string): void {
   const key = configDir ?? ''
-  if (useCatalog.getState().byDir[key] !== undefined || inflight.has(key)) return
+  if (inflight.has(key) || (!stale.has(key) && useCatalog.getState().byDir[key])) return
+  stale.delete(key)
   inflight.add(key)
   window.api.models
     .claude(configDir)
     .then((models) => {
-      if (models) useCatalog.setState((s) => ({ byDir: { ...s.byDir, [key]: models } }))
+      if (!models?.length) {
+        stale.add(key)
+        return
+      }
+      useCatalog.setState((s) => ({ byDir: { ...s.byDir, [key]: models } }))
     })
-    .catch(() => {
-      /* labels fall back to the aliases */
+    .catch(() => stale.add(key))
+    .finally(() => {
+      inflight.delete(key)
+      if (refreshAfterLoad.delete(key)) ensureClaudeCatalog(configDir)
     })
-    .finally(() => inflight.delete(key))
 }
 
-export function useClaudeCatalog(configDir?: string): ModelInfo[] | null {
-  const models = useCatalog((s) => s.byDir[configDir ?? ''])
-  useEffect(() => ensureClaudeCatalog(configDir), [configDir])
+// An installed update also reaches already visible pickers. Multiple panes
+// may announce the same binary; the native cache shares that result.
+export function refreshClaudeCatalogs(activeProfiles: Iterable<string>): void {
+  const active = new Set(activeProfiles)
+  for (const key of new Set([...Object.keys(useCatalog.getState().byDir), ...inflight])) {
+    invalidateClaudeCatalog(key)
+    if (!active.has(key)) continue
+    if (inflight.has(key)) refreshAfterLoad.add(key)
+    else ensureClaudeCatalog(key || undefined)
+  }
+}
+
+export function useClaudeCatalog(configDir?: string | null): ModelInfo[] | null {
+  const models = useCatalog((s) => configDir === null ? undefined : s.byDir[configDir ?? ''])
+  useEffect(() => {
+    if (configDir !== null) ensureClaudeCatalog(configDir)
+  }, [configDir])
   return models ?? null
 }
 

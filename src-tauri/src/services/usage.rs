@@ -475,8 +475,7 @@ fn token_line(line: &str) -> Option<TokenLine> {
 #[derive(Default)]
 struct CodexScan {
   total: f64,
-  /// The part of `total` that was cached input, so the pet can weigh it like
-  /// a Claude cache read.
+  /// The part of `total` that was cached input.
   cached: f64,
   /// When the newest plan windows seen were written, and what they were.
   newest: f64,

@@ -30,6 +30,7 @@
 // restarts it the same way.
 
 pub mod agents;
+mod background;
 pub mod attach;
 pub mod cli_defaults;
 pub mod codex;
@@ -139,11 +140,10 @@ pub struct StartOpts {
   pub cli: Option<String>,
   /// With `resume`: load the conversation without starting a process (a
   /// parked session). The next message starts it, as for one parked for
-  /// being idle. Used to show a pet assistant's conversation without
-  /// running anything.
+  /// being idle.
   pub parked: Option<bool>,
-  /// Park after this many idle seconds instead of life::PARK_AFTER (a pet
-  /// assistant waits less: it is a background helper, not a pane on screen).
+  /// Park after this many idle seconds instead of life::PARK_AFTER (a personal
+  /// assistant uses a shorter idle timeout).
   pub park_after_secs: Option<u64>,
 }
 
@@ -530,7 +530,7 @@ fn emit_agents(s: &Sess) {
 }
 
 /// A turn is over: what it answered (the Stop hook's last message, else the
-/// transcript's), for the roster, notifications, the pet and whoever asked
+/// transcript's), for the roster, notifications and whoever asked
 /// this pane something (riven_ask_agent, a phone).
 fn emit_turn_done(s: &Sess, reply: Option<String>, error: Option<String>, interrupted: bool) {
   let reply = reply.filter(|r| !r.trim().is_empty()).or_else(|| transcript::last_reply(&s.store.branch()));
@@ -726,7 +726,11 @@ async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing
     return Ok(json!({ "sessionId": session_id, "existed": false, "parked": true }));
   }
   {
-    let st = lock(&sess);
+    let mut st = lock(&sess);
+    if !codex && resume_from.is_some() {
+      // Consume history before the new process can start background tasks.
+      pump_transcript(&mut st);
+    }
     // Whatever the page shows belongs to the process before this one. Not
     // when it is the same conversation coming back (a parked pane's next
     // message, another model): emptied, the whole conversation blinked away
@@ -943,8 +947,17 @@ fn pump_transcript(st: &mut Sess) {
   if st.tail.path.is_file() {
     match st.tail.read() {
       Ok(Chunk::Lines(lines)) => {
+        let mut changed = false;
         for l in lines {
-          st.store.ingest(&l);
+          if st.fresh && !st.busy {
+            st.store.ingest(&l);
+          } else {
+            changed |= st.store.ingest_live(&l, &mut st.background);
+          }
+        }
+        if changed {
+          emit_state(st);
+          st.background.retain(background::running);
         }
       }
       Ok(Chunk::Restarted(lines)) => {
@@ -1592,6 +1605,9 @@ pub fn stop(key: &str) {
   let s = all().remove(key);
   if let Some(s) = s {
     let mut st = lock(&s);
+    if !st.opts.is_codex() {
+      crate::services::tools::forget_claude_models(st.opts.config_dir.as_deref());
+    }
     st.dead = true;
     for p in st.perms.drain(..) {
       let _ = p.tx.send(Decision::Terminal);
@@ -1663,6 +1679,9 @@ pub fn image(key: &str, uuid: &str, index: usize) -> Option<String> {
 pub fn on_pty_exit(key: &str, code: i32) {
   let Some(s) = all().remove(key) else { return };
   let mut st = lock(&s);
+  if !st.opts.is_codex() {
+    crate::services::tools::forget_claude_models(st.opts.config_dir.as_deref());
+  }
   st.dead = true;
   if st.busy {
     emit_turn_done(&st, None, Some(format!("the CLI exited ({code})")), false);
@@ -1865,6 +1884,7 @@ fn session_hook(s: &Arc<Mutex<Sess>>, pane: &str, event: &str, body: &str) -> (u
           emit(&st.label, json!({ "key": pane, "kind": "notice", "level": "error", "text": msg }));
         }
       }
+      st.background.retain(background::running);
     }
     "Notification" => {
       let kind = payload.get("notification_type").and_then(Value::as_str);

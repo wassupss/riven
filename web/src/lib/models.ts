@@ -94,17 +94,15 @@ export function entryFor(value: string, catalog: ModelInfo[] | null): ModelInfo 
 
 /** A human name for what `value` runs: "Opus 5.5", or the alias when unknown. */
 export function modelLabel(value: string, catalog: ModelInfo[] | null): string {
-  if (value === 'default') {
-    const d = entryFor('default', catalog)
-    if (!d?.resolvedModel) return 'default'
-    // Name the model default resolves to by that model's own entry, so it reads
-    // "default · Opus 5.5" rather than "Default (recommended)".
-    const named = catalog?.find((e) => e.value !== 'default' && e.resolvedModel === d.resolvedModel)
-    return `default · ${named?.displayName ?? prettyModelId(d.resolvedModel)}`
-  }
   const e = entryFor(value, catalog)
-  if (e) return e.displayName
-  return isPinnedClaude(value) ? prettyModelId(value) : value
+  // New Claude Code builds report bare family names in displayName.
+  // resolvedModel carries the actual release, including for "default".
+  if (e?.resolvedModel && isPinnedClaude(e.resolvedModel)) {
+    const name = prettyModelId(e.resolvedModel)
+    return value === 'default' ? `default · ${name}` : name
+  }
+  if (value === 'default') return 'default'
+  return e?.displayName ?? (isPinnedClaude(value) ? prettyModelId(value) : value)
 }
 
 /**

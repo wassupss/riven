@@ -266,10 +266,9 @@ pub fn parse_models_line(line: &str) -> Option<Value> {
   ))
 }
 
-async fn probe(config_dir: Option<String>) -> Option<Value> {
+async fn probe(cmd: &str, config_dir: Option<String>) -> Option<Value> {
   use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
-  let cmd = crate::services::util::resolve_bin("claude").await?;
-  let mut c = crate::services::shell_env::tokio_command(&cmd);
+  let mut c = crate::services::shell_env::tokio_command(cmd);
   c.args(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence"])
     .stdin(std::process::Stdio::piped())
     .stdout(std::process::Stdio::piped())
@@ -302,18 +301,38 @@ async fn probe(config_dir: Option<String>) -> Option<Value> {
   r
 }
 
-type Shared = Arc<tokio::sync::OnceCell<Option<Value>>>;
-static MODELS: OnceLock<Mutex<HashMap<String, Shared>>> = OnceLock::new();
+use crate::services::clichat::life::{fingerprint, Fingerprint};
 
-/// Cached per config dir; a failed probe is forgotten so the next picker asks again.
+type Shared = Arc<tokio::sync::OnceCell<Option<Value>>>;
+static MODELS: OnceLock<Mutex<HashMap<String, (Option<Fingerprint>, Shared)>>> = OnceLock::new();
+
+/// A closed chat invalidates the profile without launching another process.
+pub fn forget_claude_models(config_dir: Option<&str>) {
+  if let Some(cache) = MODELS.get() {
+    cache.lock().unwrap().remove(config_dir.unwrap_or_default());
+  }
+}
+
+/// Several panes can report the same update. Share one probe per binary and
+/// profile, including across windows. No timer or background polling.
 pub async fn claude_models(config_dir: Option<String>) -> Value {
+  let Some(cmd) = crate::services::util::resolve_bin("claude").await else { return Value::Null };
+  let bin = fingerprint(Path::new(&cmd));
   let config_dir = config_dir.filter(|d| !d.is_empty());
   let key = config_dir.clone().unwrap_or_default();
-  let cell: Shared = MODELS.get_or_init(Default::default).lock().unwrap().entry(key.clone()).or_default().clone();
-  let v = cell.get_or_init(|| probe(config_dir)).await.clone();
-  if v.is_none() {
-    let mut m = MODELS.get().unwrap().lock().unwrap();
-    if m.get(&key).is_some_and(|c| Arc::ptr_eq(c, &cell)) {
+  let cache = MODELS.get_or_init(Default::default);
+  let cell = {
+    let mut m = cache.lock().unwrap();
+    let entry = m.entry(key.clone()).or_default();
+    if entry.0 != bin {
+      *entry = (bin, Shared::default());
+    }
+    entry.1.clone()
+  };
+  let v = cell.get_or_init(|| probe(&cmd, config_dir)).await.clone();
+  if v.as_ref().and_then(Value::as_array).is_none_or(Vec::is_empty) {
+    let mut m = cache.lock().unwrap();
+    if m.get(&key).is_some_and(|(_, c)| Arc::ptr_eq(c, &cell)) {
       m.remove(&key);
     }
   }

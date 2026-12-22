@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   currentTool,
+  toolActivity,
   foldTools,
   toolLabel,
   toolTally,
@@ -406,4 +407,20 @@ describe('turn usage', () => {
     expect(tokens(4_918_000)).toBe('4.9M')
     expect(tokens(461_002)).toBe('461k')
   })
+})
+
+it('tracks concurrent calls until their own results arrive and clears old work on a new turn', () => {
+  const call = (id: string) => ({ kind: 'tool' as const, key: id, toolId: id, name: 'Bash', input: { command: id } })
+  const items = [call('first'), call('second'), { kind: 'toolResult' as const, key: 'r', toolId: 'second', isError: true, text: '' }]
+  expect(toolActivity(items, 0)).toEqual({ calls: 2, detail: 'Bash · first' })
+  expect(toolActivity(items, items.length)).toEqual({ calls: 0, detail: '' })
+})
+
+it('only uses new replies for the live model, never a resumed transcript', () => {
+  const usage: CliItem = { kind: 'usage', key: 'a', msgId: 'a', model: 'claude-opus-5-5', input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }
+  const history = reduce(initialModel(), { key: 'p', kind: 'items', reset: true, items: [usage] })
+  expect(history.liveModel).toBeNull()
+  const active = reduce(history, { key: 'p', kind: 'items', reset: false, items: [{ ...usage, key: 'b', model: 'claude-opus-5-6' }] })
+  expect(active.liveModel).toBe('claude-opus-5-6')
+  expect(reduce(active, { ...active.state, key: 'p', kind: 'state', model: 'sonnet' }).liveModel).toBeNull()
 })

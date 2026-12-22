@@ -16,7 +16,6 @@ import RemoteSettings from './RemoteSettings'
 import { useRemote } from '../state/remote'
 import AboutTab from './AboutTab'
 import OsPermissions from './OsPermissions'
-import PetNestSettings from './PetNestSettings'
 import { useT } from '../i18n'
 import { BUILTIN_TOOLS } from '../lib/tools'
 import PanelBgEditor, { BgThumb } from './PanelBgEditor'
@@ -32,7 +31,6 @@ import {
   Bell,
   Smartphone,
   ShieldCheck,
-  Egg,
   X,
   Trash2,
   Plus
@@ -272,7 +270,7 @@ export default function SettingsModal(): JSX.Element | null {
     if (!open) return
     const onKey = (e: KeyboardEvent): void => {
       // The species maker over it takes its own Escape.
-      if (e.key === 'Escape' && !useUI.getState().petMakerOpen) {
+      if (e.key === 'Escape') {
         e.stopPropagation()
         setOpen(false)
       }
@@ -284,7 +282,7 @@ export default function SettingsModal(): JSX.Element | null {
   if (!open) return null
 
   // One subject per tab. It was all one "general" page, which scrolled through
-  // appearance, editor, terminal, usage, pet, browser, power and notifications
+  // appearance, editor, terminal, usage, browser, power and notifications
   // — a page that long reads as a pile, and the things in it read as fewer than
   // they are, because nothing is where you would go looking for it.
   const NAV: Array<{ id: SettingsTab; label: string; icon: JSX.Element }> = [
@@ -295,7 +293,6 @@ export default function SettingsModal(): JSX.Element | null {
     { id: 'perm', label: t('settings.tab.perm'), icon: <ShieldCheck size={15} /> },
     { id: 'notify', label: t('settings.tab.notify'), icon: <Bell size={15} /> },
     ...(remoteAllowed ? [{ id: 'remote' as const, label: t('settings.tab.remote'), icon: <Smartphone size={15} /> }] : []),
-    { id: 'pet', label: t('pet.title'), icon: <Egg size={15} /> },
     { id: 'keys', label: t('settings.tab.keys'), icon: <Keyboard size={15} /> },
     { id: 'account', label: t('settings.tab.account'), icon: <User size={15} /> },
     { id: 'about', label: t('settings.tab.about'), icon: <Info size={15} /> }
@@ -616,45 +613,6 @@ export default function SettingsModal(): JSX.Element | null {
 
               </>
             )}
-            {tab === 'pet' && (
-              <>
-                {/* The pet's own panel (its right-click menu > 내 펫) has the same
-                    controls with the same words; this is the overview. */}
-                <div className="section-label">{t('pet.display')}</div>
-                <ToggleRow title={t('pet.showPet')} checked={settings.petShow} onChange={(v) => upd('petShow', v)} />
-                {settings.petShow && (
-                  <SettingsRow title={t('pet.where')}>
-                    <Segmented
-                      value={settings.petDetached ? 'outside' : 'inside'}
-                      options={[
-                        { value: 'inside', label: t('pet.where.inside') },
-                        { value: 'outside', label: t('pet.where.outside') }
-                      ]}
-                      onChange={(v) => upd('petDetached', v === 'outside')}
-                    />
-                  </SettingsRow>
-                )}
-                {/* Only its own window can be lifted above other apps. */}
-                {settings.petShow && settings.petDetached && (
-                  <ToggleRow title={t('pet.onTop')} checked={settings.petOnTop} onChange={(v) => upd('petOnTop', v)} />
-                )}
-
-                <PetNestSettings />
-
-                <div className="section-label">{t('settings.petBreak')}</div>
-                <SettingsRow title={t('settings.petBreakEvery')} desc={t('settings.petBreakDesc')}>
-                  <Select value={String(settings.petBreakMin)} onChange={(e) => upd('petBreakMin', Number(e.target.value))}>
-                    {[30, 45, 60, 90, 120].map((n) => (
-                      <option key={n} value={n}>
-                        {t('settings.petBreakMin', { n })}
-                      </option>
-                    ))}
-                    <option value={0}>{t('settings.petBreakOff')}</option>
-                  </Select>
-                </SettingsRow>
-              </>
-            )}
-
             {tab === 'perm' && (
               <>
                 {/* The OS first: a tool that is pre-approved in riven still does

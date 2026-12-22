@@ -25,7 +25,6 @@ pub mod lsp;
 pub mod mcp;
 pub mod notes;
 pub mod notify;
-pub mod petai;
 pub mod power;
 pub mod pty;
 pub mod search;
@@ -56,7 +55,6 @@ pub fn emit_ipc(app: &AppHandle, label: &str, ch: &str, args: serde_json::Value)
 pub(crate) fn app_page(label: &str) -> bool {
   (label.starts_with('w') && label[1..].chars().all(|c| c.is_ascii_digit()))
     || label.starts_with("pop-")
-    || label == crate::services::pet::LABEL
 }
 
 pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
@@ -83,25 +81,6 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
     desk::perm_open,
     desk::tray_feed,
     desk::tray_diag,
-    desk::pet_open,
-    desk::pet_close,
-    desk::pet_hide,
-    desk::pet_dock,
-    desk::pet_is_open,
-    desk::pet_cursor_inside,
-    desk::pet_resize,
-    desk::pet_drag_start,
-    desk::pet_drag_move,
-    desk::pet_drag_end,
-    desk::pet_window_box,
-    desk::pet_room,
-    desk::pet_set_break,
-    desk::pet_set_on_top,
-    desk::pet_ask_on_top,
-    desk::pet_is_on_top,
-    desk::pet_focusable,
-    desk::pet_copy,
-    desk::pet_open_settings,
     browser::browser_bookmarks,
     browser::browser_history,
     browser::browser_add_bookmark,
@@ -216,9 +195,6 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
     clichat::clichat_image,
     agentcli::chat_restart,
     chat::chat_title,
-    petai::pet_ai_run,
-    petai::pet_ai_cancel,
-    petai::pet_ai_engines,
     agentcli::chat_detect_clis,
     agentcli::chat_session_info,
     agentcli::chat_sessions,

@@ -34,7 +34,7 @@ pub struct Snapshot {
   pub updated: bool,
   pub idle_for: Duration,
   /// How long this session may sit idle before it is parked (PARK_AFTER
-  /// unless the launch asked for less, as a pet assistant does). Zero reads
+  /// unless the launch asked for less, as a personal assistant does). Zero reads
   /// as PARK_AFTER.
   pub park_after: Duration,
 }

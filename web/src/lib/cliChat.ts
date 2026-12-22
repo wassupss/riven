@@ -57,7 +57,7 @@ export interface CliState {
   mode?: string | null
   /** The model the process was started with (null: the account default). */
   model?: string | null
-  /** Background agents/shells from the last Stop hook. */
+  /** Background agents/shells from live transcript events and Stop snapshots. */
   background?: { id: string; type?: string; task_type?: string; status?: string; description?: string }[]
   /** A numbered TUI menu on screen, drawn as a card. */
   menu?: CliMenu | null
@@ -118,6 +118,8 @@ export type CliEvent = { key: string } & (
 )
 
 export interface CliModel {
+  activityStart: number
+  liveModel: string | null
   items: CliItem[]
   state: CliState
   preview: string | null
@@ -146,6 +148,8 @@ export function withPending(m: CliModel): CliItem[] {
 }
 
 export const initialModel = (): CliModel => ({
+  activityStart: 0,
+  liveModel: null,
   items: [],
   state: { busy: false, waiting: false, ready: false, blocked: null, sessionId: null, dead: false, terminal: false },
   preview: null,
@@ -180,14 +184,18 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
         const pending = last && last.kind === 'user' ? m.pending.filter((p) => !sameText(p.text, last.text)) : m.pending
         // The transcript was reloaded while a reply was on screen as the preview: keep the
         // preview and hide its transcript copy, as an append would, so it is never shown twice.
-        if (m.preview == null) return { ...m, items: e.items, pending }
-        return { ...m, items: e.items, pending, previewHides: replyOf(e.items).keys }
+        if (m.preview == null) return { ...m, items: e.items, activityStart: 0, liveModel: null, pending }
+        return { ...m, items: e.items, activityStart: 0, liveModel: null, pending, previewHides: replyOf(e.items).keys }
       }
       // An append can repeat keys after a reattach race; keep the first.
       const seen = new Set(m.items.map((i) => i.key))
       const fresh = e.items.filter((i) => !seen.has(i.key))
       if (!fresh.length) return m
       const items = [...m.items, ...fresh]
+      // Only new replies identify the current process. Resumed history may
+      // belong to an earlier model, even within the same conversation.
+      const liveModel = lastModel(fresh)
+      if (liveModel) m = { ...m, liveModel }
       // Messages land in the order they were sent: each one takes the oldest pending.
       const landed = fresh.filter((i) => i.kind === 'user').length
       if (landed && m.pending.length) m = { ...m, pending: m.pending.slice(landed) }
@@ -225,6 +233,8 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
       return {
         ...m,
         state,
+        liveModel: state.dead || state.model !== m.state.model || state.sessionId !== m.state.sessionId ? null : m.liveModel,
+        activityStart: state.busy && !m.state.busy && m.state.ready ? m.items.length : m.activityStart,
         // The turn ending does not clear the preview: the Stop hook can arrive a tick
         // before the transcript's text does, and clearing here made the reply vanish and
         // come back whole. The page draws the preview out and settles it ('settle').
@@ -694,4 +704,23 @@ export function toolCode(name: string, input: unknown): { code: string; diff: bo
     default:
       return null
   }
+}
+
+// A tool can outlive newer calls. Only its own result closes it.
+export function toolActivity(items: CliItem[], start: number): { detail: string; calls: number } {
+  const finished = new Set<string>()
+  let calls = 0
+  let detail = ''
+  for (let i = items.length - 1; i >= start; i--) {
+    const item = items[i]
+    if (item.kind === 'user' || item.kind === 'turnEnd') break
+    if (item.kind === 'toolResult') finished.add(item.toolId)
+    if (item.kind === 'tool') {
+      calls++
+      if (!detail && !finished.has(item.toolId)) {
+        detail = [toolLabel(item.name), toolSummary(item.name, item.input)].filter(Boolean).join(' · ')
+      }
+    }
+  }
+  return { detail, calls }
 }

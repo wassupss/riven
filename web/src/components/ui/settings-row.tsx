@@ -22,7 +22,7 @@ export interface SettingsRowProps extends Omit<HTMLAttributes<HTMLDivElement>, '
   children?: ReactNode
   /** Extra content under the description, outside it (not part of the description). */
   details?: ReactNode
-  /** A visual before the info column (for example a pet thumbnail). */
+  /** A visual before the info column (for example a profile thumbnail). */
   leading?: ReactNode
   /** Makes the title a <label> for this control's id, when one input owns the row. */
   htmlFor?: string

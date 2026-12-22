@@ -136,3 +136,19 @@ describe('finished background tasks', () => {
     expect(finishedTasks([{ ...a, status: 'completed' }], [])).toEqual([])
   })
 })
+
+it('pauses activity for an app question or blocked terminal, and resumes when answered', () => {
+  const { live } = foldLive(undefined, state({ busy: true }), 1)
+  expect(rosterPatch(live, true)).toEqual({ busy: false, attention: 'needs_input' })
+  expect(rosterPatch({ ...live, blocked: 'login' })).toEqual({ busy: false, attention: 'needs_input' })
+  expect(rosterPatch(live, false)).toEqual({ busy: true, attention: null })
+  expect(rosterPatch({ ...live, dead: true }, true)).toEqual({ busy: false, attention: null })
+})
+
+it('keeps background commands across turn boundaries and removes failed or stopped tasks', () => {
+  const background = ['running', 'pending', 'completed', 'failed', 'stopped'].map((status) => ({ id: status, status }))
+  const { live } = foldLive(undefined, state({ busy: true, background }), 1)
+  const result = foldLive(live, { key: 'chat-1', kind: 'turnDone', reply: '', error: null, interrupted: false }, 2)
+  expect(rosterPatch(result.live).busy).toBe(false)
+  expect(liveWork(result.live, 3).bg.map((t) => t.id)).toEqual(['running', 'pending'])
+})

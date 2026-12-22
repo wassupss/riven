@@ -52,19 +52,6 @@ export interface Settings {
   language: 'ko' | 'en'
   importedFonts: Array<{ family: string; dataUrl: string }>
   usagePinned: boolean
-  // 리븐펫: the floating virtual-pet device. Where the user parked it and whether
-  // it is showing / folded down to just its screen. (The pet ITSELF — what it has
-  // eaten, how it grew — lives in pet.json, not here.)
-  petShow: boolean
-  petPos: { x: number; y: number } | null
-  // Living in its own window on the desktop instead of inside riven's. On by
-  // default: a desk pet belongs on the desk.
-  petDetached: boolean
-  // Keep that window above other apps. Off by default — a pet that covers your
-  // work is a pet you close — but it is yours to turn on.
-  petOnTop: boolean
-  // Minutes of coding in a row before the pet asks for a break; 0 = never ask.
-  petBreakMin: number
   // Run the language formatter on ⌘S before writing to disk.
   formatOnSave: boolean
   // Named "new terminal" presets: each runs `command` in a fresh terminal.
@@ -74,6 +61,8 @@ export interface Settings {
   // A fixed instruction appended to every agent chat (like CLAUDE.md but app-wide).
   // Mirrors native's `prompt.global`.
   globalPrompt: string
+  assistantCli: 'claude' | 'codex'
+  assistantInstructions: string
   // riven MCP tools that are turned OFF (all are on by default, so we store the
   // disabled set — an empty list means every tool is available to the agent).
   mcpDisabledTools: string[]
@@ -164,14 +153,11 @@ export const DEFAULT_SETTINGS: Settings = {
   language: 'ko',
   importedFonts: [],
   usagePinned: false,
-  petShow: true,
-  petPos: null,
-  petDetached: true,
-  petOnTop: false,
-  petBreakMin: 60,
   formatOnSave: false,
   terminalProfiles: [{ name: 'claude', command: 'claude' }],
   snippets: [{ prefix: 'clg', body: 'console.log($1)' }],
+  assistantCli: 'claude',
+  assistantInstructions: '',
   globalPrompt: '',
   mcpDisabledTools: [],
   browserSearch: 'https://www.google.com/search?q={q}',

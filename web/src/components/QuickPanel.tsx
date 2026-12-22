@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom'
 import {
   TerminalSquare,
   Bot,
-  Sparkles,
   FileCode,
   GitBranch,
   Search,
@@ -14,7 +13,7 @@ import {
   Send,
   Database,
   Columns3,
-  Egg,
+  Sparkles,
   Folder,
   Link2
 } from 'lucide-react'
@@ -60,7 +59,6 @@ export default function QuickPanel(): JSX.Element | null {
   const setOpen = useUI((s) => s.setQuickPanel)
   const toggleSidebar = useUI((s) => s.toggleSidebar)
   const profiles = useSettings((s) => s.settings.terminalProfiles)
-  const petShow = useSettings((s) => s.settings.petShow)
   const [clis, setClis] = useState<Array<{ name: string; cmd: string }>>([])
   const [agents, setAgents] = useState<Array<{ name: string; description: string }>>([])
   const [idx, setIdx] = useState(0)
@@ -239,13 +237,11 @@ export default function QuickPanel(): JSX.Element | null {
         runIn: (r, w) => addRootPanel('explorer', r, w)
       },
       {
-        id: 'pet',
-        // The pet floats over the workbench rather than living in a tab, so this
-        // is how you get it back after hiding it.
-        label: petShow ? t('pet.hideCmd') : t('pet.show'),
+        id: 'assistant',
+        label: t('assistant.title'),
         section: sView,
-        icon: <Egg size={15} />,
-        run: () => useSettings.getState().set({ petShow: !petShow })
+        icon: <Sparkles size={15} />,
+        run: () => useUI.getState().toggleAssistant()
       },
       {
         id: 'popout',
@@ -260,7 +256,7 @@ export default function QuickPanel(): JSX.Element | null {
       }
     )
     return arr
-  }, [profiles, clis, agents, t, toggleSidebar, petShow])
+  }, [profiles, clis, agents, t, toggleSidebar])
 
   const items = useMemo(() => {
     let base = all
