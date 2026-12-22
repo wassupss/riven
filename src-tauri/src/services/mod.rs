@@ -23,8 +23,6 @@ pub mod mcp;
 pub mod notes;
 pub mod notify;
 pub mod paths;
-pub mod pet;
-pub mod petai;
 pub mod power;
 pub mod pty;
 pub mod search;

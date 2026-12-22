@@ -4,14 +4,13 @@ import { getActiveApi, hasInitialText } from '../dock/registry'
 import { t } from '../i18n'
 import { getAgentStatus, registerAgent, setAgentStatus, type AgentController } from './agents'
 import { useAskUser } from './askUser'
-import { emitCliTurnDone } from './cliTurnBus'
 import { publishWork, reportTaskFinished } from './chatWork'
 import { bgTaskOutcome } from '../lib/bgTaskOutcome'
 import { forgetCliChat, markCliChat } from './cliChatKeys'
-import { isPetChatKey } from '../lib/petAssistant'
 import { useRoster, workspaceOfPane } from './roster'
 import { useSession } from './session'
 import { getSettings } from './settings'
+import { ensureClaudeCatalog, invalidateClaudeCatalog, refreshClaudeCatalogs } from './modelCatalog'
 import { useWorkspaceStatus } from './workspaceStatus'
 
 // The CLI chat as the rest of riven sees it: one app-level listener on
@@ -19,7 +18,7 @@ import { useWorkspaceStatus } from './workspaceStatus'
 // the pure half). It does for the pane what the panel used to do from inside
 // itself:
 //
-// - the roster (rail, workspace cards, tray, the pet's busy count) and the
+// - the roster (rail, workspace cards, tray) and the
 //   pane status: busy, waiting on the person, a completion until it is seen;
 // - the desktop notification when a turn ends or the CLI asks something;
 // - turn waiters, so riven_ask_agent(s), groups, pipelines, scheduled jobs and
@@ -55,8 +54,6 @@ export function waitTurn(key: string): Promise<string> {
     waiters.set(key, list)
   })
 }
-
-export { onCliTurnDone } from './cliTurnBus'
 
 // ---- the ask queue mirror ------------------------------------------------------------
 
@@ -149,6 +146,9 @@ function dropAllMirrors(key: string): void {
 // ---- notifications -------------------------------------------------------------------
 
 function looking(key: string): boolean {
+  if (key.startsWith('chat-assistant-')) {
+    return document.hasFocus() && !!document.querySelector(`[data-assistant-key="${CSS.escape(key)}"]`)?.getClientRects().length
+  }
   return (
     document.hasFocus() &&
     useSession.getState().activeWorkspace === workspaceOfPane(key) &&
@@ -157,7 +157,7 @@ function looking(key: string): boolean {
 }
 
 const titleOf = (key: string): string =>
-  useRoster.getState().live[key]?.tabTitle || live.get(key)?.title || t('clichat.title')
+  key.startsWith('chat-assistant-') ? t('assistant.title') : useRoster.getState().live[key]?.tabTitle || live.get(key)?.title || t('clichat.title')
 
 function notifyDone(key: string, done: TurnDone): void {
   try {
@@ -182,26 +182,44 @@ function notifyWaiting(key: string): void {
 
 // ---- the listener --------------------------------------------------------------------
 
+function syncActivity(key: string, l: CliLive): void {
+  const pending = useAskUser.getState().pending.some((r) => r.chatKey === key && !r.expired)
+  const patch = rosterPatch(l, pending)
+  const roster = useRoster.getState()
+  const prev = roster.live[key]
+  if (prev?.busy !== patch.busy || prev.attention !== patch.attention) {
+    roster.patch(key, patch)
+    const ws = workspaceOfPane(key)
+    if (ws) useWorkspaceStatus.getState().setPane(ws, key, { busy: patch.busy, attention: !!patch.attention })
+  }
+  const status = getAgentStatus(key)
+  const next = patch.attention ? 'waiting' : patch.busy ? 'busy' : 'idle'
+  if (status !== next && (next !== 'idle' || status === 'busy' || status === 'waiting')) setAgentStatus(key, next)
+}
+
+// Keep the launch profile across workspace unmounts, until the pane closes.
+const claudeProfiles = new Map<string, string>()
+
 function onEvent(e: CliEvent): void {
   const key = e.key
   markCliChat(key)
-  // A pet assistant's session (펫 비서) is no pane: its roster, cards,
-  // notifications and turn ends are the pet's (state/petAssistants).
-  if (isPetChatKey(key)) return
   const prev = live.get(key)
   const { live: l, done } = foldLive(prev, e, Date.now())
   live.set(key, l)
   const roster = useRoster.getState()
-  roster.patch(key, rosterPatch(l))
-  // The workspace card's activity rollup, as a chat pane feeds it.
-  if ((prev?.busy ?? false) !== l.busy) {
-    const ws = workspaceOfPane(key)
-    if (ws) useWorkspaceStatus.getState().setPane(ws, key, { busy: l.busy })
+  syncActivity(key, l)
+
+  if (e.kind === 'exit' || (e.kind === 'state' && prev?.dead && !l.dead) || (e.kind === 'notice' && e.level === 'update')) {
+    const dir = claudeProfiles.get(key)
+    if (dir !== undefined) {
+      if (e.kind === 'exit') invalidateClaudeCatalog(dir)
+      else if (e.kind === 'state') ensureClaudeCatalog(dir || undefined)
+      else refreshClaudeCatalogs(claudeProfiles.values())
+    }
   }
 
   if (e.kind === 'question' || e.kind === 'permission') {
     mirrorCard(e)
-    setAgentStatus(key, 'waiting')
     notifyWaiting(key)
   } else if (e.kind === 'permissionDone') {
     dropMirror(e.id)
@@ -210,13 +228,7 @@ function onEvent(e: CliEvent): void {
     for (const f of finishedTasks(prev?.background ?? [], l.background))
       reportTaskFinished({ chatKey: key, label: f.label, outcome: bgTaskOutcome(f.status, f.label) })
     if (l.menu && !prev?.menu) notifyWaiting(key)
-    const status = getAgentStatus(key)
-    if (l.busy && !l.waiting && !l.menu) {
-      if (status !== 'busy') setAgentStatus(key, 'busy')
-      // A new turn: the last completion is old news.
-      if (!prev?.busy) roster.patch(key, { done: false })
-    } else if (l.waiting || l.menu) setAgentStatus(key, 'waiting')
-    else if (status === 'busy' || status === 'waiting') setAgentStatus(key, 'idle')
+    if (l.busy && !prev?.busy) roster.patch(key, { done: false })
   } else if (e.kind === 'agents') {
     // Only the change is published: the phone's strip is debounced anyway.
   } else if (e.kind === 'exit') {
@@ -233,7 +245,6 @@ function onEvent(e: CliEvent): void {
     const list = waiters.get(key)
     waiters.delete(key)
     for (const w of list ?? []) w(done.error && !done.reply ? `(the turn failed: ${done.error})` : done.reply)
-    emitCliTurnDone(key, done)
     if (!done.interrupted) notifyDone(key, done)
   }
   if (e.kind === 'state' || e.kind === 'agents' || e.kind === 'exit') publishWork(key, l.dead ? null : liveWork(l, Date.now()))
@@ -241,13 +252,31 @@ function onEvent(e: CliEvent): void {
 
 /** Call once at startup, next to startRoster. */
 export function startCliChats(): () => void {
-  return window.api.cliChat.onEvent((e) => onEvent(e as unknown as CliEvent))
+  const off = window.api.cliChat.onEvent((e) => onEvent(e as unknown as CliEvent))
+  const offUpdate = window.api.cli.onUpdate((u) => {
+    if (u.cmd === 'claude' && u.status === 'done' && !u.answered && u.from !== u.to) refreshClaudeCatalogs(claudeProfiles.values())
+  })
+  const unsubscribe = useAskUser.subscribe((next, prev) => {
+    if (next.pending === prev.pending) return
+    for (const key of new Set([...prev.pending, ...next.pending].map((r) => r.chatKey))) {
+      if (!key) continue
+      const l = live.get(key)
+      if (l) syncActivity(key, l)
+    }
+  })
+  return () => {
+    unsubscribe()
+    offUpdate()
+    off()
+  }
 }
 
 /** A pane closed: forget what was known about it. */
 export function dropCliChat(key: string): void {
   const ws = workspaceOfPane(key)
   if (ws) useWorkspaceStatus.getState().clearPane(ws, key)
+  if (claudeProfiles.has(key) && !live.get(key)?.dead) invalidateClaudeCatalog(claudeProfiles.get(key))
+  claudeProfiles.delete(key)
   live.delete(key)
   waiters.delete(key)
   dropAllMirrors(key)
@@ -267,6 +296,7 @@ export interface CliAgentHooks {
   attach: (text: string) => void
   /** The CLI is Codex: its screens outside a turn have been measured (standing). */
   codex?: boolean
+  configDir?: string
   remote?: AgentController['remote']
 }
 
@@ -278,6 +308,7 @@ export interface CliAgentHooks {
  */
 export function registerCliChatAgent(h: CliAgentHooks): () => void {
   const key = h.chatKey
+  if (!h.codex) claudeProfiles.set(key, h.configDir ?? '')
   markCliChat(key)
   return registerAgent({
     chatKey: key,

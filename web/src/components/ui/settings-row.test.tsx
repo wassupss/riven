@@ -44,7 +44,7 @@ describe('SettingsRow', () => {
   })
 
   it('treats a false description (a conditional line) as none', () => {
-    const html = renderToStaticMarkup(<SettingsRow title="Pet" desc={false} />)
+    const html = renderToStaticMarkup(<SettingsRow title="Profile" desc={false} />)
     expect(html).not.toContain('aria-describedby')
   })
 

@@ -27,11 +27,10 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       // popout.html: dockview opens a pop-out group into its own document at
-      // '/popout.html'. pet.html: the pet window (frameless, transparent) loads by path.
+      // '/popout.html'.
       input: {
         index: resolve('web/index.html'),
-        popout: resolve('web/popout.html'),
-        pet: resolve('web/pet.html')
+        popout: resolve('web/popout.html')
       }
     }
   },

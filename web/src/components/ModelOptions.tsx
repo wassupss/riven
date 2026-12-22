@@ -22,7 +22,7 @@ export function ModelSelect({
   current?: string
 }): JSX.Element {
   const t = useT()
-  const catalog = useClaudeCatalog(cli === 'codex' ? undefined : configDir)
+  const catalog = useClaudeCatalog(cli === 'codex' ? null : configDir)
   const options: SelectEntry[] = []
   if (cli === 'codex') {
     for (const m of modelsFor('codex')) options.push({ value: m, label: codexModelLabel(m) })

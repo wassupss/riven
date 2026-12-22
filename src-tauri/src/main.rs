@@ -621,8 +621,7 @@ pub(crate) fn dialog_message(app: &AppHandle, a: &Value) -> Res {
 
 // ---- screen ------------------------------------------------------------------
 
-// The screen always reports a display; callers (the pet's placement, the
-// window restore) read .workArea of the first without checking. macOS can
+// Window restore reads .workArea of the first display. macOS can
 // report none for a moment (displays asleep, lid closed, a display being
 // reconfigured), and then that read threw. Answer with the last list seen,
 // else the main window's monitor, else a 1440x900 display at 0,0.
@@ -681,25 +680,6 @@ fn monitors(app: &AppHandle) -> Res {
     .collect();
   Ok(json!(out))
 }
-
-fn cursor(app: &AppHandle) -> Res {
-  let c = app.cursor_position().map_err(|e| e.to_string())?;
-  // Physical pixels in the coordinate space of whichever display it is on.
-  let sf = app
-    .available_monitors()
-    .ok()
-    .and_then(|ms| {
-      ms.into_iter().find(|m| {
-        let p = m.position();
-        let z = m.size();
-        c.x >= p.x as f64 && c.y >= p.y as f64 && c.x < p.x as f64 + z.width as f64 && c.y < p.y as f64 + z.height as f64
-      })
-    })
-    .map(|m| m.scale_factor())
-    .unwrap_or(1.0);
-  Ok(json!({ "x": (c.x / sf).round(), "y": (c.y / sf).round() }))
-}
-
 
 // ---- allocator ------------------------------------------------------------------
 //
@@ -984,7 +964,6 @@ fn main() {
     })
     .on_window_event(|w, ev| {
       let label = w.label();
-      services::pet::on_window(label, ev);
       if let WindowEvent::Destroyed = ev {
         if label == "auth" {
           services::auth::closed();
@@ -1078,7 +1057,6 @@ fn main() {
       services::notify::init(app.handle(), background());
       #[cfg(target_os = "macos")]
       services::browser::init(app.handle());
-      services::pet::init(app.handle());
       services::update::init(app.handle());
       #[cfg(target_os = "macos")]
       observe_system(app.handle());

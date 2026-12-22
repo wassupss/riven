@@ -222,7 +222,7 @@ export function startRoster(): () => void {
     if (sig === lastSig) return
     lastSig = sig
     const alive = new Set(panes.map((p) => p.id))
-    for (const key of Object.keys(useRoster.getState().live)) if (!alive.has(key)) drop(key)
+    for (const key of Object.keys(useRoster.getState().live)) if (!alive.has(key) && !key.startsWith('chat-assistant-')) drop(key)
     bump()
   })
 

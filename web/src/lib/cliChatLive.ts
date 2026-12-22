@@ -1,5 +1,5 @@
 // What the rest of riven sees of a CLI chat pane (the roster, notifications,
-// the pet, delegation, a paired phone), folded from the same 'clichat:event'
+// delegation, a paired phone), folded from the same 'clichat:event'
 // stream the pane draws from. Pure, so it is tested without a window; the
 // side effects live in state/cliChats.ts.
 //
@@ -10,6 +10,7 @@
 import { questionsOf, toolSummary, type AgentProgress, type CliEvent, type CliMenu } from './cliChat'
 
 export interface CliLive {
+  terminal: boolean
   busy: boolean
   waiting: boolean
   dead: boolean
@@ -31,6 +32,7 @@ export interface CliLive {
 }
 
 export const emptyLive = (now = 0): CliLive => ({
+  terminal: false,
   busy: false,
   waiting: false,
   dead: false,
@@ -58,6 +60,7 @@ export function foldLive(prev: CliLive | undefined, e: CliEvent, now: number): {
   const l: CliLive = { ...(prev ?? emptyLive(now)), lastActivityAt: now }
   switch (e.kind) {
     case 'state':
+      l.terminal = e.terminal
       l.busy = e.busy
       l.waiting = e.waiting
       l.dead = e.dead
@@ -77,6 +80,7 @@ export function foldLive(prev: CliLive | undefined, e: CliEvent, now: number): {
       l.agents = e.agents
       break
     case 'exit':
+      l.terminal = false
       l.busy = false
       l.dead = true
       l.menu = null
@@ -95,11 +99,20 @@ export function foldLive(prev: CliLive | undefined, e: CliEvent, now: number): {
 }
 
 /** The roster's view: busy, waiting on the person, a completion. */
-export function rosterPatch(l: CliLive): { busy: boolean; attention: 'needs_input' | null } {
+export function rosterPatch(l: Pick<CliLive, 'busy' | 'waiting'> & Partial<Pick<CliLive, 'dead' | 'parked' | 'menu' | 'blocked'>>, pending = false): { busy: boolean; attention: 'needs_input' | null } {
   // Blocked is waiting on the person too: nothing sent to the pane is read
   // until they answer the CLI's screen in the terminal view.
-  const waiting = l.waiting || !!l.menu || !!l.blocked
+  if (l.dead || l.parked) return { busy: false, attention: null }
+  const waiting = pending || l.waiting || !!l.menu || !!l.blocked
   return { busy: l.busy && !waiting, attention: waiting ? 'needs_input' : null }
+}
+
+const running = (s?: string): boolean => !s || s === 'running' || s === 'pending'
+
+export function backgroundCommands(tasks: CliLive['background'], agents: AgentProgress[]): CliLive['background'] {
+  // Some hook versions omit the agent type. Its transcript already has a row.
+  const labels = new Set(agents.map((a) => a.description || a.agentType))
+  return tasks.filter((b) => running(b.status) && (b.type ?? b.task_type) !== 'local_agent' && !labels.has(b.description || b.type || b.id))
 }
 
 /** The pane's work besides its conversation, for chatWork (the phone's strip). */
@@ -112,7 +125,7 @@ export function liveWork(
   delegations: never[]
 } {
   return {
-    bg: l.background.map((b) => ({ id: b.id, label: b.description || b.type || b.id })),
+    bg: backgroundCommands(l.background, l.agents).map((b) => ({ id: b.id, label: b.description || b.type || b.id })),
     agents: l.agents
       .filter((a) => !a.done)
       .map((a) => ({ id: a.agentId, label: a.description || a.agentType, since: now, steps: a.tools, lastActivityAt: now })),
@@ -215,7 +228,6 @@ export function finishedTasks(
   prev: CliLive['background'],
   next: CliLive['background']
 ): Array<{ id: string; label: string; status: string }> {
-  const running = (s?: string): boolean => !s || s === 'running' || s === 'pending'
   const now = new Map(next.map((b) => [b.id, b]))
   const out: Array<{ id: string; label: string; status: string }> = []
   for (const b of prev) {

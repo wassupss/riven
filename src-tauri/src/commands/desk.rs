@@ -1,10 +1,10 @@
 // The rest of the desktop channels (phase 7's leftovers): usage:limits,
-// remoteKey:*, auth:oauth, app:version, update:*, perm:*, tray:*, pet:*.
+// remoteKey:*, auth:oauth, app:version, update:*, perm:*, tray:*.
 // Same names and payloads as their src/main modules (usage.ts, remoteKey.ts,
-// auth.ts, update.ts, permissions.ts, tray.ts, pet.ts).
+// auth.ts, update.ts, permissions.ts, tray.ts).
 
 use super::{blocking, CmdResult};
-use crate::services::{auth, limits, pet, remote_key, tray, update};
+use crate::services::{auth, limits, remote_key, tray, update};
 use serde_json::{json, Value};
 use tauri::AppHandle;
 
@@ -125,112 +125,4 @@ pub async fn tray_feed(app: AppHandle, feed: Value) -> CmdResult<()> {
 #[tauri::command]
 pub fn tray_diag() -> Value {
   tray::diag()
-}
-
-// ---- pet (pet.ts). Window calls wait on the main thread: never run there. ----
-
-#[tauri::command]
-pub async fn pet_close() -> CmdResult<()> {
-  blocking(move || pet::close()).await
-}
-
-#[tauri::command]
-pub async fn pet_hide() -> CmdResult<()> {
-  blocking(move || pet::hide()).await
-}
-
-#[tauri::command]
-pub async fn pet_dock() -> CmdResult<()> {
-  blocking(move || pet::dock()).await
-}
-
-#[tauri::command]
-pub async fn pet_is_open() -> CmdResult<bool> {
-  blocking(move || pet::is_open()).await
-}
-
-#[tauri::command]
-pub async fn pet_cursor_inside() -> CmdResult<bool> {
-  blocking(move || pet::cursor_inside()).await
-}
-
-#[tauri::command]
-pub async fn pet_drag_start() -> CmdResult<()> {
-  blocking(move || pet::drag_start()).await
-}
-
-#[tauri::command]
-pub async fn pet_drag_move() -> CmdResult<()> {
-  blocking(move || pet::drag_move()).await
-}
-
-#[tauri::command]
-pub async fn pet_drag_end() -> CmdResult<()> {
-  blocking(move || pet::drag_end()).await
-}
-
-#[tauri::command]
-pub async fn pet_is_on_top() -> CmdResult<bool> {
-  blocking(move || pet::is_on_top()).await
-}
-
-
-#[tauri::command]
-pub async fn pet_open() -> CmdResult<()> {
-  blocking(pet::open).await?
-}
-
-#[tauri::command]
-pub async fn pet_resize(height: Option<f64>, width: Option<f64>) -> CmdResult<()> {
-  let Some(h) = height else { return Ok(()) };
-  blocking(move || pet::resize(h, width)).await
-}
-
-#[tauri::command]
-pub async fn pet_window_box() -> CmdResult<Option<Value>> {
-  blocking(move || pet::window_box()).await
-}
-
-/// pet:room: the assistant card beside the pet takes `width` x `height` of the window.
-#[tauri::command]
-pub async fn pet_room(open: bool, width: f64, height: f64) -> CmdResult<()> {
-  blocking(move || pet::room(open, width, height)).await
-}
-
-#[tauri::command]
-pub async fn pet_set_break(min: Option<Value>) -> CmdResult<()> {
-  blocking(move || pet::set_break(&min.unwrap_or(Value::Null))).await
-}
-
-#[tauri::command]
-pub async fn pet_set_on_top(on: Option<Value>) -> CmdResult<()> {
-  let on = crate::services::util::truthy(on.as_ref());
-  blocking(move || pet::set_on_top(on)).await
-}
-
-#[tauri::command]
-pub async fn pet_ask_on_top(on: Option<Value>) -> CmdResult<()> {
-  let on = crate::services::util::truthy(on.as_ref());
-  blocking(move || pet::set_on_top(on)).await
-}
-
-#[tauri::command]
-pub async fn pet_focusable(on: Option<Value>) -> CmdResult<()> {
-  let on = crate::services::util::truthy(on.as_ref());
-  blocking(move || pet::focusable(on)).await
-}
-
-/// The pet's "Settings" button: bring riven's window up on that settings tab.
-#[tauri::command]
-pub async fn pet_open_settings(tab: Option<Value>) -> CmdResult<()> {
-  let tab = match tab {
-    Some(Value::String(t)) => t,
-    _ => "pet".to_string(),
-  };
-  blocking(move || pet::open_settings(&tab)).await
-}
-
-#[tauri::command]
-pub async fn pet_copy(text: Option<Value>) -> CmdResult<()> {
-  blocking(move || pet::copy(&text.unwrap_or(Value::Null))).await
 }

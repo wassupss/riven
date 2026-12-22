@@ -135,8 +135,6 @@ const api = {
       platform: string
       claudePath: string | null
       hostname?: string
-      /** Where a pet assistant over several workspaces runs (riven's own folder). */
-      petHome?: string | null
     }> => ipcRenderer.invoke('env:defaults')
   },
   workspace: {
@@ -1237,94 +1235,6 @@ const api = {
     const listener = (_e: unknown, dir: 'in' | 'out' | 'reset'): void => cb(dir)
     ipcRenderer.on('ui:zoom', listener)
     return () => ipcRenderer.removeListener('ui:zoom', listener)
-  },
-  // 리븐펫's own always-on-top window. The renderer
-  // asks for it; main owns whether it exists.
-  pet: {
-    open: (): Promise<void> => ipcRenderer.invoke('pet:open'),
-    close: (): Promise<void> => ipcRenderer.invoke('pet:close'),
-    hide: (): Promise<void> => ipcRenderer.invoke('pet:hide'),
-    dock: (): Promise<void> => ipcRenderer.invoke('pet:dock'),
-    isOpen: (): Promise<boolean> => ipcRenderer.invoke('pet:isOpen'),
-    // Whether the pointer is over the pet's own window (screen coordinates).
-    cursorInside: (): Promise<boolean> => ipcRenderer.invoke('pet:cursorInside'),
-    // The floating pet's window on screen (null when the pet is inside riven's window).
-    windowBox: (): Promise<{ x: number; y: number; w: number; h: number } | null> => ipcRenderer.invoke('pet:windowBox'),
-    // The assistant card on the pet's left takes room in the window (0 when closed).
-    room: (open: boolean, width: number, height: number): Promise<void> => ipcRenderer.invoke('pet:room', open, width, height),
-    // The device measures itself; main resizes the window to match.
-    resize: (height: number, width?: number): Promise<void> => ipcRenderer.invoke('pet:resize', height, width),
-    // A hand drag of the bare pet: main follows the cursor between start and end.
-    dragStart: (): void => ipcRenderer.send('pet:dragStart'),
-    dragMove: (): void => ipcRenderer.send('pet:dragMove'),
-    dragEnd: (): void => ipcRenderer.send('pet:dragEnd'),
-    // Borrow the keyboard (renaming); the pet's window is non-focusable so that
-    // it can never steal focus on its own.
-    focusable: (on: boolean): Promise<void> => ipcRenderer.invoke('pet:focusable', on),
-    // Bring riven's window up with Settings open at `tab` (the pet's own window
-    // has no settings of its own).
-    openSettings: (tab: string): Promise<void> => ipcRenderer.invoke('pet:openSettings', tab),
-    onOpenSettings: (cb: (tab: string) => void): (() => void) => {
-      const l = (_e: unknown, tab: string): void => cb(tab)
-      ipcRenderer.on('pet:openSettings', l)
-      return () => ipcRenderer.removeListener('pet:openSettings', l)
-    },
-    // Copy a friend-battle code (the pet window cannot use the page clipboard).
-    copy: (text: string): Promise<void> => ipcRenderer.invoke('pet:copy', text),
-    // A press of the pet's A / B / C, sent from wherever the shortcut fired and
-    // delivered to whichever window is showing the device.
-    // Float the pet's window above other apps, or let it sit among them. The app
-    // applies what it has persisted (setOnTop); the pet window asks for a change
-    // (askOnTop) because it is not the window that may write settings.json.
-    setOnTop: (on: boolean): Promise<void> => ipcRenderer.invoke('pet:setOnTop', on),
-    askOnTop: (on: boolean): Promise<void> => ipcRenderer.invoke('pet:askOnTop', on),
-    isOnTop: (): Promise<boolean> => ipcRenderer.invoke('pet:isOnTop'),
-    // Minutes before the pet asks for a break (0 = never), pushed by the app.
-    setBreak: (min: number): Promise<void> => ipcRenderer.invoke('pet:setBreak', min),
-    onBreak: (cb: (min: number) => void): (() => void) => {
-      const l = (_e: unknown, min: number): void => cb(min)
-      ipcRenderer.on('pet:break', l)
-      return () => ipcRenderer.removeListener('pet:break', l)
-    },
-    onOnTop: (cb: (on: boolean) => void): (() => void) => {
-      const l = (_e: unknown, on: boolean): void => cb(on)
-      ipcRenderer.on('pet:onTop', l)
-      return () => ipcRenderer.removeListener('pet:onTop', l)
-    },
-    // Fired for EVERY window: the floating pet was closed / put away, so the app
-    // can put its own state back in step.
-    onClosed: (cb: () => void): (() => void) => {
-      const l = (): void => cb()
-      ipcRenderer.on('pet:closed', l)
-      return () => ipcRenderer.removeListener('pet:closed', l)
-    },
-    onHidden: (cb: () => void): (() => void) => {
-      const l = (): void => cb()
-      ipcRenderer.on('pet:hidden', l)
-      return () => ipcRenderer.removeListener('pet:hidden', l)
-    }
-  },
-  // One-shot AI help for the pet maker and the decoration layout (Rust
-  // services/petai.rs): the CLI runs once with no tools and nothing saved.
-  petAi: {
-    run: (req: {
-      id: string
-      engine: 'claude' | 'codex'
-      model?: string
-      system: string
-      prompt: string
-      images?: string[]
-      timeoutMs?: number
-    }): Promise<{
-      ok: boolean
-      text?: string
-      error?: 'notInstalled' | 'timeout' | 'cancelled' | 'failed'
-      detail?: string
-      usage?: { input: number; output: number; cacheRead: number; cacheWrite: number }
-      ms?: number
-    }> => ipcRenderer.invoke('petAi:run', req),
-    cancel: (id: string): Promise<void> => ipcRenderer.invoke('petAi:cancel', id),
-    engines: (): Promise<{ claude: boolean; codex: boolean }> => ipcRenderer.invoke('petAi:engines')
   },
   // The Claude models this account can use, from the CLI itself. null when the CLI could not be asked.
   models: {

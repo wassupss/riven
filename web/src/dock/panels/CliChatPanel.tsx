@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { type MutableRefObject, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { ChevronDown, MessageSquare } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { StatusIcon } from '@/components/ui/status-icon'
+import { backgroundCommands, rosterPatch } from '../../lib/cliChatLive'
 import type { DockviewPanelApi } from 'dockview-core'
 import TerminalPane from '../../components/TerminalPane'
 import { DoneRing } from '../../components/DoneRing'
 import { useT } from '../../i18n'
 import { pathOf, loadPaneState, setPaneState } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
-import { buildTurns, shortStep, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type Turn } from '../../lib/cliChat'
+import { toolActivity, buildTurns, shortStep, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type Turn } from '../../lib/cliChat'
 import { TurnView } from './clichat/TurnView'
 import { BlockedNotice, MenuCard, PermissionCard, QuestionCard } from './clichat/Cards'
 import Composer, { type ComposerHandle, type Outgoing } from './clichat/Composer'
@@ -44,6 +45,11 @@ import { CliNote } from './clichat/Note'
 
 export interface CliChatParams {
   chatKey: string
+  assistant?: {
+    first?: Pick<Outgoing, 'text' | 'images'>
+    context: () => string
+    send: MutableRefObject<((text: string, images: string[]) => void) | null>
+  }
   sessionId?: string
   /** A name given by whoever opened the pane (an agent group member). */
   pinnedTitle?: string
@@ -84,7 +90,7 @@ export default function CliChatPanel({
 }: {
   workspace: string
   params: CliChatParams
-  api: DockviewPanelApi
+  api?: DockviewPanelApi
 }): JSX.Element {
   const t = useT()
   const key = params.chatKey
@@ -102,15 +108,16 @@ export default function CliChatPanel({
   const [pickedModel, setPickedModel] = useState<string | undefined>(pane0.model || undefined)
   const [pickedMode, setPickedMode] = useState<string | undefined>(pane0.mode || undefined)
   useEffect(() => {
+    if (cli === 'codex') return
     let live = true
     window.api.cliChat
-      .defaults(pathOf(workspace))
+      .defaults(params.root ?? pathOf(workspace))
       .then((d) => live && setCliDef(d))
       .catch(() => {})
     return () => {
       live = false
     }
-  }, [workspace, epoch])
+  }, [cli, workspace, params.root, epoch])
   const scrollRef = useRef<HTMLDivElement>(null)
   const composerRef = useRef<ComposerHandle>(null)
   const atBottom = useRef(true)
@@ -118,15 +125,19 @@ export default function CliChatPanel({
   const cwd = params.root ?? pathOf(workspace)
   const configDir = claudeConfigDirFor(workspace)
   const { state } = model
+  const pending = useAskUser((s) => s.pending.some((r) => r.chatKey === key && !r.expired))
+  const activity = rosterPatch(state, pending || !!model.questions.length || !!model.permissions.length)
+  const waiting = !!activity.attention
+  const tools = useMemo(() => toolActivity(model.items, model.activityStart), [model.items, model.activityStart])
   // What the view shows: the pane's own pick, else what the CLI will use.
   const shownModel = pickedModel ?? (cli === 'claude' ? cliDef?.model : null) ?? 'default'
-  const shownMode = pickedMode ?? (cli === 'claude' ? cliDef?.permissionMode : null) ?? 'acceptEdits'
+  const shownMode = pickedMode ?? (cli === 'claude' ? cliDef?.permissionMode : null) ?? (cli === 'codex' ? 'cliDefault' : 'default')
 
   const remember = useCallback(
     (sessionId: string) => {
       // Remembered so a restart of riven resumes this conversation.
       setPaneState(workspace, key, { session: sessionId })
-      if (params.sessionId !== sessionId) api.updateParameters({ ...params, sessionId })
+      if (params.sessionId !== sessionId) api?.updateParameters({ ...params, sessionId })
     },
     [workspace, key, api, params]
   )
@@ -149,10 +160,12 @@ export default function CliChatPanel({
       globalPrompt: persona ? [st.globalPrompt?.trim(), persona].filter(Boolean).join('\n\n') : st.globalPrompt,
       agent: params.agent || pane0.agent || undefined,
       cli,
+      parkAfterSecs: params.assistant ? 300 : undefined,
       ...extra
     }
   }
 
+  const firstRequest = useRef(params.assistant?.first)
   // Events first, then start: nothing the session says on start is missed.
   // An existing session (page reload) is reattached, not restarted.
   useEffect(() => {
@@ -170,9 +183,14 @@ export default function CliChatPanel({
         // The message the pane was opened with (addChat), then anything an
         // agent or a job sent before the session was up. Rust queues them
         // until the CLI is ready.
-        const first = takeInitialText(key)
-        for (const m of [...(first ? [{ text: first, images: [] }] : []), ...pendingSends.current.splice(0)])
-          window.api.cliChat.send(key, m.text, m.images)
+        const initial = takeInitialText(key)
+        const first = firstRequest.current ?? (initial ? { text: initial, images: [] } : null)
+        if (firstRequest.current?.text && !firstRequest.current.text.startsWith('/')) {
+          dispatch({ key, kind: 'sent', id: crypto.randomUUID(), text: firstRequest.current.text })
+        }
+        firstRequest.current = undefined
+        for (const m of [...(first ? [first] : []), ...pendingSends.current.splice(0)])
+          sendToCli(m.text, m.images)
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
     return off
@@ -186,7 +204,7 @@ export default function CliChatPanel({
   useEffect(() => {
     const pin = loadPaneState(workspace, key).title || params.pinnedTitle || ''
     const next = pin && model.title ? `${pin} · ${model.title}` : pin || model.title
-    if (next && api.title !== next) api.setTitle(next)
+    if (api && next && api.title !== next) api.setTitle(next)
     useAgents.getState().bump()
   }, [model.title, api, workspace, key, params.pinnedTitle])
 
@@ -196,6 +214,15 @@ export default function CliChatPanel({
   // unmounted.
   const started = useRef(false)
   const pendingSends = useRef<Array<{ text: string; images: string[] }>>([])
+  const sendToCli = (text: string, images: string[] = [], steer = false): void => {
+    if (params.assistant && !text.trimStart().startsWith('/')) {
+      const context = params.assistant.context()
+      if (cli === 'claude') window.api.cliChat.context(key, context)
+      else text = text + '\n\n' + context
+    }
+    if (steer) window.api.cliChat.steer(key, text, images)
+    else window.api.cliChat.send(key, text, images)
+  }
   const sendRef = useRef<(text: string, images?: string[]) => void>(() => {})
   sendRef.current = (text: string, images: string[] = []): void => {
     if (!text.trim() && images.length === 0) return
@@ -213,36 +240,41 @@ export default function CliChatPanel({
       return
     }
     atBottom.current = true
-    window.api.cliChat.send(key, text, images)
+    sendToCli(text, images)
   }
   const fallbackTitle = cli === 'codex' ? 'Codex' : 'Claude Code'
   const titleRef = useRef(pinned || fallbackTitle)
   useEffect(() => {
-    titleRef.current = api.title || pinned || fallbackTitle
+    titleRef.current = api?.title || pinned || fallbackTitle
   })
-  useEffect(
-    () =>
-      registerCliChatAgent({
-        chatKey: key,
-        workspace,
-        getTitle: () => api.title || titleRef.current,
-        setTitle: (title) => {
-          titleRef.current = title
-        },
-        send: (text) => sendRef.current(text),
-        attach: (text) => composerRef.current?.append(text),
-        codex: cli === 'codex',
-        // A paired phone (state/remote): the header's own pickers.
-        remote: {
-          info: () => remoteRef.current.info(),
-          setModel: (m) => remoteRef.current.setModel(m),
-          setMode: (m) => remoteRef.current.setMode(m),
-          stop: () => remoteRef.current.stop()
-        }
-      }),
+  useEffect(() => {
+    const assistant = params.assistant
+    if (assistant) {
+      // A private assistant only takes requests from its owner.
+      assistant.send.current = (text, images) => sendRef.current(text, images)
+      return () => { assistant.send.current = null }
+    }
+    return registerCliChatAgent({
+      chatKey: key,
+      workspace,
+      getTitle: () => api?.title || titleRef.current,
+      setTitle: (title) => {
+        titleRef.current = title
+      },
+      send: (text) => sendRef.current(text),
+      attach: (text) => composerRef.current?.append(text),
+      codex: cli === 'codex',
+      configDir,
+      // A paired phone (state/remote): the header's own pickers.
+      remote: {
+        info: () => remoteRef.current.info(),
+        setModel: (m) => remoteRef.current.setModel(m),
+        setMode: (m) => remoteRef.current.setMode(m),
+        stop: () => remoteRef.current.stop()
+      }
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [key, workspace]
-  )
+  }, [key, workspace, configDir, cli, params.assistant])
 
   // The id moves on a fork, and after a restart that started a new one.
   useEffect(() => {
@@ -335,7 +367,7 @@ export default function CliChatPanel({
   const lastDrain = useRef(0)
   const [, poke] = useState(0)
   useEffect(() => {
-    if (queue.length === 0 || !started.current || !canSendQueued(state)) return
+    if (queue.length === 0 || !started.current || waiting || !canSendQueued(state)) return
     // The last one has not shown up as a turn yet (the CLI's busy state is
     // an event away): look again in a moment.
     const wait = 1500 - (Date.now() - lastDrain.current)
@@ -355,7 +387,7 @@ export default function CliChatPanel({
     if (!state.busy) return sendRef.current(q.text, q.images)
     // On screen at once, like any message: it lands in the transcript when the CLI takes it.
     if (q.text.trim()) dispatch({ key, kind: 'sent', id: q.id, text: q.text })
-    window.api.cliChat.steer(key, q.text, q.images)
+    sendToCli(q.text, q.images, true)
   }
   const editQueued = (id: string): void => {
     const q = queueRef.current.find((x) => x.id === id)
@@ -467,9 +499,10 @@ export default function CliChatPanel({
     window.api.cliChat.reconfigure(key, m === 'default' ? '' : m, null)
   }
   const pickMode = (m: string): void => {
-    setPickedMode(m)
-    setPaneState(workspace, key, { mode: m })
-    window.api.cliChat.reconfigure(key, null, m)
+    const mode = m === 'cliDefault' ? undefined : m
+    setPickedMode(mode)
+    setPaneState(workspace, key, { mode })
+    window.api.cliChat.reconfigure(key, null, mode ?? '')
   }
 
   // A finished turn is acknowledged only by touching the pane (a click or a
@@ -481,7 +514,7 @@ export default function CliChatPanel({
   }, [key])
 
   // What the phone sees and changes: the same choices as the header.
-  const catalog = useClaudeCatalog(cli === 'codex' ? undefined : configDir)
+  const catalog = useClaudeCatalog(cli === 'codex' ? null : configDir)
   const models = cli === 'codex' ? modelsFor('codex') : [...modelsFor('claude'), ...pinnedModels(catalog).map((p) => p.value)]
   const labelOf = (v: string): string => (cli === 'codex' ? codexModelLabel(v) : modelLabel(v, catalog))
   const remoteRef = useRef<NonNullable<AgentController['remote']>>(null!)
@@ -504,27 +537,28 @@ export default function CliChatPanel({
   const turnStart = useRef(0)
   useEffect(() => {
     turnStart.current = state.busy ? Date.now() : 0
-    if (state.busy) setDelegator(key)
-  }, [state.busy, key])
+    if (state.busy && !params.assistant) setDelegator(key)
+  }, [state.busy, key, params.assistant])
 
   // The caret goes to the composer when the pane becomes the active one,
   // unless something inside it already has focus (a selection, a card).
   const rootRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const focus = (): void => {
-      if (!api.isActive || (state.terminal && !state.dead)) return
+      if ((api && !api.isActive) || (state.terminal && !state.dead)) return
       const root = rootRef.current
-      const active = root?.ownerDocument.activeElement
+      if (!root?.getClientRects().length) return
+      const active = root.ownerDocument.activeElement
       if (root && active && root.contains(active)) return
       composerRef.current?.focus()
     }
     const first = setTimeout(focus, 50)
-    const d = api.onDidActiveChange((e) => {
+    const d = api?.onDidActiveChange((e) => {
       if (e.isActive) setTimeout(focus, 0)
     })
     return () => {
       clearTimeout(first)
-      d.dispose()
+      d?.dispose()
     }
   }, [api, state.terminal, state.dead])
 
@@ -541,16 +575,7 @@ export default function CliChatPanel({
   const bgSince = useRef(new Map<string, number>())
   // When each subagent was first seen running, for the strip's clock.
   const agentSince = useRef(new Map<string, number>())
-  // A background subagent is already a row in the agents strip above (its own
-  // transcript says what it is doing), so the same run must not appear here too.
-  // The hook's entry does not say it is an agent in every shape, so it is matched
-  // by its description as well as by its type. Finished agents count too: the
-  // hook keeps the run listed after its transcript says it is done, and that
-  // second appearance is the same run.
-  const agentLabels = new Set(Object.values(model.agents).map((a) => a.description || a.agentType))
-  const bg = (state.background ?? [])
-    .filter((b) => b.status !== 'completed' && (b.type ?? b.task_type) !== 'local_agent')
-    .filter((b) => !agentLabels.has(b.description || b.type || b.id))
+  const bg = backgroundCommands(state.background ?? [], Object.values(model.agents))
     .map((b) => {
       if (!bgSince.current.has(b.id)) bgSince.current.set(b.id, Date.now())
       return { id: b.id, label: b.description || b.type || b.id }
@@ -587,9 +612,9 @@ export default function CliChatPanel({
   return (
     <div
       ref={rootRef}
-      className={`chat-panel cli-chat${state.busy ? ' busy' : ''}${dragOver ? ' drop-active' : ''}`}
+      className={`chat-panel cli-chat${activity.busy ? ' busy' : ''}${dragOver ? ' drop-active' : ''}`}
       onPointerDownCapture={() => {
-        if (!api.isActive) api.setActive()
+        if (api && !api.isActive) api.setActive()
         ackDone()
       }}
       onKeyDownCapture={ackDone}
@@ -612,7 +637,7 @@ export default function CliChatPanel({
         if (!state.terminal) composerRef.current?.drop(e)
       }}
     >
-      {paneStatus !== 'busy' && (paneStatus === 'done' || rosterDone) && <DoneRing api={api} />}
+      {api && paneStatus !== 'busy' && (paneStatus === 'done' || rosterDone) && <DoneRing api={api} />}
       {sessionsOpen && (
         <SessionPicker
           chatKey={key}
@@ -628,16 +653,18 @@ export default function CliChatPanel({
 
       {inTerminal && (
         <div className="cli-chat-term">
-          {/* The terminal view replaces the whole chat, composer included, so the way
-              back lives here: without it the pane could not return to the chat. */}
-          <div className="cli-chat-term-bar">
-            <Button size="sm" onClick={() => window.api.cliChat.terminal(key, false)}>
-              <MessageSquare size={13} /> {t('clichat.showChat')}
-            </Button>
-          </div>
           {/* The same pty, attached by its key: whatever the chat view cannot
               draw is answered here. */}
           <TerminalPane panelApi={api} sessionKey={key} cwd={cwd} configDir={configDir} />
+          <button
+            type="button"
+            className="cli-chat-return"
+            title={t('clichat.showChat')}
+            aria-label={t('clichat.showChat')}
+            onClick={toggleTerminal}
+          >
+            <MessageSquare size={15} />
+          </button>
         </div>
       )}
       {/* Kept while the terminal view is up: what was typed in the box, the
@@ -671,7 +698,7 @@ export default function CliChatPanel({
                 {t('chat.loadEarlier', { n: turns.length - limit })}
               </button>
             )}
-            {turns.length === 0 && !model.preview && <div className="cli-chat-empty">{t('clichat.empty', { cli })}</div>}
+            {!params.assistant && turns.length === 0 && !model.preview && <div className="cli-chat-empty">{t('clichat.empty', { cli })}</div>}
             {shown.map((turn, i) => (
               <TurnView
                 key={turn.key}
@@ -682,18 +709,10 @@ export default function CliChatPanel({
                 // The reply in flight lives at the end of the last turn, where its
                 // transcript text goes: the swap is the same spot, not a second block.
                 tail={i === shown.length - 1 && model.preview ? livePreview : undefined}
-                live={i === shown.length - 1 && state.busy}
+                live={i === shown.length - 1 && activity.busy}
               />
             ))}
             {!shown.length && model.preview && <div className="chat-turn assistant cli-chat-assistant">{livePreview}</div>}
-            {(state.compacting || !model.preview) && state.busy && (
-              <Working
-                chatKey={key}
-                since={turnStart.current}
-                compacting={!!state.compacting}
-                waiting={!!state.waiting || !!state.menu}
-              />
-            )}
             {cards.map((c) =>
               c.kind === 'mcp' ? (
                 <McpCard key={c.id} cwd={cwd} configDir={configDir} onDismiss={() => dismissCard(c.id)} />
@@ -760,6 +779,17 @@ export default function CliChatPanel({
           )}
         </div>
 
+        {(activity.busy || waiting) && (
+          <Working
+            chatKey={key}
+            since={turnStart.current}
+            compacting={!!state.compacting}
+            waiting={waiting}
+            writing={!!model.preview && !model.previewHides.length}
+            detail={tools.detail || (tools.calls ? t('clichat.agent.tools', { n: tools.calls }) : '')}
+          />
+        )}
+        <div className="cli-chat-strips">
           <TeamBar workspace={workspace} chatKey={key} onMention={(title) => composerRef.current?.append(`@${mentionHandle(title)} `)} />
           <AgentsStrip agents={liveAgents} />
           <QueueStrip
@@ -778,49 +808,50 @@ export default function CliChatPanel({
             delegations={delegations}
             onDismiss={(ids) => ids.forEach((id) => useDelegations.getState().finish(id))}
           />
-
-          <Composer
-            ref={composerRef}
-            chatKey={key}
-            workspace={workspace}
-            cli={cli}
-            cwd={cwd}
-            configDir={configDir}
-            busy={state.busy}
-            dead={state.dead}
-            parked={!!state.parked}
-            suggestion={state.busy ? null : state.suggestion}
-            getTitle={() => api.title || titleRef.current}
-            controls={
-              <CliControls
-                cli={cli}
-                root={{ name: cwd.replace(/\/+$/, '').split('/').pop() || cwd, path: cwd }}
-                state={state}
-                usedModel={usedModel}
-                model={shownModel}
-                mode={shownMode}
-                configDir={configDir}
-                onModel={pickModel}
-                onMode={pickMode}
-                sessionsOpen={sessionsOpen}
-                onSessions={() => setSessionsOpen((o) => !o)}
-                onTerminal={toggleTerminal}
-                onRestart={restart}
-              />
-            }
-            onSubmit={(msg, now) => {
-              atBottom.current = true
-              submit(msg, now)
-            }}
-            onStop={stop}
-          />
+        </div>
+        <Composer
+          ref={composerRef}
+          chatKey={key}
+          workspace={workspace}
+          cli={cli}
+          cwd={cwd}
+          configDir={configDir}
+          busy={state.busy}
+          waiting={waiting}
+          canSchedule={!params.assistant}
+          dead={state.dead}
+          parked={!!state.parked}
+          suggestion={state.busy ? null : state.suggestion}
+          getTitle={() => api?.title || titleRef.current}
+          controls={
+            <CliControls
+              cli={cli}
+              root={{ name: cwd.replace(/\/+$/, '').split('/').pop() || cwd, path: cwd }}
+              state={state}
+              usedModel={usedModel}
+              liveModel={model.liveModel}
+              model={shownModel}
+              mode={shownMode}
+              configDir={configDir}
+              onModel={pickModel}
+              onMode={pickMode}
+              sessionsOpen={sessionsOpen}
+              onSessions={() => setSessionsOpen((o) => !o)}
+              onTerminal={toggleTerminal}
+              onRestart={restart}
+            />
+          }
+          onSubmit={(msg, now) => {
+            atBottom.current = true
+            submit(msg, now)
+          }}
+          onStop={stop}
+        />
       </div>
     </div>
   )
 }
 
-// "Working" while a turn runs with nothing streaming yet: for how long, and,
-// past QUIET_MS without a sign of life, for how long it has been silent.
 // The reply still streaming, revealed at the input rate instead of dumped whole
 // each time the preview updates (lib/textDrain.ts).
 export function LivePreview({
@@ -871,26 +902,32 @@ function Working({
   chatKey,
   since,
   compacting,
+  detail,
+  writing,
   waiting
 }: {
   chatKey: string
   since: number
+  detail: string
+  writing: boolean
   compacting?: boolean
   waiting: boolean
 }): JSX.Element {
   const t = useT()
-  const now = useTicker(true)
+  const now = useTicker(!waiting)
   const mounted = useRef(Date.now())
   const from = since || mounted.current
   const last = Math.max(cliLive(chatKey)?.lastActivityAt ?? 0, from)
   const quiet = now - last
   return (
     <div className="cli-chat-working">
+      <StatusIcon kind={waiting ? 'attn' : 'busy'} />
       <span className={waiting ? 'cli-chat-held' : 'chat-shimmer-text'}>
-        {t(waiting ? 'clichat.waiting' : compacting ? 'clichat.compacting' : 'clichat.working')}
+        {t(waiting ? 'clichat.waiting' : compacting ? 'clichat.compacting' : writing ? 'chat.writing' : 'clichat.working')}
       </span>
-      <span className="chat-foot-live">{fmtDur(now - from)}</span>
-      {quiet > QUIET_MS && (
+      {!waiting && <span className="chat-foot-live">{fmtDur(now - from)}</span>}
+      {!waiting && !compacting && detail && <span className="cli-chat-detail" title={detail}>{detail}</span>}
+      {!waiting && quiet > QUIET_MS && (
         <span className="chat-foot-quiet" title={t('chat.quietHint')}>
           {t('chat.quiet', { d: fmtDur(quiet) })}
         </span>

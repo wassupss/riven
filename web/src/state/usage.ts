@@ -16,7 +16,7 @@ export interface UsageToday {
   totalTokens: number
   perModel: ModelUsage[]
   // With no per-model breakdown (Codex): how much of totalTokens was cached
-  // input, so the pet can weigh it like any cache read (pet.ts foodOf).
+  // input.
   cacheRead?: number
 }
 export interface PlanLimit {
@@ -254,8 +254,7 @@ export function usedColor(usedPct: number): string {
 }
 
 // Two profiles pointing at the SAME config dir are one account's logs read
-// twice: the usage readout doubles, and anything counting from it (the pet)
-// eats every token twice. A profile with no dir of its own means the default
+// twice, doubling the usage readout. A profile with no dir of its own means the default
 // login, so they collapse together too.
 export function dedupeByDir<T extends { dir?: string }>(accounts: T[]): T[] {
   const seen = new Set<string>()

@@ -122,3 +122,15 @@ describe('setCodexModels', () => {
     expect(m.modelsFor('claude')).toEqual(m.CLAUDE_MODELS)
   })
 })
+
+it('uses the resolved Claude version even with bare or outdated CLI display names', () => {
+  const catalog = [
+    { value: 'default', resolvedModel: 'claude-opus-5-6', displayName: 'Default (recommended)' },
+    { value: 'opus', resolvedModel: 'claude-opus-5-6', displayName: 'Opus' },
+    { value: 'sonnet', resolvedModel: 'claude-sonnet-5-6', displayName: 'Sonnet 5.5' }
+  ]
+  expect(modelLabel('default', catalog)).toBe('default · Opus 5.6')
+  expect(modelLabel('opus', catalog)).toBe('Opus 5.6')
+  expect(modelLabel('sonnet', catalog)).toBe('Sonnet 5.6')
+  expect(modelLabel('claude-opus-5-5', catalog)).toBe('Opus 5.5')
+})

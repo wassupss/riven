@@ -2,10 +2,6 @@ import { keymap, IS_MAC } from './keys'
 import { focusEditor, focusPane, clearFocusedTerminal, saveActiveEditor } from './focus'
 import { useSession, pathOf } from '../state/session'
 import { useUI } from '../state/ui'
-import { useSettings } from '../state/settings'
-import { usePet } from '../state/pet'
-import { isAssistant } from '../lib/petAssistant'
-import { requestAssistantChat } from '../lib/petAssistBus'
 import { contextBus } from '../bridge/contextBus'
 import {
   addTerminal,
@@ -37,34 +33,13 @@ const TERMINAL = '터미널'
 // Registers the default set of app actions (code-editor shortcuts live in
 // editorKeymaps.ts). Bindings are customizable at runtime.
 export function registerDefaultActions(): void {
-  // Putting it away and getting it back. No default: the status-bar egg does it
-  // with the mouse, and the settings list is where you pick keys if you want them.
   keymap.register({
-    id: 'pet.toggle',
-    label: '리븐펫 보이기 / 숨기기',
-    category: RIVEN,
-    context: 'riven',
-    def: '',
-    run: () => {
-      const { settings, set } = useSettings.getState()
-      set({ petShow: !settings.petShow })
-    }
-  })
-
-  // The focused pet's assistant conversation, as a panel (beside the pet when it is out
-  // on the desktop). Only an assistant pet has one: any other pet ignores the key.
-  keymap.register({
-    id: 'pet.assistant',
-    label: '비서 대화창 열기',
+    id: 'assistant.toggle',
+    label: '개인 비서 열기 / 닫기',
     category: RIVEN,
     context: 'riven',
     def: "Mod+'",
-    run: () => {
-      const pet = usePet.getState().pet
-      if (!pet || !isAssistant(pet.assistant)) return
-      // Toggles it wherever the pet is; the window that hosts the pet answers.
-      requestAssistantChat(pet.bornAt)
-    }
+    run: () => useUI.getState().toggleAssistant()
   })
 
   // Workspace switching: Mod+1 .. Mod+9

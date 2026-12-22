@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useSession, pathOf } from '../state/session'
 import { useUI } from '../state/ui'
-import { useSettings } from '../state/settings'
 import { useUpdate } from '../state/update'
 import { useT } from '../i18n'
+import { Button } from './ui/Controls'
+import { chordLabel, keymap } from '../keybindings/keys'
 import UsageWidget from './UsageWidget'
-import { FolderOpen, GitBranch, ArrowDownToLine, Egg } from 'lucide-react'
+import { FolderOpen, GitBranch, ArrowDownToLine, Sparkles } from 'lucide-react'
 
 interface Info {
   repoName: string
@@ -20,10 +21,6 @@ export default function StatusBar(): JSX.Element {
   // Scoped to the workspace on screen. This counted EVERY workspace's edits, so
   // the pill in one project reported files an agent had touched in another.
   const updateReady = useUpdate((s) => s.status.state === 'downloaded')
-  // 리븐펫 floats over the app rather than living in a tab, so this is the one
-  // affordance that is always on screen to get it back after hiding it.
-  const petShow = useSettings((s) => s.settings.petShow)
-  const setSettings = useSettings((s) => s.set)
   const [info, setInfo] = useState<Info | null>(null)
 
   useEffect(() => {
@@ -68,13 +65,11 @@ export default function StatusBar(): JSX.Element {
           header: glancing at it mid-task is the whole point. */}
       <UsageWidget />
       <span className="status-spacer" />
-      <span
-        className={`status-item click pet-toggle${petShow ? ' on' : ''}`}
-        title={petShow ? t('pet.hideCmd') : t('pet.show')}
-        onClick={() => setSettings({ petShow: !petShow })}
-      >
-        <Egg size={13} />
-      </span>
+      <Button size="sm" variant="ghost" className="status-item click h-5 px-1 text-[length:var(--text-xs)] text-[var(--fg-dim)]"
+        title={`${t('assistant.title')}  ${chordLabel(keymap.binding('assistant.toggle'))}`}
+        onClick={() => useUI.getState().toggleAssistant()}>
+        <Sparkles size={13} /> {t('assistant.title')}
+      </Button>
       {updateReady && (
         <span
           className="status-item click update-pill"

@@ -7,6 +7,7 @@ import { useUI } from '../state/ui'
 import { leaveTeam } from '../state/teamOps'
 import { focusPane } from '../keybindings/focus'
 import { useAgents, getAgentStatus } from '../state/agents'
+import { cliLive } from '../state/cliChats'
 import { useRoster } from '../state/roster'
 import { activityOf } from '../state/rosterActivity'
 import { loadPaneState, pathOf, rootsOfWid, useSession } from '../state/session'
@@ -204,6 +205,7 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
             onClick={() => setMenu(null)}
             onContextMenu={(e) => {
               e.preventDefault()
+              e.stopPropagation()
               setMenu(null)
             }}
           >
@@ -212,6 +214,21 @@ export default function RivenTab(props: IDockviewPanelHeaderProps): JSX.Element 
               style={{ left: Math.min(menu.x, menu.host.win.innerWidth - 200), top: Math.min(menu.y, menu.host.win.innerHeight - 300) }}
               onClick={(e) => e.stopPropagation()}
             >
+              {cliLive(api.id)?.terminal && (
+                <>
+                  <div
+                    className="context-item"
+                    onClick={() => {
+                      setMenu(null)
+                      api.setActive()
+                      window.api.cliChat.terminal(api.id, false)
+                    }}
+                  >
+                    {t('clichat.showChat')}
+                  </div>
+                  <div className="context-sep" />
+                </>
+              )}
               <div
                 className="context-item"
                 onClick={() => {

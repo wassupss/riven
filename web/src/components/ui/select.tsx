@@ -56,6 +56,7 @@ function collect(children: ReactNode, out: SelectEntry[]): void {
 }
 
 export type SelectProps = {
+  selectedLabel?: ReactNode
   value?: string | number
   onChange?: (e: SelectChange) => void
   /** Items as data. Use this instead of children when the list is built in code. */
@@ -85,6 +86,7 @@ const GROUP_LABEL =
 export function Select({
   value,
   onChange,
+  selectedLabel,
   options,
   children,
   placeholder,
@@ -128,7 +130,7 @@ export function Select({
       >
         <SelectPrimitive.Value>
           {selected ? (
-            <span className="truncate">{selected.label}</span>
+            <span className="truncate">{selectedLabel ?? selected.label}</span>
           ) : current ? (
             <span className="truncate">{current}</span>
           ) : placeholder ? (

@@ -24,20 +24,40 @@
 .cli-chat-spacer {
   flex: 1 1 auto;
 }
-.cli-chat-term-bar {
-  display: flex;
-  flex: 0 0 auto;
-  justify-content: flex-end;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--hairline);
-}
 .cli-chat-term {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.cli-chat-term > * {
+.cli-chat-return {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  z-index: var(--z-float);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-full);
+  background: var(--glass);
+  box-shadow: var(--elevation-float);
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.cli-chat-return:hover,
+.cli-chat-return:focus-visible {
+  color: var(--fg);
+  background: var(--bg-2);
+  border-color: var(--edge-strong);
+}
+.cli-chat-term:has(.term-search) > .cli-chat-return {
+  display: none;
+}
+.cli-chat-term > .terminal-pane-outer {
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -46,6 +66,7 @@
    the panel it sat on the composer whenever that grew (a long message, the
    queue, the work strip). */
 .cli-chat-body {
+  container-type: size;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -176,8 +197,8 @@
   color: var(--danger);
 }
 @media (prefers-reduced-motion: reduce) {
-  .cli-chat-preview .md > p:last-child::after,
-  .cli-chat-preview .md:empty::after,
+  .cli-chat-working .animate-spin,
+  .cli-chat-working .chat-shimmer-text,
   .cli-chat-tool-dot.running {
     animation: none;
   }
@@ -304,30 +325,28 @@
 .cli-chat-preview {
   max-width: none;
 }
-/* The reply still streaming: a caret at the end of its last paragraph, so it
-   follows the text (a caret after the block would drop to a line of its own). */
-.cli-chat-preview .md > p:last-child::after,
-.cli-chat-preview .md:empty::after {
-  content: '';
-  display: inline-block;
-  width: 2px;
-  height: 1em;
-  margin-left: 2px;
-  background: var(--fg);
-  vertical-align: text-bottom;
-  animation: cli-caret 1s steps(2, start) infinite;
-}
-@keyframes cli-caret {
-  to {
-    visibility: hidden;
-  }
-}
 .cli-chat-working {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: var(--text-sm);
+  align-items: center;
+  flex: none;
+  margin: 4px 12px 0;
+  gap: 6px;
+  font-size: var(--text-xs);
   color: var(--fg-dim);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.cli-chat-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Keep the transcript and composer in view even with several work queues. */
+.cli-chat-strips {
+  flex: none;
+  max-height: clamp(28px, 25% - 38px, 168px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 /* Held on the person: no shimmer, since nothing is moving. */
 .cli-chat-held {
@@ -861,7 +880,23 @@
 }
 /* A roomier writing area: the input starts taller and grows to about 14 lines. */
 .chat-composer.cli-chat-composer .chat-input {
-  min-height: 56px;
+  min-height: clamp(22px, 20cqh - 34px, 56px);
+  max-height: clamp(22px, 40cqh - 66px, 320px);
+  overflow-y: auto;
+}
+.cli-chat-composer .chat-attachments {
+  max-height: clamp(32px, 15cqh, 120px);
+  overflow-y: auto;
+}
+@container (max-height: 340px) {
+  .cli-chat-view > .chat-scroll {
+    padding-block: 4px;
+  }
+  .cli-chat-body > .chat-composer.cli-chat-composer {
+    margin-block: 3px;
+    padding-block: 4px;
+    gap: 3px;
+  }
 }
 /* What a subagent ran, one tool per line, oldest first. Quiet and scrollable so a
    long run does not push the rest of the turn away. */
