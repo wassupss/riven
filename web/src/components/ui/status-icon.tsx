@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react'
+import { CircleAlert, CircleCheck } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 // One vocabulary for "what is this pane or workspace doing", used everywhere a
@@ -24,7 +24,7 @@ export function StatusIcon({
   if (kind === 'idle') return null
   const tone =
     kind === 'busy' ? 'text-[var(--accent-2)]' : kind === 'attn' ? 'text-[var(--warning)]' : 'text-[var(--success)]'
-  const Icon = kind === 'busy' ? LoaderCircle : kind === 'attn' ? CircleAlert : CircleCheck
+  const Icon = kind === 'attn' ? CircleAlert : CircleCheck
   return (
     <span
       role="img"
@@ -32,7 +32,13 @@ export function StatusIcon({
       title={LABEL[kind]}
       className={cn('inline-flex flex-none', tone, className)}
     >
-      <Icon size={size} className={kind === 'busy' ? 'animate-spin' : undefined} />
+      {kind === 'busy' ? (
+        <svg className="status-wave" width={size} height={size} viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+          <rect x="1" y="4" width="3" height="8" rx="1.5" />
+          <rect x="6.5" y="1" width="3" height="14" rx="1.5" />
+          <rect x="12" y="4" width="3" height="8" rx="1.5" />
+        </svg>
+      ) : <Icon size={size} />}
     </span>
   )
 }

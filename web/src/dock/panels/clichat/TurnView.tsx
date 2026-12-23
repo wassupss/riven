@@ -1,5 +1,6 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
-import { Ban, CheckCircle2, ChevronDown, Clock, FileText, Forward, Loader2, Wrench, XCircle } from 'lucide-react'
+import { Ban, CheckCircle2, ChevronDown, Clock, FileText, Forward, Wrench, XCircle } from 'lucide-react'
+import { StatusIcon } from '@/components/ui/status-icon'
 import Markdown from '../../../components/Markdown'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Badge } from '@/components/ui/badge'
@@ -25,6 +26,7 @@ import {
   type Turn
 } from '../../../lib/cliChat'
 import { CliNote } from './Note'
+import { Answers } from './Answers'
 import { AgentLine } from './AgentLine'
 
 // The badge's label for each way a tool call can end.
@@ -188,7 +190,7 @@ const ToolFold = memo(function ToolFold({
     <Collapsible className={`cli-chat-tool cli-chat-toolfold${running ? ' running' : ''}`}>
       <CollapsibleTrigger className="cli-chat-tool-trigger" title={t('clichat.toolFold', { n: tools.length })}>
         {cur ? (
-          <Loader2 size={13} className="cli-chat-tool-icon spin" aria-hidden />
+          <StatusIcon kind="busy" size={13} className="cli-chat-tool-icon" />
         ) : failed > 0 ? (
           <XCircle size={13} className="cli-chat-tool-icon cli-chat-toolfold-bad" aria-hidden />
         ) : (
@@ -262,6 +264,8 @@ export const TurnView = memo(function TurnView({
             if (u.kind === 'tools') return <ToolFold key={u.key} tools={u.tools} live={!!live && u.tail && !tail} />
             const b = u.block
             switch (b.kind) {
+              case 'choice':
+                return <Answers key={b.key} replies={b.replies} />
               case 'text':
                 if (hidden?.has(b.key)) return null
                 return (

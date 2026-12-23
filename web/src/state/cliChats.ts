@@ -1,3 +1,4 @@
+import { floatDocument } from '../lib/floatWindow'
 import { finishedTasks, foldLive, liveWork, menuAsks, menuId, menuPick, notifyBody, permissionAsks, permissionDecision, questionAnswersFrom, questionAsks, rosterPatch, type CliLive, type Labels, type MirrorAsk, type TurnDone } from '../lib/cliChatLive'
 import type { CliEvent } from '../lib/cliChat'
 import { getActiveApi, hasInitialText } from '../dock/registry'
@@ -147,7 +148,8 @@ function dropAllMirrors(key: string): void {
 
 function looking(key: string): boolean {
   if (key.startsWith('chat-assistant-')) {
-    return document.hasFocus() && !!document.querySelector(`[data-assistant-key="${CSS.escape(key)}"]`)?.getClientRects().length
+    const doc = floatDocument() ?? document
+    return doc.hasFocus() && !!doc.querySelector(`[data-assistant-key="${CSS.escape(key)}"]`)?.getClientRects().length
   }
   return (
     document.hasFocus() &&

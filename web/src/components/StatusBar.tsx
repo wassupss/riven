@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react'
+import { floatStatus } from '../lib/personalAssistant'
+import { useRoster } from '../state/roster'
+import { StatusIcon } from './ui/status-icon'
+import { useEffect, useRef, useState } from 'react'
 import { useSession, pathOf } from '../state/session'
 import { useUI } from '../state/ui'
 import { useUpdate } from '../state/update'
@@ -65,11 +68,7 @@ export default function StatusBar(): JSX.Element {
           header: glancing at it mid-task is the whole point. */}
       <UsageWidget />
       <span className="status-spacer" />
-      <Button size="sm" variant="ghost" className="status-item click h-5 px-1 text-[length:var(--text-xs)] text-[var(--fg-dim)]"
-        title={`${t('assistant.title')}  ${chordLabel(keymap.binding('assistant.toggle'))}`}
-        onClick={() => useUI.getState().toggleAssistant()}>
-        <Sparkles size={13} /> {t('assistant.title')}
-      </Button>
+      <FloatLauncher />
       {updateReady && (
         <span
           className="status-item click update-pill"
@@ -80,5 +79,62 @@ export default function StatusBar(): JSX.Element {
         </span>
       )}
     </div>
+  )
+}
+
+type Position = { x: number; y: number }
+const launcherKey = 'riven.float.position'
+function clampPosition({ x, y }: Position): Position {
+  return { x: Math.max(0, Math.min(x, innerWidth - 32)), y: Math.max(0, Math.min(y, innerHeight - 32)) }
+}
+
+function FloatLauncher(): JSX.Element {
+  const t = useT()
+  const [global, setGlobal] = useState(false)
+  const [pos, setPos] = useState<Position | null>(() => {
+    try {
+      const p = JSON.parse(localStorage.getItem(launcherKey) || 'null')
+      return Number.isFinite(p?.x) && Number.isFinite(p?.y) ? clampPosition(p) : null
+    } catch { return null }
+  })
+  const start = useRef<Position | null>(null)
+  const moved = useRef(false)
+  const status = useRoster(({ live }) => floatStatus(live))
+  useEffect(() => {
+    void window.api.float.window('shortcut').then(setGlobal)
+    const resize = (): void => setPos((p) => p && clampPosition(p))
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
+  const reset = (): void => {
+    localStorage.removeItem(launcherKey)
+    setPos(null)
+  }
+  return (
+    <Button size="sm" variant={pos ? 'default' : 'ghost'}
+      aria-label={t('assistant.title')}
+      className={pos ? 'fixed z-40 size-8 rounded-full p-0 shadow-[var(--elevation-float)]' : 'status-item click h-5 px-1 text-[var(--fg-dim)]'}
+      style={pos ? { left: pos.x, top: pos.y } : undefined}
+      title={`${t('assistant.title')}  ${chordLabel(keymap.binding('assistant.toggle'))}${global ? '  /  ⌘⌥A' : ''}\n${t('float.move')}`}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        start.current = { x: e.clientX, y: e.clientY }
+        moved.current = false
+      }}
+      onPointerMove={(e) => {
+        const from = start.current
+        if (!from || !e.buttons || (!moved.current && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 5)) return
+        moved.current = true
+        setPos(clampPosition({ x: e.clientX - 16, y: e.clientY - 16 }))
+      }}
+      onLostPointerCapture={() => {
+        start.current = null
+        if (moved.current && pos) localStorage.setItem(launcherKey, JSON.stringify(pos))
+      }}
+      onContextMenu={(e) => { e.preventDefault(); reset() }}
+      onClick={(e) => { if (!moved.current || !e.detail) useUI.getState().toggleAssistant() }}>
+      {status === 'idle' ? <Sparkles size={pos ? 16 : 14} /> : <StatusIcon kind={status} size={14} />}
+    </Button>
   )
 }

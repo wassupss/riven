@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { QuestionReply } from '../../lib/cliChat'
 import { useAskUser } from '../../state/askUser'
 import { useT } from '../../i18n'
 import { scrollWithin } from '../../lib/scrollWithin'
@@ -17,7 +18,7 @@ const INPUT =
 // The confirm prompt, rendered INSIDE the conversation that asked it. Besides
 // the agent's options you can type your own answer or dismiss the question, so a
 // choice list never traps you into an answer that doesn't fit.
-export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element | null {
+export default function AskInline({ chatKey, onChoice }: { chatKey: string; onChoice?: (rows: QuestionReply[]) => void }): JSX.Element | null {
   const t = useT()
   const req = useAskUser((s) => s.pending.find((r) => r.chatKey === chatKey && !r.mirror))
   const answer = useAskUser((s) => s.answer)
@@ -27,7 +28,6 @@ export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element
   const [sel, setSel] = useState(0)
   const boxRef = useRef<HTMLDivElement>(null)
   const optsRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     setText('')
@@ -59,9 +59,13 @@ export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element
       </div>
     )
 
+  const submit = (value: string): void => {
+    answer(req.id, value)
+    onChoice?.([{ question: req.question, answers: [value] }])
+  }
   const submitText = (): void => {
     const v = text.trim()
-    if (v) answer(req.id, v)
+    if (v) submit(v)
   }
 
   return (
@@ -73,25 +77,22 @@ export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element
           <div
             className="flex flex-col gap-1 outline-none"
             ref={optsRef}
+            onFocus={() => setSel((i) => i >= req.options.length ? 0 : i)}
             tabIndex={0}
             role="listbox"
             aria-activedescendant={`ask-opt-${sel}`}
             onKeyDown={(e) => {
               const n = req.options.length
+              if (!n) return
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
-                // Past the last option the selection lands on the free-text field, so
-                // the whole prompt is one continuous keyboard list.
-                if (sel >= n - 1) {
-                  inputRef.current?.focus()
-                  setSel(n)
-                } else setSel(sel + 1)
+                setSel((i) => (i + 1) % n)
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault()
                 setSel((i) => (i - 1 + n) % n)
               } else if (e.key === 'Enter') {
                 e.preventDefault()
-                answer(req.id, req.options[sel])
+                submit(req.options[sel])
               } else if (e.key === 'Escape') {
                 e.preventDefault()
                 cancel(req.id)
@@ -106,28 +107,25 @@ export default function AskInline({ chatKey }: { chatKey: string }): JSX.Element
                 aria-selected={i === sel}
                 className={`${OPT}${i === sel ? ` ${OPT_ON}` : ''}`}
                 onMouseEnter={() => setSel(i)}
-                onClick={() => answer(req.id, o)}
+                onClick={() => submit(o)}
               >
                 {o}
               </Button>
             ))}
           </div>
           <div className="mt-2 flex gap-1.5">
-            {/* A plain input, not the Input component: Input does not forward the ref
-                the arrow keys focus this field through. */}
             <input
-              ref={inputRef}
               className={cn(INPUT, sel === req.options.length && 'border-[var(--accent-border)]')}
               value={text}
               placeholder={t('ask.otherPlaceholder')}
               onFocus={() => setSel(req.options.length)}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'ArrowUp' && !text) {
-                  // Empty field → step back into the option list.
+                if (e.nativeEvent.isComposing) return
+                if (req.options.length && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
                   e.preventDefault()
                   optsRef.current?.focus()
-                  setSel(req.options.length - 1)
+                  setSel(e.key === 'ArrowUp' ? req.options.length - 1 : 0)
                 } else if (e.key === 'Enter') {
                   e.preventDefault()
                   submitText()

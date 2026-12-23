@@ -109,9 +109,11 @@ registerTabCloser('preview', (wid) => {
 
 export default function PreviewPanel({
   workspace,
+  contextWorkspace = workspace,
   api
 }: {
   workspace: string
+  contextWorkspace?: string | null
   api?: DockviewPanelApi
 }): JSX.Element {
   const t = useT()
@@ -209,11 +211,12 @@ export default function PreviewPanel({
     const sane = placeable(r, { width: hostWin.innerWidth, height: hostWin.innerHeight })
     // Only a panel that IS on screen gets the benefit of the doubt on a bad
     // measurement (a transient 0×0 during layout must not make the page blink).
-    if (onScreen && panelVisible && !sane && !isWindowHiddenByMain()) return
+    const hidden = hostWin === window && isWindowHiddenByMain()
+    if (onScreen && panelVisible && !sane && !hidden) return
     // A menu or dialog over the panel is painted under the native page, so the page steps
     // aside while one overlaps it (the same as a settings overlay, but per panel).
-    const covered = overlayRects().some((o) => intersects(o, r))
-    const visible = onScreen && panelVisible && sane && !isWindowHiddenByMain() && !covered
+    const covered = hostWin === window && overlayRects().some((o) => intersects(o, r))
+    const visible = onScreen && panelVisible && sane && !hidden && !covered
     const id = activeTabId(workspace)
     const tab = activeTab(workspace)
     // Hide all views on the blank start page (no view for this tab).
@@ -274,7 +277,8 @@ export default function PreviewPanel({
     let timer: ReturnType<typeof setTimeout> | null = null
     const tick = (): void => {
       syncBounds()
-      const shown = !!viewportRef.current?.offsetParent && !isWindowHiddenByMain()
+      const viewport = viewportRef.current
+      const shown = !!viewport?.offsetParent && (viewport.ownerDocument !== document || !isWindowHiddenByMain())
       timer = setTimeout(tick, shown ? 250 : 2000)
     }
     timer = setTimeout(tick, 250)
@@ -361,14 +365,15 @@ export default function PreviewPanel({
   // Deliver browser context to the workspace's agent: prefer a native chat pane
   // (append to its composer), else fall back to a terminal agent via contextBus.
   const sendToChat = (text: string): void => {
-    if (!attachToWorkspaceAgent(workspace, text)) contextBus.sendText(workspace, text)
+    if (contextWorkspace && !attachToWorkspaceAgent(contextWorkspace, text)) contextBus.sendText(contextWorkspace, text)
   }
 
   const captureToClaude = async (): Promise<void> => {
     if (!activeId) return
     const dataUrl = await window.api.browser.capture(activeId)
     if (!dataUrl) return
-    const saved = await window.api.bridge.saveCapture(pathOf(workspace), dataUrl)
+    if (!contextWorkspace) return
+    const saved = await window.api.bridge.saveCapture(pathOf(contextWorkspace), dataUrl)
     sendToChat(`${t('preview.captureNote')} (${active?.url ?? ''})\n${saved}`)
   }
 
@@ -380,7 +385,8 @@ export default function PreviewPanel({
     if (!r) return
     let line = `${t('preview.pickNote')} \`${r.selector}\` (${active?.url ?? ''})`
     if (r.dataUrl) {
-      const saved = await window.api.bridge.saveCapture(pathOf(workspace), r.dataUrl)
+      if (!contextWorkspace) return
+      const saved = await window.api.bridge.saveCapture(pathOf(contextWorkspace), r.dataUrl)
       line += `\n${saved}`
     }
     if (r.html) line += `\n\`\`\`html\n${r.html}\n\`\`\``

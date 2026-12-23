@@ -15,6 +15,7 @@ export type SettingsTab =
 
 interface UIState {
   assistantOpen: boolean
+  floatCollapsed: boolean
   toggleAssistant: () => void
   keybindingsOpen: boolean
   setKeybindingsOpen: (v: boolean) => void
@@ -47,7 +48,8 @@ interface UIState {
 
 export const useUI = create<UIState>((set) => ({
   assistantOpen: false,
-  toggleAssistant: () => set((s) => ({ assistantOpen: !s.assistantOpen, quickPanel: false, palette: null, agentPicker: null })),
+  floatCollapsed: false,
+  toggleAssistant: () => set((s) => ({ assistantOpen: s.floatCollapsed || !s.assistantOpen, floatCollapsed: false, quickPanel: false, palette: null, agentPicker: null })),
   keybindingsOpen: false,
   setKeybindingsOpen: (v) => set({ keybindingsOpen: v }),
   settingsOpen: false,

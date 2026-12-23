@@ -35,7 +35,7 @@ const TERMINAL = '터미널'
 export function registerDefaultActions(): void {
   keymap.register({
     id: 'assistant.toggle',
-    label: '개인 비서 열기 / 닫기',
+    label: 'Riven Float 열기 / 닫기',
     category: RIVEN,
     context: 'riven',
     def: "Mod+'",

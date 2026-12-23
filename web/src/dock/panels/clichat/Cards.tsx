@@ -1,15 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronLeft, ChevronRight, MessageCircleQuestion, SquareTerminal } from 'lucide-react'
+import { type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react'
+import { Check, ChevronLeft, ChevronRight, MessageCircleQuestion, Pencil, SquareTerminal } from 'lucide-react'
+import { AnswerRow } from './Answers'
 import Markdown from '../../../components/Markdown'
 import { useT } from '../../../i18n'
 import { scrollWithin } from '../../../lib/scrollWithin'
-import {
-  questionAnswers,
-  questionsOf,
-  toolSummary,
-  type CliMenu,
-  type CliPermission
-} from '../../../lib/cliChat'
+import { questionAnswers, questionsOf, toolSummary, type CliMenu, type CliPermission, type QuestionReply } from '../../../lib/cliChat'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -29,15 +24,26 @@ import {
 //   permission dialog left to the CLI), answered with arrow keys + Enter.
 // Every card can hand the question to the terminal view instead.
 
-// The question and menu rows. Neutral tones; only the keyboard's selection takes the accent.
-const QUESTION = 'text-[length:var(--text-sm)] leading-[1.5] whitespace-pre-wrap text-[var(--fg)]'
-const OPT =
-  'h-auto w-full justify-start whitespace-normal rounded-[var(--radius-full)] bg-[var(--bg)] px-[11px] py-1.5 text-left text-[length:var(--text-xs)] text-[var(--fg)] hover:border-[var(--edge-strong)] hover:bg-[var(--hover)]'
-// With a description under the label it is two lines: a pill that tall is a blob.
-const OPT_TWO = 'items-start rounded-[var(--radius-md)]'
-const OPT_ON = 'border-[var(--accent-border)] bg-[var(--hover)]'
-const INPUT =
-  'min-w-0 flex-auto bg-[var(--bg)]'
+// Move DOM focus, never the real CLI cursor. Only activation sends a command.
+function moveChoice(e: KeyboardEvent<HTMLElement>, initial = 0, numbers = false): boolean {
+  const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-choice]'))
+  if (!rows.length) return false
+  const at = rows.indexOf(e.target as HTMLElement)
+  let index: number
+  if (e.key === 'ArrowDown') index = at < 0 ? initial : (at + 1) % rows.length
+  else if (e.key === 'ArrowUp') index = at < 0 ? rows.length - 1 : (at + rows.length - 1) % rows.length
+  else if (numbers && /^[1-9]$/.test(e.key)) index = Number(e.key) - 1
+  else return false
+  if (!rows[index]) return false
+  e.preventDefault()
+  rows[index].focus({ preventScroll: true })
+  scrollWithin(rows[index])
+  return true
+}
+
+function ignoreKey(e: KeyboardEvent): boolean {
+  return e.defaultPrevented || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey
+}
 
 export function PermissionCard({
   chatKey,
@@ -56,21 +62,34 @@ export function PermissionCard({
   // What the agent said the call is for (Bash sends one with every command).
   const why = typeof o.description === 'string' ? o.description.trim() : ''
   return (
-    <Confirmation className="cli-chat-perm">
+    <Confirmation
+      className="cli-chat-perm"
+      tabIndex={-1}
+      data-response
+      onKeyDown={(e) => {
+        if (ignoreKey(e)) return
+        if (e.repeat && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) {
+          e.preventDefault()
+          return
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          window.api.cliChat.answer(chatKey, p.id, 'deny')
+        } else moveChoice(e)
+      }}
+    >
       <ConfirmationTitle state="requested" stateLabel={t('clichat.perm.waiting')}>
         {t('clichat.perm.title', { tool: p.tool })}
       </ConfirmationTitle>
       <ConfirmationRequest>
         {why && <div className="cli-chat-perm-why">{why}</div>}
-        <pre className="cli-chat-perm-input">
-          {command || toolSummary(p.tool, p.input) || JSON.stringify(p.input, null, 2)}
-        </pre>
+        <pre className="cli-chat-perm-input">{command || toolSummary(p.tool, p.input) || JSON.stringify(p.input, null, 2)}</pre>
       </ConfirmationRequest>
       <ConfirmationActions>
-        <ConfirmationAction variant="primary" onClick={() => window.api.cliChat.answer(chatKey, p.id, 'allow')}>
+        <ConfirmationAction data-choice variant="primary" onClick={() => window.api.cliChat.answer(chatKey, p.id, 'allow')}>
           {t('clichat.perm.allow')}
         </ConfirmationAction>
-        <ConfirmationAction onClick={() => window.api.cliChat.answer(chatKey, p.id, 'deny')}>
+        <ConfirmationAction data-choice onClick={() => window.api.cliChat.answer(chatKey, p.id, 'deny')}>
           {t('clichat.perm.deny')}
         </ConfirmationAction>
         <ConfirmationAction
@@ -88,13 +107,22 @@ export function PermissionCard({
   )
 }
 
+function focusAnswer(box: HTMLElement): void {
+  const target = box.querySelector<HTMLElement>('[data-choice][aria-checked="true"]')
+    ?? box.querySelector<HTMLElement>('[data-choice], .cli-ask-input')
+  target?.focus({ preventScroll: true })
+  scrollWithin(target)
+}
+
 export function QuestionCard({
   chatKey,
   q,
+  onChoice,
   onTerminal
 }: {
   chatKey: string
   q: CliPermission
+  onChoice?: (rows: QuestionReply[]) => void
   onTerminal: () => void
 }): JSX.Element {
   const t = useT()
@@ -105,17 +133,29 @@ export function QuestionCard({
   // was a wall of options, and nothing said which were still unanswered.
   const [step, setStep] = useState(0)
   const boxRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    setStep(0)
-    scrollWithin(boxRef.current)
-  }, [q.id])
+  // The panel owns initial focus. A step change replaces the focused button,
+  // so move focus to the new question even if the old node is already gone.
+  const previousStep = useRef(step)
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    if (!box || previousStep.current === step) return
+    previousStep.current = step
+    const parent = box.closest('.cli-response')
+    if (parent) parent.scrollTop = 0
+    focusAnswer(box)
+  }, [step])
   const at = Math.min(step, Math.max(0, qs.length - 1))
   const question = qs[at]
   const last = at === qs.length - 1
   const answers = questionAnswers(qs, picked, other)
   const answered = (i: number): boolean => (picked[i] ?? []).length > 0 || !!(other[i] ?? '').trim()
   const send = (a: Record<string, string | string[]> | null): void => {
-    if (a) window.api.cliChat.question(chatKey, q.id, a)
+    if (!a) return
+    window.api.cliChat.question(chatKey, q.id, a)
+    onChoice?.(qs.map(({ question }) => {
+      const value = a[question]
+      return { question, answers: Array.isArray(value) ? value : [value] }
+    }))
   }
   const advance = (): void => {
     if (!answered(at)) return
@@ -136,26 +176,46 @@ export function QuestionCard({
     if (qs.length === 1) send(questionAnswers(qs, nextPicked, {}))
     else if (!last) setStep(at + 1)
   }
-  if (!question) return <div ref={boxRef} />
+  if (!question) return <BlockedNotice blocked="menu" onTerminal={onTerminal} />
   const typed = (other[at] ?? '').trim()
+  const cancel = (): void => window.api.cliChat.answer(chatKey, q.id, 'cancel')
   return (
-    <div ref={boxRef}>
-      <div
-        className="cli-ask"
-        tabIndex={-1}
-        onKeyDown={(e) => {
-          // 1-9 pick an option; not while typing an own answer.
-          if ((e.target as HTMLElement).tagName === 'INPUT' || e.metaKey || e.ctrlKey || e.altKey) return
-          const n = Number(e.key)
-          if (n >= 1 && n <= question.options.length) {
-            e.preventDefault()
-            pick(question.options[n - 1].label)
-          } else if (e.key === 'Enter') {
-            e.preventDefault()
-            advance()
-          }
-        }}
-      >
+    <div
+      ref={boxRef}
+      data-response
+      tabIndex={-1}
+      className="outline-none"
+      onFocus={(e) => {
+        if (e.target === e.currentTarget) focusAnswer(e.currentTarget)
+      }}
+      onKeyDown={(e) => {
+        if (ignoreKey(e)) return
+        const target = e.target as HTMLElement
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          cancel()
+          return
+        }
+        if (target.tagName === 'INPUT' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+        if (moveChoice(e)) return
+        if (target.hasAttribute('data-choice') && (e.key === ' ' || e.key === 'Enter')) {
+          e.preventDefault()
+          if (e.repeat) return
+          if (e.key === 'Enter' && (question.multiSelect || (last && target.getAttribute('aria-checked') === 'true'))) advance()
+          else target.click()
+          return
+        }
+        const n = Number(e.key)
+        if (n >= 1 && n <= question.options.length) {
+          e.preventDefault()
+          if (!e.repeat) pick(question.options[n - 1].label)
+        } else if (e.key === 'Enter' && target === e.currentTarget) {
+          e.preventDefault()
+          if (!e.repeat) advance()
+        }
+      }}
+    >
+      <Card className="cli-ask">
         <div className="cli-ask-head">
           <MessageCircleQuestion size={14} className="cli-ask-icon" />
           <span className="cli-ask-kicker">{question.header || t('ask.title')}</span>
@@ -179,15 +239,14 @@ export function QuestionCard({
           )}
         </div>
 
-        {/* What was already answered, one line each; a click goes back to it. */}
         {at > 0 && (
           <div className="cli-ask-trail">
             {qs.slice(0, at).map((x, i) => (
-              <button key={i} type="button" className="cli-ask-past" onClick={() => setStep(i)}>
-                <Check size={11} />
-                <span className="cli-ask-past-q">{x.header || x.question}</span>
-                <span className="cli-ask-past-a">{[...(picked[i] ?? []), (other[i] ?? '').trim()].filter(Boolean).join(', ')}</span>
-              </button>
+              <Button key={i} type="button" variant="ghost" className="h-auto min-w-0 gap-3 whitespace-normal px-2 py-1.5 text-left"
+                onClick={() => setStep(i)}>
+                <AnswerRow question={x.question} answers={[...(picked[i] ?? []), (other[i] ?? '').trim()].filter(Boolean)} />
+                <Pencil size={12} aria-hidden className="shrink-0 text-[var(--fg-dim)]" />
+              </Button>
             ))}
           </div>
         )}
@@ -199,28 +258,37 @@ export function QuestionCard({
           {question.options.map((o, i) => {
             const on = (picked[at] ?? []).includes(o.label)
             return (
-              <button
+              <Button
+                data-choice
                 key={o.label}
                 type="button"
                 role={question.multiSelect ? 'checkbox' : 'radio'}
                 aria-checked={on}
-                className={cn('cli-ask-opt', on && 'on')}
-                onClick={() => pick(o.label)}
+                className={cn('cli-ask-opt h-auto whitespace-normal', on && 'on')}
+                onClick={(e) => {
+                  e.currentTarget.focus({ preventScroll: true })
+                  pick(o.label)
+                }}
               >
-                <span className={cn('cli-ask-mark', question.multiSelect && 'box')}>{on && <Check size={11} strokeWidth={3} />}</span>
+                <span className={cn('cli-ask-mark', question.multiSelect && 'box')}>
+                  {on && <Check size={11} strokeWidth={3} />}
+                </span>
                 <span className="cli-ask-opt-text">
                   <span className="cli-ask-opt-label">{o.label}</span>
                   {o.description && <span className="cli-ask-opt-desc">{o.description}</span>}
                 </span>
                 {i < 9 && <kbd className="cli-ask-key">{i + 1}</kbd>}
-              </button>
+              </Button>
             )
           })}
           {/* An own answer is one more option, not a separate form under them. */}
           <label className={cn('cli-ask-opt cli-ask-other', typed && 'on')}>
-            <span className={cn('cli-ask-mark', question.multiSelect && 'box')}>{typed && <Check size={11} strokeWidth={3} />}</span>
-            <input
-              className="cli-ask-input"
+            <span className={cn('cli-ask-mark', question.multiSelect && 'box')}>
+              {typed && <Check size={11} strokeWidth={3} />}
+            </span>
+            <Input
+              aria-label={t('ask.otherPlaceholder')}
+              className="cli-ask-input h-auto"
               value={other[at] ?? ''}
               placeholder={t('ask.otherPlaceholder')}
               onChange={(e) => {
@@ -228,7 +296,7 @@ export function QuestionCard({
                 if (!question.multiSelect) setPicked({ ...picked, [at]: [] })
               }}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                if (e.key === 'Enter' && !ignoreKey(e) && !e.repeat) {
                   e.preventDefault()
                   advance()
                 }
@@ -240,7 +308,7 @@ export function QuestionCard({
         <div className="cli-ask-foot">
           {/* Dismissing is not refusing and not an error: the agent is told the
               person cancelled, and the call shows as cancelled. */}
-          <Button size="sm" variant="ghost" onClick={() => window.api.cliChat.answer(chatKey, q.id, 'cancel')}>
+          <Button size="sm" variant="ghost" onClick={cancel}>
             {t('ask.cancel')}
           </Button>
           {/* Icon only: with its label the row wrapped in a narrow panel and
@@ -257,6 +325,7 @@ export function QuestionCard({
           >
             <SquareTerminal size={13} />
           </Button>
+          <span className="cli-choice-hint">{t(question.multiSelect ? 'ask.multiKeys' : 'ask.keys')}</span>
           <span className="cli-ask-grow" />
           {at > 0 && (
             <Button size="sm" onClick={() => setStep(at - 1)}>
@@ -271,7 +340,7 @@ export function QuestionCard({
             </Button>
           )}
         </div>
-      </div>
+      </Card>
     </div>
   )
 }
@@ -280,11 +349,13 @@ export function MenuCard({
   chatKey,
   menu,
   plan,
+  onChoice,
   onTerminal
 }: {
   chatKey: string
   menu: CliMenu
   plan: string | null
+  onChoice?: (rows: QuestionReply[]) => void
   onTerminal: () => void
 }): JSX.Element {
   const t = useT()
@@ -292,64 +363,104 @@ export function MenuCard({
   // keys go to the TUI in one go.
   const [typing, setTyping] = useState<number | null>(null)
   const [text, setText] = useState('')
-  const boxRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    setTyping(null)
-    setText('')
-    scrollWithin(boxRef.current)
-  }, [menu.title])
+  const [cursor, setCursor] = useState(menu.selected)
+  const cancel = (): void => window.api.cliChat.keys(chatKey, '\x1b')
+  const choose = (i: number, value?: string): void => {
+    if (menu.options[i].input && !value) {
+      setTyping(i)
+      return
+    }
+    window.api.cliChat.menu(chatKey, i, value)
+    onChoice?.([{ question: menu.title || t('ask.title'), answers: [value || menu.options[i].label] }])
+  }
   return (
-    <div ref={boxRef}>
-      <Card className="cli-chat-ask cli-chat-menu">
-        <CardContent className="space-y-2.5">
-          {plan && (
-            <div className="cli-chat-plan">
-              <Markdown text={plan} />
-            </div>
-          )}
-          <div className={QUESTION}>{menu.title || t('clichat.menu.title')}</div>
-          <div className="flex flex-col gap-1 outline-none">
-            {menu.options.map((o, i) => (
-              <Button
-                key={i}
-                className={cn(OPT, i === menu.selected && OPT_ON)}
-                onClick={() => (o.input ? setTyping(i) : window.api.cliChat.menu(chatKey, i))}
-              >
-                {i + 1}. {o.label}
-              </Button>
-            ))}
+    <Card
+      className="cli-chat-menu"
+      tabIndex={-1}
+      data-response
+      onKeyDown={(e) => {
+        if (ignoreKey(e)) return
+        if (e.repeat && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) {
+          e.preventDefault()
+          return
+        }
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          if (typing === null) cancel()
+          else {
+            e.currentTarget.querySelectorAll<HTMLElement>('[data-choice]')[typing]?.focus()
+            setTyping(null)
+          }
+          return
+        }
+        if ((e.target as HTMLElement).tagName === 'INPUT') return
+        // A CLI menu can grant persistent access. Never accept on arrival or key repeat.
+        moveChoice(e, menu.selected, true)
+      }}
+    >
+      <CardContent className="space-y-2">
+        {plan && (
+          <div className="cli-chat-plan">
+            <Markdown text={plan} />
           </div>
-          {typing != null && (
-            <div className="mt-2 flex gap-1.5">
-              <Input
-                className={cn(INPUT, 'border-[var(--accent-border)]')}
-                autoFocus
-                value={text}
-                placeholder={menu.options[typing]?.label}
-                onChange={(e) => setText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && text.trim()) {
-                    e.preventDefault()
-                    window.api.cliChat.menu(chatKey, typing, text)
-                  }
-                }}
-              />
-              <Button size="sm" variant="primary" disabled={!text.trim()} onClick={() => window.api.cliChat.menu(chatKey, typing, text)}>
-                {t('ask.send')}
-              </Button>
-            </div>
-          )}
-        </CardContent>
-        <CardFooter>
-          <Button size="sm" variant="ghost" onClick={() => window.api.cliChat.keys(chatKey, '\x1b')}>
-            {t('clichat.menu.cancel')}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={onTerminal}>
-            <SquareTerminal size={12} /> {t('clichat.showTerminal')}
-          </Button>
-        </CardFooter>
-      </Card>
-    </div>
+        )}
+        <div className="cli-ask-q">{menu.title || t('clichat.menu.title')}</div>
+        <div className="cli-ask-opts">
+          {menu.options.map((o, i) => (
+            <Button
+              data-choice
+              key={i}
+              className={cn('cli-ask-opt h-auto whitespace-normal', i === cursor && 'border-[var(--accent-border)] on')}
+              onFocus={() => setCursor(i)}
+              onClick={() => {
+                setCursor(i)
+                choose(i)
+              }}
+            >
+              <span className="cli-ask-opt-text">{o.label}</span>
+              {i < 9 && <kbd className="cli-ask-key">{i + 1}</kbd>}
+            </Button>
+          ))}
+        </div>
+        {typing != null && (
+          <div className="flex gap-1.5">
+            <Input
+              className="min-w-0 flex-1"
+              autoFocus
+              value={text}
+              placeholder={menu.options[typing]?.label}
+              onFocus={(e) => scrollWithin(e.currentTarget)}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !ignoreKey(e) && !e.repeat && text.trim()) {
+                  e.preventDefault()
+                  choose(typing, text.trim())
+                }
+              }}
+            />
+            <Button size="sm" variant="primary" disabled={!text.trim()} onClick={() => choose(typing, text.trim())}>
+              {t('ask.send')}
+            </Button>
+          </div>
+        )}
+      </CardContent>
+      <CardFooter>
+        <Button size="sm" variant="ghost" onClick={cancel}>
+          {t('clichat.menu.cancel')}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          title={t('clichat.showTerminal')}
+          aria-label={t('clichat.showTerminal')}
+          onClick={onTerminal}
+        >
+          <SquareTerminal size={13} />
+        </Button>
+        <span className="cli-ask-grow" />
+        <span className="cli-choice-hint">{t('ask.confirmKeys')}</span>
+      </CardFooter>
+    </Card>
   )
 }
 
