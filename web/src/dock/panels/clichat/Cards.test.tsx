@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { PermissionCard } from './Cards'
+import { PermissionCard, QuestionCard } from './Cards'
 import { AgentLine } from './AgentLine'
 import { t } from '../../../i18n'
 
@@ -8,11 +8,7 @@ import { t } from '../../../i18n'
 // status and last tool.
 describe('PermissionCard', () => {
   const html = renderToStaticMarkup(
-    <PermissionCard
-      chatKey="k"
-      p={{ id: 'p1', tool: 'Bash', input: { command: 'ls' } } as never}
-      onTerminal={() => {}}
-    />
+    <PermissionCard chatKey="k" p={{ id: 'p1', tool: 'Bash', input: { command: 'ls' } } as never} onTerminal={() => {}} />
   )
 
   it('offers allow, deny and terminal as buttons', () => {
@@ -41,5 +37,21 @@ describe('AgentLine', () => {
     expect(html).toContain(t('clichat.agent.done'))
     expect(html).not.toContain('>Grep<')
     expect(html).toContain('class="cli-chat-agent done"')
+  })
+})
+
+describe('QuestionCard', () => {
+  const q = {
+    id: 'q',
+    tool: 'AskUserQuestion',
+    input: { questions: [{ question: 'Pick tools', multiSelect: true, options: [{ label: 'Build' }, { label: 'Test' }] }] }
+  }
+  it('exposes keyboard targets, a custom answer and a disabled submit until answered', () => {
+    const html = renderToStaticMarkup(<QuestionCard chatKey="k" q={q} onTerminal={() => {}} />)
+    expect(html.match(/role="checkbox"/g)).toHaveLength(2)
+    expect(html.match(/data-choice=/g)).toHaveLength(2)
+    expect(html).not.toMatch(/<input[^>]*(data-choice|autofocus)/i)
+    expect(html).toContain('data-response="true"')
+    expect(html).toMatch(/<button[^>]*disabled/)
   })
 })

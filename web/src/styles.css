@@ -10055,3 +10055,28 @@ body.win-hidden *::after {
   overflow-x: hidden;
   resize: none;
 }
+
+/* Same footprint in the workspace list, tabs and chat. */
+@keyframes status-wave {
+  0%, 65%, 100% { transform: scaleY(.48); opacity: .65; }
+  30% { transform: scaleY(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .status-wave rect {
+    transform-origin: center;
+    animation: status-wave 1.25s ease-in-out infinite;
+  }
+  .status-wave rect:nth-child(2) { animation-delay: -1.10s; }
+  .status-wave rect:nth-child(3) { animation-delay: -.95s; }
+  body.win-hidden .status-wave rect,
+  body.browser-active .status-wave rect { animation-play-state: paused; }
+}
+
+/* The popout shell also applies the theme inline when the main theme changes. */
+html.float-collapsed,
+html.float-collapsed body {
+  background: transparent !important;
+}
+.float-collapsed .personal-assistant {
+  display: none;
+}

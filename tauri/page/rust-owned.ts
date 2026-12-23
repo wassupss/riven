@@ -11,6 +11,7 @@
 export const RUST_INVOKE: Record<string, readonly string[]> = {
   // the app (src-tauri/src/commands/app.rs): what Node's index.ts and bridge.ts answered
   'env:defaults': [],
+  'float:window': ['action'],
   'capture:save': ['folder', 'dataUrl'],
   'shell:openExternal': ['url'],
   'ui:setZoom': ['factor'],

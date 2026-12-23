@@ -152,6 +152,28 @@ pub async fn riven_drag_paths(app: AppHandle) -> Vec<String> {
   }
 }
 
+/// Float is always scoped to the calling app window.
+#[tauri::command]
+pub fn float_window(app: AppHandle, webview: Webview, action: String) -> bool {
+  if !crate::lifecycle::main_label(webview.label()) { return false; }
+  #[cfg(target_os = "macos")]
+  if action == "shortcut" { return crate::float::mac::REGISTERED.get().copied().unwrap_or(false); }
+  let label = format!("pop-{}-float", webview.label());
+  let Some(w) = app.get_window(&label) else { return false };
+  match action.as_str() {
+    #[cfg(target_os = "macos")]
+    "collapse" | "expand" | "move" => crate::float::mac::fold(&w, &action),
+    "show" => {
+      let _ = w.unminimize();
+      let _ = w.show();
+      w.set_focus().is_ok()
+    }
+    "hide" => { crate::float::hide(&app, &label); true }
+    "pin" | "unpin" => w.set_always_on_top(action == "pin").is_ok(),
+    _ => false,
+  }
+}
+
 /// A dockview popout's window.close() (WKWebView ignores it from script).
 #[tauri::command]
 pub fn riven_close_popout(app: AppHandle, id: String) {

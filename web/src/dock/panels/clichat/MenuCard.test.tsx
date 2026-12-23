@@ -26,7 +26,7 @@ describe('MenuCard', () => {
   })
 
   it('accents only the selected option', () => {
-    expect(buttonFor(html, '2. No')).toContain('border-[var(--accent-border)]')
-    expect(buttonFor(html, '1. Yes')).not.toContain('border-[var(--accent-border)]')
+    expect(buttonFor(html, '>No<')).toContain('border-[var(--accent-border)]')
+    expect(buttonFor(html, '>Yes<')).not.toContain('border-[var(--accent-border)]')
   })
 })

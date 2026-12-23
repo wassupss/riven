@@ -424,3 +424,21 @@ it('only uses new replies for the live model, never a resumed transcript', () =>
   expect(active.liveModel).toBe('claude-opus-5-6')
   expect(reduce(active, { ...active.state, key: 'p', kind: 'state', model: 'sonnet' }).liveModel).toBeNull()
 })
+
+describe('answers in the CLI transcript', () => {
+  const choice = {
+    kind: 'choice' as const, key: 'c', after: 'm2:0',
+    replies: [{ question: 'Which checks?', answers: ['Build', 'Test'] }]
+  }
+  it('keeps answers after the question and before the follow-up in the same turn', () => {
+    const [first] = buildTurns(turn, [choice])
+    expect(first.blocks.map((b) => b.kind)).toEqual(['thinking', 'tool', 'choice', 'text'])
+    expect(first.blocks[2]).toEqual(choice)
+    expect(first.usage?.requests).toBe(2)
+  })
+  it('keeps startup answers before the first message and omits answers on a removed branch', () => {
+    const [before, first] = buildTurns(turn, [{ ...choice, after: null }, { ...choice, after: 'missing' }])
+    expect(before.blocks.map((b) => b.kind)).toEqual(['choice'])
+    expect(first.blocks.some((b) => b.kind === 'choice')).toBe(false)
+  })
+})

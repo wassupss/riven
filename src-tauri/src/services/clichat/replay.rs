@@ -230,3 +230,50 @@ fn an_interrupt_takes_its_card_down() {
   assert!(!r.busy());
   assert_eq!(r.sent("turnDone")[0]["interrupted"], true);
 }
+
+// Race Esc against the individual writes deterministically. Test the same
+// generation check as the async writer, without sleeping for a paste delay.
+#[test]
+fn escape_invalidates_every_remaining_write_but_not_the_next_message() {
+  let r = Run::new("cancel-paste");
+  all().insert(r.key.clone(), r.sess.clone());
+  let batch = {
+    let mut st = lock(&r.sess);
+    st.busy = true;
+    st.unsent = Some((Instant::now(), "first".into(), 0, 5));
+    st.typing.clone()
+  };
+  assert!(write_batch(&r.key, &batch, "first\nline".into(), true));
+  assert_eq!(lock(&r.sess).draft_lines, Some(2));
+  interrupt(&r.key);
+  assert!(!r.busy());
+  assert_eq!(r.sent("turnDone")[0]["interrupted"], true);
+  let next = {
+    let st = lock(&r.sess);
+    assert!(st.unsent.is_none() && st.draft_lines.is_none() && st.steered.is_none());
+    st.typing.clone()
+  };
+  assert!(write_batch(&r.key, &next, "second".into(), true));
+  assert!(!write_batch(&r.key, &batch, "image".into(), true));
+  assert!(!write_batch(&r.key, &batch, "\r".into(), false));
+  assert!(!write_batch(&r.key, &batch, "\x1b".into(), false));
+  assert!(write_batch(&r.key, &next, "\r".into(), false));
+  assert!(lock(&r.sess).draft_lines.is_none());
+  all().remove(&r.key);
+}
+
+#[test]
+fn escape_drops_cold_start_and_relaunch_queues() {
+  let r = Run::new("cancel-cold");
+  all().insert(r.key.clone(), r.sess.clone());
+  send(&r.key, "held".into(), Vec::new());
+  assert_eq!(lock(&r.sess).queue.len(), 1);
+  interrupt(&r.key);
+  assert!(lock(&r.sess).queue.is_empty());
+  assert_eq!(r.sent("state").last().unwrap()["queue"], 0);
+  assert_eq!(r.sent("turnDone")[0]["interrupted"], true);
+  all().remove(&r.key);
+  handoffs().insert(r.key.clone(), vec![Outgoing { text: "wake".into(), ..Default::default() }]);
+  interrupt(&r.key);
+  assert!(!handoffs().contains_key(&r.key));
+}

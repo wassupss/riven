@@ -278,6 +278,8 @@ struct Sess {
   agents_polled: Instant,
   /// Messages are typed one after another, never interleaved.
   typing: Arc<tokio::sync::Mutex<()>>,
+  /// Lines Riven pasted in the current batch, up to (but not including) Enter.
+  draft_lines: Option<usize>,
   /// When riven last interrupted a turn itself: Esc from the chat view, or a
   /// message pushed into a running turn ("send now").
   steered: Option<Instant>,
@@ -359,6 +361,7 @@ impl Sess {
       updated: false,
       agents_polled: now,
       typing: Arc::new(tokio::sync::Mutex::new(())),
+      draft_lines: None,
       steered: None,
       printed: None,
       unsent: None,
@@ -710,7 +713,17 @@ async fn launch(label: String, key: String, opts: StartOpts, queue: Vec<Outgoing
   let bin_path = real.map(PathBuf::from).or_else(|| crate::services::shell_env::which(if codex { "codex" } else { "claude" }));
   let kept = StartOpts { resume: None, fork: None, parked: None, ..opts.clone() };
   let sess = Arc::new(Mutex::new(Sess::new(key.clone(), label.clone(), session_id.clone(), kept, path, queue, bin_path, codex)));
-  all().insert(key.clone(), sess.clone());
+  // Publish before taking the handoff. Esc can always find either the held
+  // messages or the new session, even during a parked pane's cold start.
+  {
+    let mut st = lock(&sess);
+    all().insert(key.clone(), sess.clone());
+    if same {
+      if let Some(queue) = handoffs().remove(&key) {
+        st.queue.extend(queue);
+      }
+    }
+  }
   if parked {
     // The transcript as it is, and no process: send() resumes it (relaunch).
     let mut st = lock(&sess);
@@ -836,13 +849,23 @@ pub async fn restart(label: String, key: String, opts: StartOpts, queue: Vec<Out
   launch(label, key, opts, queue, false).await
 }
 
+// During halt/launch there is no session in the registry to interrupt.
+fn handoffs() -> MutexGuard<'static, HashMap<String, Vec<Outgoing>>> {
+  static HELD: OnceLock<Mutex<HashMap<String, Vec<Outgoing>>>> = OnceLock::new();
+  HELD.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+}
+
 // The same conversation in a new process (park/resume, model, mode, update).
 fn relaunch(st: &Sess, queue: Vec<Outgoing>) {
   let opts = StartOpts { resume: Some(st.session_id.clone()), ..st.opts.clone() };
   let (label, key) = (st.label.clone(), st.key.clone());
+  if !queue.is_empty() {
+    handoffs().insert(key.clone(), queue);
+  }
   tauri::async_runtime::spawn(async move {
     halt(&key).await;
-    if let Err(e) = launch(label.clone(), key.clone(), opts, queue, true).await {
+    if let Err(e) = launch(label.clone(), key.clone(), opts, Vec::new(), true).await {
+      handoffs().remove(&key);
       emit(&label, json!({ "key": key, "kind": "notice", "level": "error", "text": e }));
     }
   });
@@ -1414,6 +1437,7 @@ fn type_message(st: &mut Sess, m: Outgoing) {
     st.steered = Some(Instant::now());
   }
   let key = st.key.clone();
+  st.draft_lines.get_or_insert(0);
   let typing = st.typing.clone();
   tauri::async_runtime::spawn(async move {
     let _turn = typing.lock().await;
@@ -1421,15 +1445,40 @@ fn type_message(st: &mut Sess, m: Outgoing) {
       if i > 0 {
         tokio::time::sleep(PASTE_SETTLE).await;
       }
-      crate::services::pty::write(key.clone(), w);
+      if !write_batch(&key, &typing, w, true) {
+        return;
+      }
     }
     tokio::time::sleep(settle).await;
-    crate::services::pty::write(key.clone(), "\r".into());
+    if !write_batch(&key, &typing, "\r".into(), false) {
+      return;
+    }
     for k in now {
       tokio::time::sleep(PASTE_SETTLE).await;
-      crate::services::pty::write(key.clone(), (*k).into());
+      if !write_batch(&key, &typing, (*k).into(), false) {
+        return;
+      }
     }
   });
+}
+
+// The typing lock doubles as a generation token. Check and enqueue under the
+// same session lock as interrupt: an old task can never write after Esc, even
+// if a new send or a replacement process has already reused this pane key.
+fn write_batch(key: &str, typing: &Arc<tokio::sync::Mutex<()>>, data: String, paste: bool) -> bool {
+  let Some(s) = get(key) else { return false };
+  let mut st = lock(&s);
+  if st.dead || st.parked || !Arc::ptr_eq(&st.typing, typing) {
+    return false;
+  }
+  if paste {
+    let lines = st.draft_lines.unwrap_or(0).max(1) + data.bytes().filter(|&c| c == b'\n').count();
+    st.draft_lines = Some(lines);
+  } else {
+    st.draft_lines = None;
+  }
+  crate::services::pty::write(key.to_string(), data);
+  true
 }
 
 pub fn send(key: &str, text: String, images: Vec<String>) {
@@ -1480,17 +1529,31 @@ pub fn steer(key: &str, text: String, images: Vec<String>) {
 /// Esc: what the CLI takes as "stop this turn". No Stop hook follows an
 /// interrupt, so the turn is over as far as the view is concerned.
 pub fn interrupt(key: &str) {
+  let handoff = handoffs().remove(key).is_some();
   let Some(s) = get(key) else { return };
   let mut st = lock(&s);
-  if st.parked {
-    return;
+  let queued = !st.queue.is_empty() || handoff;
+  st.queue.clear();
+  st.unsent = None;
+  st.typing = Default::default();
+  let draft = st.draft_lines.take();
+  let lines = draft.unwrap_or(0);
+  let running = st.turn_open || (st.busy && draft.is_none());
+  // Esc in an idle CLI can open history. A message held for readiness or
+  // still being pasted has no turn to interrupt.
+  let can_write = !st.dead && !st.parked && st.blocked != Some("locked");
+  if can_write && lines > 0 && !st.terminal {
+    // Ctrl+U clears to line start, then removes a newline on the next press.
+    // Large pastes are folded by the CLI. Ctrl+C clears the whole draft.
+    let clear = if lines > 64 { "\x03".to_string() } else { "\x15".repeat(lines * 2 - 1) };
+    crate::services::pty::write(key.to_string(), clear);
   }
-  // Codex stopped on "open in another app": Esc there opens its list of
-  // conversations (MEASURED 0.172), where the next Enter picks one.
-  if st.blocked == Some("locked") {
-    return;
+  if can_write && (running || st.waiting || !st.perms.is_empty() || st.compacting.is_some()) {
+    crate::services::pty::write(key.to_string(), "\x1b".into());
   }
-  crate::services::pty::write(key.to_string(), "\x1b".into());
+  if queued && !st.busy {
+    emit_turn_done(&st, None, None, true);
+  }
   if st.busy {
     finish_turn(&mut st, None, None, true);
   } else {
@@ -1499,8 +1562,10 @@ pub fn interrupt(key: &str) {
     end_compact(&mut st);
     settle(&mut st, None);
   }
-  // Its own trace in the transcript is not a second interrupt (see pump).
-  st.steered = Some(Instant::now());
+  // A pre-submit cancellation has no trace to suppress in the next turn.
+  if running {
+    st.steered = Some(Instant::now());
+  }
   st.stream.clear();
   st.last_active = Instant::now();
   // The preview is left for the page to draw out and clear (see 'settle').
@@ -1602,6 +1667,7 @@ fn codex_title(st: &mut Sess) {
 }
 
 pub fn stop(key: &str) {
+  handoffs().remove(key);
   let s = all().remove(key);
   if let Some(s) = s {
     let mut st = lock(&s);

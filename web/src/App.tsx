@@ -309,7 +309,7 @@ export default function App(): JSX.Element {
   // A renderer overlay (settings/palette/quick panel/agent picker/the confirm prompt) paints
   // BEHIND the main-process browser views, so hide those views while one is up.
   const overlayOpen = useUI(
-    (s) => s.assistantOpen || s.settingsOpen || s.keybindingsOpen || !!s.palette || s.quickPanel || !!s.agentPicker || !!s.teamBind
+    (s) => s.settingsOpen || s.keybindingsOpen || !!s.palette || s.quickPanel || !!s.agentPicker || !!s.teamBind
   )
   const askOpen = useAskUser((s) => s.pending.some((r) => !r.chatKey))
   useEffect(() => {

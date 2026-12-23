@@ -8,7 +8,7 @@ import { DoneRing } from '../../components/DoneRing'
 import { useT } from '../../i18n'
 import { pathOf, loadPaneState, setPaneState } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
-import { toolActivity, buildTurns, shortStep, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type Turn } from '../../lib/cliChat'
+import { toolActivity, buildTurns, shortStep, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type ChoiceBlock, type QuestionReply, type Turn } from '../../lib/cliChat'
 import { TurnView } from './clichat/TurnView'
 import { BlockedNotice, MenuCard, PermissionCard, QuestionCard } from './clichat/Cards'
 import Composer, { type ComposerHandle, type Outgoing } from './clichat/Composer'
@@ -29,7 +29,6 @@ import AskInline from './AskInline'
 import { McpCard, ModelCard } from './chatkit/Cards'
 import { modelCommand, nativeCommand } from './chatkit/slash'
 import { AgentsStrip, QueueStrip, WorkStrip, useTicker, type LiveAgent } from './chatkit/Strips'
-import TeamBar from '../../components/TeamBar'
 import { fmtDur } from './chatkit/format'
 import { useDrainedText } from '../../lib/textDrain'
 import Markdown from '../../components/Markdown'
@@ -128,6 +127,12 @@ export default function CliChatPanel({
   const pending = useAskUser((s) => s.pending.some((r) => r.chatKey === key && !r.expired))
   const activity = rosterPatch(state, pending || !!model.questions.length || !!model.permissions.length)
   const waiting = !!activity.attention
+  const question = model.questions[0]
+  const permission = model.permissions[0]
+  const menu = state.menu
+  const promptId = question ? 'q:' + question.id : permission ? 'p:' + permission.id
+    : menu ? 'm:' + JSON.stringify([menu.title, menu.options]) : null
+  const [replies, setReplies] = useState<ChoiceBlock[]>([])
   const tools = useMemo(() => toolActivity(model.items, model.activityStart), [model.items, model.activityStart])
   // What the view shows: the pane's own pick, else what the CLI will use.
   const shownModel = pickedModel ?? (cli === 'claude' ? cliDef?.model : null) ?? 'default'
@@ -282,9 +287,15 @@ export default function CliChatPanel({
   }, [state.sessionId, workspace, key, remember])
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const turns = useMemo(() => buildTurns(withPending(model)), [model.items, model.pending])
+  const turns = useMemo(() => buildTurns(withPending(model), replies), [model.items, model.pending, replies])
   const usedModel = useMemo(() => lastModel(model.items), [model.items])
   const hiddenText = useMemo(() => new Set(model.previewHides), [model.previewHides])
+
+  function recordChoice(rows: QuestionReply[]): void {
+    const after = model.items.at(-1)?.key ?? null
+    const choice: ChoiceBlock = { kind: 'choice', key: crypto.randomUUID(), after, replies: rows }
+    setReplies((prev) => [...prev.slice(-39), choice])
+  }
 
   // Follow the conversation unless the person scrolled up to read.
   const [pinnedBottom, setPinnedBottom] = useState(true)
@@ -395,10 +406,17 @@ export default function CliChatPanel({
     setQueue(queueRef.current.filter((x) => x.id !== id))
     composerRef.current?.load(q.raw, q.atts)
   }
-  // Stop means stop: the turn and anything waiting behind it.
+  // The local echo appears before the CLI reports busy. Esc must also work
+  // while start() is pending and while Rust waits for the input box.
+  const canInterrupt = state.busy || !!state.queue || !!model.pending.length || !!firstRequest.current
   const stop = (): void => {
     setQueue([])
-    window.api.cliChat.interrupt(key)
+    firstRequest.current = undefined
+    pendingSends.current.length = 0
+    if (!started.current) takeInitialText(key)
+    // A message cancelled before launch has no backend turnDone event.
+    dispatch({ key, kind: 'turnDone', interrupted: true, reply: '', error: null })
+    if (started.current || state.busy || state.queue) window.api.cliChat.interrupt(key)
   }
 
   // ---- riven's own commands and @mentions ---------------------------------------
@@ -478,6 +496,7 @@ export default function CliChatPanel({
   }
 
   const restart = (): void => {
+    setReplies([])
     dispatch({ key, kind: 'items', reset: true, items: [] })
     setEpoch((n) => n + 1)
   }
@@ -487,6 +506,7 @@ export default function CliChatPanel({
     window.api.cliChat
       .restart(key, opts({ resume, fork }))
       .then((r) => {
+        setReplies([])
         setError(null)
         if (r.sessionId) remember(r.sessionId)
       })
@@ -549,18 +569,28 @@ export default function CliChatPanel({
       const root = rootRef.current
       if (!root?.getClientRects().length) return
       const active = root.ownerDocument.activeElement
-      if (root && active && root.contains(active)) return
-      composerRef.current?.focus()
+      const prompt = root.querySelector<HTMLElement>('.cli-response [data-response]')
+      if (active && root.contains(active) && (!prompt || prompt.contains(active))) return
+      if (prompt) prompt.focus({ preventScroll: true })
+      else composerRef.current?.focus()
     }
-    const first = setTimeout(focus, 50)
+    // A background pane must never take focus from another editor or dialog.
+    const focusIfFree = (): void => {
+      const root = rootRef.current
+      const active = root?.ownerDocument.activeElement
+      if (root && (!active || active === root.ownerDocument.body || root.contains(active))) focus()
+    }
+    const first = setTimeout(focusIfFree, 30)
+    if (promptId) window.addEventListener('focus', focusIfFree)
     const d = api?.onDidActiveChange((e) => {
       if (e.isActive) setTimeout(focus, 0)
     })
     return () => {
       clearTimeout(first)
+      window.removeEventListener('focus', focusIfFree)
       d?.dispose()
     }
-  }, [api, state.terminal, state.dead])
+  }, [api, state.terminal, state.dead, promptId])
 
   // The finished-turn ring, until the person touches the pane (as the chat
   // pane draws it; the roster remembers it across an unmount).
@@ -619,13 +649,14 @@ export default function CliChatPanel({
       }}
       onKeyDownCapture={ackDone}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && state.busy && !state.terminal) {
+        if (!promptId && !e.defaultPrevented && !e.nativeEvent.isComposing && e.key === 'Escape' && !state.terminal &&
+            (canInterrupt || pendingSends.current.length || queueRef.current.length)) {
           e.preventDefault()
           stop()
         }
       }}
       onDragOver={(e) => {
-        if (state.terminal || !(e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/plain'))) return
+        if (promptId || state.terminal || !(e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/plain'))) return
         e.preventDefault()
         if (!dragOver) setDragOver(true)
       }}
@@ -634,7 +665,7 @@ export default function CliChatPanel({
       }}
       onDrop={(e) => {
         setDragOver(false)
-        if (!state.terminal) composerRef.current?.drop(e)
+        if (!promptId && !state.terminal) composerRef.current?.drop(e)
       }}
     >
       {api && paneStatus !== 'busy' && (paneStatus === 'done' || rosterDone) && <DoneRing api={api} />}
@@ -669,7 +700,7 @@ export default function CliChatPanel({
       )}
       {/* Kept while the terminal view is up: what was typed in the box, the
           queue and the reading position are still there on the way back. */}
-      <div className="cli-chat-body" hidden={inTerminal}>
+      <div className={promptId ? 'cli-chat-body responding' : 'cli-chat-body'} hidden={inTerminal}>
         <div className="cli-chat-view">
           <div
             className="chat-scroll cli-chat-scroll"
@@ -730,21 +761,11 @@ export default function CliChatPanel({
                 />
               )
             )}
-            {state.menu ? (
-              <MenuCard chatKey={key} menu={state.menu} plan={state.plan ?? null} onTerminal={toTerminal} />
-            ) : (
-              (state.blocked || (state.held && !state.busy && (state.queue ?? 0) > 0)) && (
-                <BlockedNotice blocked={state.blocked ?? 'held'} screen={state.screen} onTerminal={toTerminal} />
-              )
+            {!promptId && (state.blocked || (state.held && !state.busy && (state.queue ?? 0) > 0)) && (
+              <BlockedNotice blocked={state.blocked ?? 'held'} screen={state.screen} onTerminal={toTerminal} />
             )}
-            {model.questions.map((q) => (
-              <QuestionCard key={q.id} chatKey={key} q={q} onTerminal={toTerminal} />
-            ))}
-            {model.permissions.map((p) => (
-              <PermissionCard key={p.id} chatKey={key} p={p} onTerminal={toTerminal} />
-            ))}
             {/* The in-app confirm prompt, raised by this pane's own DB or group action. */}
-            <AskInline chatKey={key} />
+            <AskInline chatKey={key} onChoice={recordChoice} />
             {notes.map((n) => (
               <CliNote key={n.id} level="info">
                 {n.text}
@@ -779,7 +800,7 @@ export default function CliChatPanel({
           )}
         </div>
 
-        {(activity.busy || waiting) && (
+        {!promptId && (activity.busy || waiting) && (
           <Working
             chatKey={key}
             since={turnStart.current}
@@ -790,7 +811,6 @@ export default function CliChatPanel({
           />
         )}
         <div className="cli-chat-strips">
-          <TeamBar workspace={workspace} chatKey={key} onMention={(title) => composerRef.current?.append(`@${mentionHandle(title)} `)} />
           <AgentsStrip agents={liveAgents} />
           <QueueStrip
             items={queue.map((q) => ({ id: q.id, text: q.text, images: q.images.length }))}
@@ -809,6 +829,18 @@ export default function CliChatPanel({
             onDismiss={(ids) => ids.forEach((id) => useDelegations.getState().finish(id))}
           />
         </div>
+        {promptId && (
+          <div key={promptId} className="cli-response" tabIndex={-1} role="group" aria-label={t('clichat.waiting')}>
+            {question ? (
+              <QuestionCard chatKey={key} q={question} onTerminal={toTerminal} onChoice={recordChoice} />
+            ) : permission ? (
+              <PermissionCard chatKey={key} p={permission} onTerminal={toTerminal} />
+            ) : menu && (
+              <MenuCard chatKey={key} menu={menu} plan={state.plan ?? null} onTerminal={toTerminal} onChoice={recordChoice} />
+            )}
+          </div>
+        )}
+        {/* Keep the composer mounted so a pending answer never loses a draft or attachments. */}
         <Composer
           ref={composerRef}
           chatKey={key}
@@ -816,7 +848,7 @@ export default function CliChatPanel({
           cli={cli}
           cwd={cwd}
           configDir={configDir}
-          busy={state.busy}
+          busy={canInterrupt}
           waiting={waiting}
           canSchedule={!params.assistant}
           dead={state.dead}

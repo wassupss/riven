@@ -296,7 +296,22 @@ export interface ToolRow {
   result: { text: string; isError: boolean } | null
 }
 
+export interface QuestionReply {
+  question: string
+  answers: string[]
+}
+
+// Display-only. Keep the answer next to the transcript item it followed,
+// even as the CLI appends more tools and text to the same turn.
+export interface ChoiceBlock {
+  kind: 'choice'
+  key: string
+  after: string | null
+  replies: QuestionReply[]
+}
+
 export type Block =
+  | ChoiceBlock
   | { kind: 'text'; key: string; text: string }
   | { kind: 'thinking'; key: string; text: string }
   | { kind: 'tool'; tool: ToolRow }
@@ -394,7 +409,7 @@ export interface Turn {
  * Items -> turns. Tool results attach to their call by id (a result whose
  * call is not on screen is dropped); usage sums per turn.
  */
-export function buildTurns(items: CliItem[]): Turn[] {
+export function buildTurns(items: CliItem[], choices: ChoiceBlock[] = []): Turn[] {
   const turns: Turn[] = []
   const tools = new Map<string, ToolRow>()
   let cur: Turn | null = null
@@ -403,14 +418,24 @@ export function buildTurns(items: CliItem[]): Turn[] {
     turns.push(t)
     return t
   }
+  const byAnchor = new Map<string | null, ChoiceBlock[]>()
+  for (const choice of choices) {
+    const list = byAnchor.get(choice.after) ?? []
+    list.push(choice)
+    byAnchor.set(choice.after, list)
+  }
+  const before = byAnchor.get(null)
+  if (before) {
+    cur = open(before[0].key)
+    cur.blocks.push(...before)
+  }
   for (const it of items) {
-    if (it.kind === 'user') {
-      cur = open(it.key)
-      cur.user = it
-      continue
-    }
-    const t = cur ?? (cur = open(it.key))
+    if (!cur || it.kind === 'user') cur = open(it.key)
+    const t = cur
     switch (it.kind) {
+      case 'user':
+        t.user = it
+        break
       case 'text':
         t.blocks.push({ kind: 'text', key: it.key, text: it.text })
         break
@@ -454,6 +479,8 @@ export function buildTurns(items: CliItem[]): Turn[] {
         t.durationMs = it.durationMs
         break
     }
+    const answers = byAnchor.get(it.key)
+    if (answers) cur.blocks.push(...answers)
   }
   return turns
 }

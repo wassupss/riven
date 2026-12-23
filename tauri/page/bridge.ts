@@ -256,7 +256,8 @@ w.open = ((url?: string | URL, target?: string, features?: string): Window | nul
     return null
   }
   for (const [k, c] of pops) if (c.closed) pops.delete(k) // closed by the shell
-  const id = `${LABEL}-${++popSeq}`
+  const id = u.pathname.endsWith('/popout.html') && u.searchParams.has('float')
+    ? `${LABEL}-float` : `${LABEL}-${++popSeq}`
   u.hash = `riven-pop=${id}`
   const child = nativeOpen(u.href, target, features)
   if (child) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Bot, ChevronDown, Forward, Pencil, TerminalSquare, X as XIcon } from 'lucide-react'
+import { StatusIcon } from '@/components/ui/status-icon'
 import { useT } from '../../../i18n'
 import type { Delegation } from '../../../state/delegations'
 import { scrollWithin } from '../../../lib/scrollWithin'
@@ -156,7 +157,7 @@ export function AgentsStrip({ agents }: { agents: LiveAgent[] }): JSX.Element | 
             scrollWithin(document.querySelector(`[data-agent-id="${a.id}"]`), 'center', 'smooth')
           }}
         >
-          <Bot size={11} className={a.quiet ? undefined : 'spin-slow'} />
+          {a.quiet ? <Bot size={11} /> : <StatusIcon kind="busy" size={11} />}
           <span className="cal-label">{a.label}</span>
           <span className="cal-step">{a.step ?? ''}</span>
           {a.steps > 0 && <span className="cal-steps">{a.steps}</span>}

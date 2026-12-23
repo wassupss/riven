@@ -14,7 +14,7 @@ use crate::commands::{app_page, emit_ipc};
 static NEXT_WIN: AtomicU32 = AtomicU32::new(1);
 static QUITTING: AtomicBool = AtomicBool::new(false);
 
-fn main_label(label: &str) -> bool {
+pub(crate) fn main_label(label: &str) -> bool {
   label.starts_with('w') && label.len() > 1 && label[1..].chars().all(|c| c.is_ascii_digit())
 }
 
@@ -280,6 +280,15 @@ pub fn on_menu(app: &AppHandle, id: &str) -> bool {
     }
     // Only the focused window hears the page-level ones.
     let only_focused = || main_windows(&app).into_iter().find(|l| app.get_window(l).and_then(|w| w.is_focused().ok()).unwrap_or(false));
+    // AppKit consumes the close shortcut before the Float webview sees it.
+    if matches!(what.as_str(), "close-tab" | "close-window") {
+      if let Some((_, w)) = app.windows().into_iter().find(|(label, w)| {
+        crate::float::owner(label).is_some() && w.is_focused().unwrap_or(false)
+      }) {
+        let _ = w.close();
+        return;
+      }
+    }
     match what.as_str() {
       "close-tab" | "close-panel" => {
         if let Some(l) = only_focused() {
