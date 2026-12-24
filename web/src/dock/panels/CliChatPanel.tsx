@@ -8,7 +8,7 @@ import { DoneRing } from '../../components/DoneRing'
 import { useT } from '../../i18n'
 import { pathOf, loadPaneState, setPaneState } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
-import { toolActivity, buildTurns, shortStep, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type ChoiceBlock, type QuestionReply, type Turn } from '../../lib/cliChat'
+import { toolActivity, turnWindow, shortStep, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type ChoiceBlock, type QuestionReply, type Turn } from '../../lib/cliChat'
 import { TurnView } from './clichat/TurnView'
 import { BlockedNotice, MenuCard, PermissionCard, QuestionCard } from './clichat/Cards'
 import Composer, { type ComposerHandle, type Outgoing } from './clichat/Composer'
@@ -286,8 +286,9 @@ export default function CliChatPanel({
     if (state.sessionId && state.sessionId !== loadPaneState(workspace, key).session) remember(state.sessionId)
   }, [state.sessionId, workspace, key, remember])
 
+  const [limit, setLimit] = useState(WINDOW_STEP)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const turns = useMemo(() => buildTurns(withPending(model), replies), [model.items, model.pending, replies])
+  const { turns, total } = useMemo(() => turnWindow(withPending(model), replies, limit), [model.items, model.pending, replies, limit])
   const usedModel = useMemo(() => lastModel(model.items), [model.items])
   const hiddenText = useMemo(() => new Set(model.previewHides), [model.previewHides])
 
@@ -349,9 +350,8 @@ export default function CliChatPanel({
   // Only the recent turns are drawn (a long transcript is thousands of DOM
   // nodes); scrolling to the top shows more. Frozen while the pane is hidden:
   // a background agent's updates are drawn when it is shown again.
-  const [limit, setLimit] = useState(WINDOW_STEP)
   const visible = usePanelVisible(api)
-  const shown = useRetainedValue(limit >= turns.length ? turns : turns.slice(-limit), visible)
+  const shown = useRetainedValue(turns, visible)
   // Turns held back while hidden are drawn on the way back: follow them too.
   useEffect(() => {
     followBottom()
@@ -713,10 +713,13 @@ export default function CliChatPanel({
               const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40
               atBottom.current = bottom
               if (bottom !== pinnedBottom) setPinnedBottom(bottom)
+              // Drop expanded history once back at the latest reply. Don't
+              // collapse short pages that still fit in the viewport.
+              if (bottom && el.scrollTop > 60 && limit > WINDOW_STEP) setLimit(WINDOW_STEP)
               // Near the top: draw older turns, keeping the reading position.
-              if (el.scrollTop < 60 && limit < turns.length) {
+              if (el.scrollTop < 60 && limit < total) {
                 const prev = el.scrollHeight
-                setLimit((n) => Math.min(turns.length, n + WINDOW_STEP))
+                setLimit((n) => Math.min(total, n + WINDOW_STEP))
                 requestAnimationFrame(() => {
                   const cur = scrollRef.current
                   if (cur) cur.scrollTop += cur.scrollHeight - prev
@@ -724,9 +727,9 @@ export default function CliChatPanel({
               }
             }}
           >
-            {limit < turns.length && (
-              <button className="chat-loadmore" onClick={() => setLimit((n) => Math.min(turns.length, n + WINDOW_STEP))}>
-                {t('chat.loadEarlier', { n: turns.length - limit })}
+            {limit < total && (
+              <button className="chat-loadmore" onClick={() => setLimit((n) => Math.min(total, n + WINDOW_STEP))}>
+                {t('chat.loadEarlier', { n: total - limit })}
               </button>
             )}
             {!params.assistant && turns.length === 0 && !model.preview && <div className="cli-chat-empty">{t('clichat.empty', { cli })}</div>}

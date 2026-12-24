@@ -230,6 +230,10 @@ export default function App(): JSX.Element {
     // none left does the panel go. ⌘⌥W always closes the panel.
     // Read the active panel ONCE so closing can't cascade.
     const closePanel = (inner: boolean): void => {
+      if (useUI.getState().assistantOpen && document.activeElement?.closest('.personal-assistant')) {
+        useUI.getState().toggleAssistant()
+        return
+      }
       const api = getActiveApi()
       const active = api?.activePanel
       if (!api || !active) return
@@ -265,6 +269,10 @@ export default function App(): JSX.Element {
     reportPresence()
     // Click a desktop notification → focus that chat's workspace + pane.
     const offNotifyClick = window.api.notify.onClick((paneId) => {
+      if (paneId.startsWith('float-reminder:') || paneId.startsWith('chat-assistant-global-')) {
+        useUI.setState({ assistantOpen: true, floatCollapsed: false, floatTab: paneId.startsWith('float-reminder:') ? 'schedule' : 'chat' })
+        return
+      }
       const wid = widForPane(paneId)
       if (wid) useSession.getState().setActiveWorkspace(wid)
       setTimeout(() => getActiveApi()?.getPanel(paneId)?.api.setActive(), 80)

@@ -270,7 +270,7 @@ export const TurnView = memo(function TurnView({
                 if (hidden?.has(b.key)) return null
                 return (
                   <div key={b.key} className="chat-assistant-text">
-                    <Markdown text={b.text} />
+                    <Markdown text={b.text} cliReply />
                   </div>
                 )
               case 'thinking':

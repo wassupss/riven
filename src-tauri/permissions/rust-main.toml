@@ -31,7 +31,7 @@ permissions = [
   "allow-shell-open-external",
   "allow-ui-set-zoom",
   "allow-riven-drag-paths",
-  "allow-float-window",
+  "allow-float-info",
   "allow-riven-close-popout",
   "allow-riven-pop-theme",
   "allow-browser-bookmarks",
@@ -389,9 +389,9 @@ description = "Allows riven_drag_paths."
 commands.allow = ["riven_drag_paths"]
 
 [[permission]]
-identifier = "allow-float-window"
-description = "Allows float_window."
-commands.allow = ["float_window"]
+identifier = "allow-float-info"
+description = "Allows float_info."
+commands.allow = ["float_info"]
 
 [[permission]]
 identifier = "allow-riven-close-popout"

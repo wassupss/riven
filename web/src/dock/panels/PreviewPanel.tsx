@@ -215,7 +215,7 @@ export default function PreviewPanel({
     if (onScreen && panelVisible && !sane && !hidden) return
     // A menu or dialog over the panel is painted under the native page, so the page steps
     // aside while one overlaps it (the same as a settings overlay, but per panel).
-    const covered = hostWin === window && overlayRects().some((o) => intersects(o, r))
+    const covered = hostWin === window && overlayRects(el).some((o) => intersects(o, r))
     const visible = onScreen && panelVisible && sane && !hidden && !covered
     const id = activeTabId(workspace)
     const tab = activeTab(workspace)

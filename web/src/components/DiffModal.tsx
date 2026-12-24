@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useHost } from '../lib/hostWindow'
 import * as monaco from 'monaco-editor'
-import { languageForPath } from '../editor/EditorPane'
-import { editorTheme } from '../editor/highlight'
+import { editorLanguage, editorTheme } from '../editor/highlight'
 import { useT } from '../i18n'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -23,7 +22,7 @@ export default function DiffModal({
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    const lang = languageForPath(path)
+    const lang = editorLanguage(path, modified || original)
     const diff = monaco.editor.createDiffEditor(ref.current!, {
       theme: editorTheme(),
       readOnly: true,

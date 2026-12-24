@@ -60,7 +60,7 @@ pub(crate) fn app_page(label: &str) -> bool {
 pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
   let inner: Box<dyn Fn(Invoke<Wry>) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
     app::env_defaults,
-    app::float_window,
+    app::float_info,
     app::capture_save,
     app::shell_open_external,
     app::ui_set_zoom,

@@ -81,7 +81,7 @@ export function PermissionCard({
       <ConfirmationTitle state="requested" stateLabel={t('clichat.perm.waiting')}>
         {t('clichat.perm.title', { tool: p.tool })}
       </ConfirmationTitle>
-      <ConfirmationRequest>
+      <ConfirmationRequest className="cli-response-scroll">
         {why && <div className="cli-chat-perm-why">{why}</div>}
         <pre className="cli-chat-perm-input">{command || toolSummary(p.tool, p.input) || JSON.stringify(p.input, null, 2)}</pre>
       </ConfirmationRequest>
@@ -216,94 +216,95 @@ export function QuestionCard({
       }}
     >
       <Card className="cli-ask">
-        <div className="cli-ask-head">
-          <MessageCircleQuestion size={14} className="cli-ask-icon" />
-          <span className="cli-ask-kicker">{question.header || t('ask.title')}</span>
-          {qs.length > 1 && (
-            <div className="cli-ask-steps" aria-label={t('ask.step', { n: at + 1, total: qs.length })}>
-              {qs.map((x, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className={cn('cli-ask-seg', i === at && 'on', answered(i) && 'done')}
-                  // Back to any step, forward only over ones already answered.
-                  disabled={i > at && !qs.slice(0, i).every((_, j) => answered(j))}
-                  title={x.header || x.question}
-                  onClick={() => setStep(i)}
-                />
+        <div className="cli-response-scroll cli-ask-body">
+          <div className="cli-ask-head">
+            <MessageCircleQuestion size={14} className="cli-ask-icon" />
+            <span className="cli-ask-kicker">{question.header || t('ask.title')}</span>
+            {qs.length > 1 && (
+              <div className="cli-ask-steps" aria-label={t('ask.step', { n: at + 1, total: qs.length })}>
+                {qs.map((x, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    className={cn('cli-ask-seg', i === at && 'on', answered(i) && 'done')}
+                    // Back to any step, forward only over ones already answered.
+                    disabled={i > at && !qs.slice(0, i).every((_, j) => answered(j))}
+                    title={x.header || x.question}
+                    onClick={() => setStep(i)}
+                  />
+                ))}
+                <span className="cli-ask-count">
+                  {at + 1} / {qs.length}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {at > 0 && (
+            <div className="cli-ask-trail">
+              {qs.slice(0, at).map((x, i) => (
+                <Button key={i} type="button" variant="ghost" className="h-auto min-w-0 gap-3 whitespace-normal px-2 py-1.5 text-left"
+                  onClick={() => setStep(i)}>
+                  <AnswerRow question={x.question} answers={[...(picked[i] ?? []), (other[i] ?? '').trim()].filter(Boolean)} />
+                  <Pencil size={12} aria-hidden className="shrink-0 text-[var(--fg-dim)]" />
+                </Button>
               ))}
-              <span className="cli-ask-count">
-                {at + 1} / {qs.length}
-              </span>
             </div>
           )}
-        </div>
 
-        {at > 0 && (
-          <div className="cli-ask-trail">
-            {qs.slice(0, at).map((x, i) => (
-              <Button key={i} type="button" variant="ghost" className="h-auto min-w-0 gap-3 whitespace-normal px-2 py-1.5 text-left"
-                onClick={() => setStep(i)}>
-                <AnswerRow question={x.question} answers={[...(picked[i] ?? []), (other[i] ?? '').trim()].filter(Boolean)} />
-                <Pencil size={12} aria-hidden className="shrink-0 text-[var(--fg-dim)]" />
-              </Button>
-            ))}
+          <div className="cli-ask-q">{question.question}</div>
+          {question.multiSelect && <div className="cli-ask-hint">{t('ask.multi')}</div>}
+
+          <div className="cli-ask-opts" role={question.multiSelect ? 'group' : 'radiogroup'}>
+            {question.options.map((o, i) => {
+              const on = (picked[at] ?? []).includes(o.label)
+              return (
+                <Button
+                  data-choice
+                  key={o.label}
+                  type="button"
+                  role={question.multiSelect ? 'checkbox' : 'radio'}
+                  aria-checked={on}
+                  className={cn('cli-ask-opt h-auto whitespace-normal', on && 'on')}
+                  onClick={(e) => {
+                    e.currentTarget.focus({ preventScroll: true })
+                    pick(o.label)
+                  }}
+                >
+                  <span className={cn('cli-ask-mark', question.multiSelect && 'box')}>
+                    {on && <Check size={11} strokeWidth={3} />}
+                  </span>
+                  <span className="cli-ask-opt-text">
+                    <span className="cli-ask-opt-label">{o.label}</span>
+                    {o.description && <span className="cli-ask-opt-desc">{o.description}</span>}
+                  </span>
+                  {i < 9 && <kbd className="cli-ask-key">{i + 1}</kbd>}
+                </Button>
+              )
+            })}
           </div>
-        )}
-
-        <div className="cli-ask-q">{question.question}</div>
-        {question.multiSelect && <div className="cli-ask-hint">{t('ask.multi')}</div>}
-
-        <div className="cli-ask-opts" role={question.multiSelect ? 'group' : 'radiogroup'}>
-          {question.options.map((o, i) => {
-            const on = (picked[at] ?? []).includes(o.label)
-            return (
-              <Button
-                data-choice
-                key={o.label}
-                type="button"
-                role={question.multiSelect ? 'checkbox' : 'radio'}
-                aria-checked={on}
-                className={cn('cli-ask-opt h-auto whitespace-normal', on && 'on')}
-                onClick={(e) => {
-                  e.currentTarget.focus({ preventScroll: true })
-                  pick(o.label)
-                }}
-              >
-                <span className={cn('cli-ask-mark', question.multiSelect && 'box')}>
-                  {on && <Check size={11} strokeWidth={3} />}
-                </span>
-                <span className="cli-ask-opt-text">
-                  <span className="cli-ask-opt-label">{o.label}</span>
-                  {o.description && <span className="cli-ask-opt-desc">{o.description}</span>}
-                </span>
-                {i < 9 && <kbd className="cli-ask-key">{i + 1}</kbd>}
-              </Button>
-            )
-          })}
-          {/* An own answer is one more option, not a separate form under them. */}
-          <label className={cn('cli-ask-opt cli-ask-other', typed && 'on')}>
-            <span className={cn('cli-ask-mark', question.multiSelect && 'box')}>
-              {typed && <Check size={11} strokeWidth={3} />}
-            </span>
-            <Input
-              aria-label={t('ask.otherPlaceholder')}
-              className="cli-ask-input h-auto"
-              value={other[at] ?? ''}
-              placeholder={t('ask.otherPlaceholder')}
-              onChange={(e) => {
-                setOther({ ...other, [at]: e.target.value })
-                if (!question.multiSelect) setPicked({ ...picked, [at]: [] })
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !ignoreKey(e) && !e.repeat) {
-                  e.preventDefault()
-                  advance()
-                }
-              }}
-            />
-          </label>
         </div>
+        <label className={cn('cli-ask-opt cli-ask-other', typed && 'on')}>
+          <span className={cn('cli-ask-mark', question.multiSelect && 'box')}>
+            {typed && <Check size={11} strokeWidth={3} />}
+          </span>
+          <Input
+            aria-label={t('ask.otherPlaceholder')}
+            className="cli-ask-input h-auto"
+            value={other[at] ?? ''}
+            placeholder={t('ask.otherPlaceholder')}
+            onChange={(e) => {
+              setOther({ ...other, [at]: e.target.value })
+              if (!question.multiSelect) setPicked({ ...picked, [at]: [] })
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !ignoreKey(e) && !e.repeat) {
+                e.preventDefault()
+                advance()
+              }
+            }}
+          />
+        </label>
 
         <div className="cli-ask-foot">
           {/* Dismissing is not refusing and not an error: the agent is told the
@@ -398,7 +399,7 @@ export function MenuCard({
         moveChoice(e, menu.selected, true)
       }}
     >
-      <CardContent className="space-y-2">
+      <CardContent className="cli-response-scroll space-y-2">
         {plan && (
           <div className="cli-chat-plan">
             <Markdown text={plan} />
@@ -422,8 +423,10 @@ export function MenuCard({
             </Button>
           ))}
         </div>
+      </CardContent>
+      <CardFooter>
         {typing != null && (
-          <div className="flex gap-1.5">
+          <div className="flex w-full gap-1.5">
             <Input
               className="min-w-0 flex-1"
               autoFocus
@@ -443,8 +446,6 @@ export function MenuCard({
             </Button>
           </div>
         )}
-      </CardContent>
-      <CardFooter>
         <Button size="sm" variant="ghost" onClick={cancel}>
           {t('clichat.menu.cancel')}
         </Button>

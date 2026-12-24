@@ -15,10 +15,10 @@ const OVERLAY_SELECTOR = [
 ].join(',')
 
 /** Rectangles of the overlays on screen right now. */
-export function overlayRects(): DOMRect[] {
+export function overlayRects(target?: HTMLElement): DOMRect[] {
   const out: DOMRect[] = []
   for (const el of document.querySelectorAll<HTMLElement>(OVERLAY_SELECTOR)) {
-    if (el.getAttribute('role') === 'tooltip') continue
+    if (el.getAttribute('role') === 'tooltip' || (target && el.contains(target))) continue
     if (el.getClientRects().length === 0) continue
     const r = el.getBoundingClientRect()
     if (r.width > 0 && r.height > 0) out.push(r)

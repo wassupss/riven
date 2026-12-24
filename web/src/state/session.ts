@@ -115,7 +115,12 @@ function legacy(chatKey: string, prefix: string): string | undefined {
     return undefined
   }
 }
+// Float has no dock layout or owning workspace. Its resume IDs must survive
+// closing every project, without adding a synthetic project to sessions.json.
 export function loadPaneState(wid: string, chatKey: string): PaneState {
+  if (chatKey.startsWith('chat-assistant-global-')) {
+    try { return JSON.parse(localStorage.getItem(chatKey) || '{}') ?? {} } catch { return {} }
+  }
   const rec = useSession.getState().sessions[wid]?.panes?.[chatKey]
   let legacyLog: unknown[] | undefined
   if (!rec?.log) {
@@ -147,6 +152,10 @@ export function loadPaneState(wid: string, chatKey: string): PaneState {
   }
 }
 export function setPaneState(wid: string, chatKey: string, patch: Partial<PaneState>): void {
+  if (chatKey.startsWith('chat-assistant-global-')) {
+    localStorage.setItem(chatKey, JSON.stringify({ ...loadPaneState(wid, chatKey), ...patch }))
+    return
+  }
   useSession.setState((st) => {
     if (isGone(st, wid)) return {}
     const s = st.sessions[wid] ?? emptySession()

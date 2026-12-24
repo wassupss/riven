@@ -1,3 +1,4 @@
+import { due, useReminders } from '../state/reminders'
 import { floatStatus } from '../lib/personalAssistant'
 import { useRoster } from '../state/roster'
 import { StatusIcon } from './ui/status-icon'
@@ -85,12 +86,14 @@ export default function StatusBar(): JSX.Element {
 type Position = { x: number; y: number }
 const launcherKey = 'riven.float.position'
 function clampPosition({ x, y }: Position): Position {
-  return { x: Math.max(0, Math.min(x, innerWidth - 32)), y: Math.max(0, Math.min(y, innerHeight - 32)) }
+  return { x: Math.max(0, Math.min(x, innerWidth - 40)), y: Math.max(0, Math.min(y, innerHeight - 40)) }
 }
 
 function FloatLauncher(): JSX.Element {
   const t = useT()
-  const [global, setGlobal] = useState(false)
+  const global = useUI((s) => s.floatShortcut)
+  const collapsed = useUI((s) => s.floatCollapsed)
+  const count = useReminders((s) => s.items.filter(due).length)
   const [pos, setPos] = useState<Position | null>(() => {
     try {
       const p = JSON.parse(localStorage.getItem(launcherKey) || 'null')
@@ -101,7 +104,6 @@ function FloatLauncher(): JSX.Element {
   const moved = useRef(false)
   const status = useRoster(({ live }) => floatStatus(live))
   useEffect(() => {
-    void window.api.float.window('shortcut').then(setGlobal)
     const resize = (): void => setPos((p) => p && clampPosition(p))
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
@@ -111,9 +113,9 @@ function FloatLauncher(): JSX.Element {
     setPos(null)
   }
   return (
-    <Button size="sm" variant={pos ? 'default' : 'ghost'}
+    <Button size="sm" variant={pos || collapsed ? 'default' : 'ghost'}
       aria-label={t('assistant.title')}
-      className={pos ? 'fixed z-40 size-8 rounded-full p-0 shadow-[var(--elevation-float)]' : 'status-item click h-5 px-1 text-[var(--fg-dim)]'}
+      className={pos || collapsed ? 'fixed right-4 bottom-10 z-40 size-10 rounded-full p-0 shadow-[var(--elevation-float)]' : 'relative status-item click h-5 px-1 text-[var(--fg-dim)]'}
       style={pos ? { left: pos.x, top: pos.y } : undefined}
       title={`${t('assistant.title')}  ${chordLabel(keymap.binding('assistant.toggle'))}${global ? '  /  ⌘⌥A' : ''}\n${t('float.move')}`}
       onPointerDown={(e) => {
@@ -126,15 +128,19 @@ function FloatLauncher(): JSX.Element {
         const from = start.current
         if (!from || !e.buttons || (!moved.current && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 5)) return
         moved.current = true
-        setPos(clampPosition({ x: e.clientX - 16, y: e.clientY - 16 }))
+        setPos(clampPosition({ x: e.clientX - 20, y: e.clientY - 20 }))
       }}
       onLostPointerCapture={() => {
         start.current = null
         if (moved.current && pos) localStorage.setItem(launcherKey, JSON.stringify(pos))
       }}
       onContextMenu={(e) => { e.preventDefault(); reset() }}
-      onClick={(e) => { if (!moved.current || !e.detail) useUI.getState().toggleAssistant() }}>
-      {status === 'idle' ? <Sparkles size={pos ? 16 : 14} /> : <StatusIcon kind={status} size={14} />}
+      onClick={(e) => { if (!moved.current || !e.detail) {
+        if (count && !useUI.getState().assistantOpen) useUI.setState({ floatTab: 'schedule' })
+        useUI.getState().toggleAssistant()
+      } }}>
+      {status === 'idle' ? <Sparkles size={pos || collapsed ? 18 : 14} /> : <StatusIcon kind={status} size={14} />}
+      {count > 0 && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-[var(--warning)] px-1 text-center text-[10px] leading-4 text-[var(--bg)]">{count}</span>}
     </Button>
   )
 }

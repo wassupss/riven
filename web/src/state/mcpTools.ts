@@ -1,4 +1,5 @@
 import { useSession, pathOf, widForPane, loadPaneState, rootsOfWid } from './session'
+import { scheduleTool } from './reminders'
 import { useNav } from './nav'
 import { useAskUser } from './askUser'
 import { useConfirmDialog } from './confirmDialog'
@@ -93,6 +94,8 @@ export const MCP_TOOL_LABELS: Array<{ name: string; ko: string; en: string }> = 
   { name: 'riven_start_pipeline', ko: '파이프라인 실행', en: 'Start pipeline' },
   { name: 'riven_note_list', ko: '메모 목록', en: 'List notes' },
   { name: 'riven_note_read', ko: '메모 읽기', en: 'Read note' },
+  { name: 'riven_schedule_add', ko: '일정·할 일 추가', en: 'Add reminder or to-do' },
+  { name: 'riven_schedule_list', ko: '일정·할 일 조회', en: 'List reminders and to-dos' },
   { name: 'riven_note_write', ko: '메모 쓰기', en: 'Write note' },
   { name: 'riven_note_append', ko: '메모 이어쓰기', en: 'Append note' },
   { name: 'riven_doc_write', ko: '문서(.md) 쓰기', en: 'Write doc' },
@@ -138,6 +141,7 @@ interface Ctx {
 // does not care which workspace is on screen: the key came with the call itself.
 function livePane(key: string | null): string | null {
   if (!key) return null
+  if (key.startsWith('chat-assistant-global-')) return key
   const st = useSession.getState()
   for (const s of Object.values(st.sessions)) if (s.panes?.[key]) return key
   return null
@@ -162,6 +166,7 @@ function resolveCtx(caller: Caller): Ctx {
   const ws = ((): string | null => {
     // widForPane falls back to the active workspace for an unknown pane; go
     // direct so attribution can fail honestly instead of hitting the screen.
+    if (pane?.startsWith('chat-assistant-global-')) return null
     if (pane) {
       const st = useSession.getState()
       for (const [wid, s] of Object.entries(st.sessions)) if (s.panes?.[pane]) return wid
@@ -1552,6 +1557,9 @@ async function dispatch(tool: string, args: Args, caller: Caller): Promise<strin
       return noteList(c)
     case 'riven_note_read':
       return noteRead(args, c)
+    case 'riven_schedule_add':
+    case 'riven_schedule_list':
+      return scheduleTool(tool, args)
     case 'riven_note_write':
       return noteWrite(args, c)
     case 'riven_note_append':
