@@ -2,7 +2,7 @@ import { History, MessageSquare, RotateCcw, SquareTerminal } from 'lucide-react'
 import { Select } from '@/components/ui/Controls'
 import { ModelSelect } from '../../../components/ModelOptions'
 import { useT } from '../../../i18n'
-import { isPinnedClaude, prettyModelId } from '../../../lib/models'
+import { codexRuntimeLabel, isPinnedClaude, prettyModelId } from '../../../lib/models'
 import { MODES, modeValue, type CliState } from '../../../lib/cliChat'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -71,6 +71,16 @@ export function CliControls({
 }): JSX.Element {
   const t = useT()
   const codex = cli === 'codex'
+  const runtime = codex && !state.restartPending ? state.codexSettings : null
+  const active = runtime?.model || liveModel
+  const codexLabel = codex && !state.restartPending && active && active !== 'default'
+    ? codexRuntimeLabel(active, runtime?.effort)
+    : undefined
+  const sandbox = runtime?.sandbox
+  const modeLabel = sandbox === 'workspace-write' ? t('clichat.workspaceWrite')
+    : sandbox === 'read-only' ? t('clichat.readOnly')
+    : sandbox === 'danger-full-access' && runtime?.approval === 'never' ? t('clichat.mode.codexFull')
+    : sandbox || undefined
   const shownMode = codex ? mode : modeValue(state.mode ?? mode)
   const base: readonly string[] = codex ? CODEX_MODES : MODES
   const modes: string[] = base.includes(shownMode) ? [...base] : [...base, shownMode]
@@ -87,7 +97,8 @@ export function CliControls({
         className="chat-chip"
         value={shownMode}
         disabled={state.dead}
-        title={t('clichat.modeTitle')}
+        selectedLabel={mode === 'cliDefault' ? modeLabel : undefined}
+        title={[sandbox, runtime?.approval, t('clichat.modeTitle')].filter(Boolean).join(' · ')}
         onChange={(e) => onMode(e.target.value)}
       >
         {modes.map((m) => (
@@ -98,11 +109,11 @@ export function CliControls({
       </Select>
       <ModelSelect cli={cli} configDir={configDir} current={model} className="chat-chip"
         value={model}
-        selectedLabel={!codex && liveModel && isPinnedClaude(liveModel) && !state.restartPending && !isPinnedClaude(model)
+        selectedLabel={codex ? codexLabel : liveModel && isPinnedClaude(liveModel) && !state.restartPending && !isPinnedClaude(model)
           ? prettyModelId(liveModel)
           : undefined}
         disabled={state.dead}
-        title={usedModel ? t('clichat.modelUsed', { model: prettyModelId(usedModel) }) : t('chat.modelTitle')}
+        title={codexLabel ?? (usedModel ? t('clichat.modelUsed', { model: prettyModelId(usedModel) }) : t('chat.modelTitle'))}
         onChange={(e) => onModel(e.target.value)} />
       </div>
       {/* Claude Code's projects, or Codex's rollouts for this folder. */}

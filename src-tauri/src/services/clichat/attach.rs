@@ -104,7 +104,12 @@ pub fn image_in_transcript(path: &Path, uuid: &str, index: usize) -> Option<Stri
       continue;
     }
     let v: serde_json::Value = serde_json::from_str(&line).ok()?;
-    let img = v.pointer("/message/content")?.as_array()?.iter().filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("image")).nth(index)?;
+    let content = if v.pointer("/attachment/type").and_then(|t| t.as_str()) == Some("queued_command") {
+      v.pointer("/attachment/prompt")?
+    } else {
+      v.pointer("/message/content")?
+    };
+    let img = content.as_array()?.iter().filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("image")).nth(index)?;
     let src = img.get("source")?;
     let media = src.get("media_type").and_then(|m| m.as_str()).unwrap_or("image/png");
     let data = src.get("data").and_then(|d| d.as_str())?;
@@ -148,6 +153,8 @@ mod tests {
     assert_eq!(image_in_transcript(&p, "u1", 0).as_deref(), Some("data:image/png;base64,AAAA"));
     assert_eq!(image_in_transcript(&p, "u1", 1), None);
     assert_eq!(image_in_transcript(&p, "u0", 0), None);
+    std::fs::write(&p, r#"{"uuid":"q1","type":"attachment","attachment":{"type":"queued_command","prompt":[{"type":"image","source":{"media_type":"image/png","data":"BBBB"}}]}}"#).unwrap();
+    assert_eq!(image_in_transcript(&p, "q1", 0).as_deref(), Some("data:image/png;base64,BBBB"));
     let _ = std::fs::remove_dir_all(&dir);
   }
 }

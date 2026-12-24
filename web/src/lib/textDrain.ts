@@ -31,10 +31,8 @@ function commonPrefixLength(a: string, b: string): number {
  * when it is rewritten the shown text goes back to the common prefix, or, when
  * the two barely agree, keeps its length and drains forward. `null` clears it.
  */
-export function useDrainedText(target: string | null, onTick?: () => void): string {
+export function useDrainedText(target: string | null): string {
   const [shown, setShown] = useState('')
-  const onTickRef = useRef(onTick)
-  onTickRef.current = onTick
   const st = useRef({ shown: '', rate: 0.12, arrivedAt: 0, len: 0, last: 0, raf: 0 })
 
   useEffect(() => {
@@ -83,7 +81,6 @@ export function useDrainedText(target: string | null, onTick?: () => void): stri
       if (n > 0) {
         s.shown = goal.slice(0, s.shown.length + n)
         setShown(s.shown)
-        onTickRef.current?.()
       }
       if (s.shown.length < goal.length) s.raf = requestAnimationFrame(step)
     }

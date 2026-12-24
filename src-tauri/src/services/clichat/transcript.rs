@@ -525,10 +525,10 @@ pub struct Tail {
   partial: Vec<u8>,
 }
 
-pub enum Chunk {
-  Lines(Vec<String>),
+pub enum Chunk<T = String> {
+  Lines(Vec<T>),
   /// The file shrank: everything known about it is stale.
-  Restarted(Vec<String>),
+  Restarted(Vec<T>),
 }
 
 impl Tail {
@@ -542,6 +542,11 @@ impl Tail {
   }
 
   pub fn read(&mut self) -> std::io::Result<Chunk> {
+    self.read_with(|_, line| line)
+  }
+
+  // Preserve the byte position before dropping blank rows and CRLFs.
+  pub fn read_with<T>(&mut self, map: impl Fn(u64, String) -> T) -> std::io::Result<Chunk<T>> {
     let mut f = std::fs::File::open(&self.path)?;
     let len = f.metadata()?.len();
     let mut restarted = false;
@@ -556,6 +561,7 @@ impl Tail {
     f.seek(SeekFrom::Start(self.offset))?;
     let mut buf = Vec::with_capacity((len - self.offset) as usize);
     f.take(len - self.offset).read_to_end(&mut buf)?;
+    let base = self.offset - self.partial.len() as u64;
     self.offset += buf.len() as u64;
     let mut data = std::mem::take(&mut self.partial);
     data.extend_from_slice(&buf);
@@ -565,7 +571,7 @@ impl Tail {
       if *b == b'\n' {
         let l = String::from_utf8_lossy(&data[start..i]).trim_end_matches('\r').to_string();
         if !l.trim().is_empty() {
-          lines.push(l);
+          lines.push(map(base + start as u64, l));
         }
         start = i + 1;
       }

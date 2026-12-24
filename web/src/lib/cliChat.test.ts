@@ -248,6 +248,8 @@ describe('queue', () => {
     expect(canSendQueued({ ...idle, ready: true, waiting: true })).toBe(false)
     expect(canSendQueued({ ...idle, ready: true, menu: { title: '', options: [], selected: 0 } })).toBe(false)
     expect(canSendQueued({ ...idle, ready: false })).toBe(false)
+    expect(canSendQueued({ ...idle, ready: true, held: true })).toBe(false)
+    expect(canSendQueued({ ...idle, ready: true, queue: 1 })).toBe(false)
     expect(canSendQueued({ ...idle, parked: true })).toBe(true)
     expect(canSendQueued({ ...idle, ready: true, dead: true })).toBe(false)
     expect(canSendQueued({ ...idle, ready: true, terminal: true })).toBe(false)
@@ -454,4 +456,58 @@ it('builds only the requested history and can expand and return to the latest 50
   for (const limit of [1, 50, 100, 10002, 50]) {
     expect(turnWindow(items, [], limit)).toEqual({ total: all.length, turns: all.slice(-limit) })
   }
+})
+
+it('keeps Codex commentary above tools and drains the answer across separate usage and completion events', () => {
+  let m = initialModel()
+  m = reduce(m, { ...m.state, key: K, kind: 'state', busy: true, codexSettings: { model: 'gpt-6.3-astra' } })
+  m = reduce(m, { key: K, kind: 'preview', text: '확인 중' })
+  m = reduce(m, { key: K, kind: 'items', reset: false, items: [
+    { kind: 'text', key: 'intro', msgId: 'a', text: '확인 중입니다.' }, turn[3], turn[4]
+  ] })
+  expect(m.preview).toBeNull()
+  expect(m.previewHides).toEqual([])
+  m = reduce(m, { key: K, kind: 'preview', text: 'writ' })
+  for (const item of turn.slice(5)) {
+    m = reduce(m, { key: K, kind: 'items', reset: false, items: [item] })
+    expect(m.preview).toBe('written')
+    expect(m.previewHides).toEqual(['m3:0'])
+  }
+  m = reduce(m, { key: K, kind: 'settle' })
+  expect(m.preview).toBeNull()
+  expect(buildTurns(m.items)[0].blocks.map(b => b.kind)).toEqual(['text', 'tool', 'text'])
+})
+
+it('leaves the completed answer above the next automatically sent message', () => {
+  let m = initialModel()
+  m = reduce(m, { key: K, kind: 'preview', text: 'writ' })
+  m = reduce(m, { key: K, kind: 'items', reset: false, items: [turn[5]] })
+  expect(m.previewHides).toHaveLength(1)
+  m = reduce(m, { key: K, kind: 'sent', id: 'next', text: '다음 질문' })
+  expect(m.preview).toBeNull()
+  expect(m.previewHides).toEqual([])
+  expect(withPending(m).map(i => i.kind)).toEqual(['text', 'user'])
+})
+
+it('shows an image-only paste immediately and releases the temporary preview when the record arrives', () => {
+  const preview = 'data:image/png;base64,AAAA'
+  const m = reduce(initialModel(), { key: K, kind: 'sent', id: 'paste', text: '', previews: [preview] })
+  expect(withPending(m)[0]).toMatchObject({ kind: 'user', images: 1, previews: [preview] })
+  const item: CliItem = { kind: 'user', key: 'codex-24:0', text: '', images: 1, command: null }
+  const landed = reduce(m, { key: K, kind: 'items', reset: false, items: [item] })
+  expect(landed.pending).toEqual([])
+  expect(withPending(landed)).toEqual([item])
+  expect(recordOf(item.key)).toBe('codex-24')
+})
+
+it('keeps the original draft through the prompt echo only until the first answer or cancellation', () => {
+  const draft = { raw: 'make a note', atts: [] }
+  const sent = reduce(initialModel(), { key: K, kind: 'sent', id: '1', text: draft.raw, draft })
+  const echoed = reduce(sent, { key: K, kind: 'items', reset: false, items: turn.slice(0, 3) })
+  expect(echoed.recoverable).toEqual(draft)
+  expect(reduce(echoed, { key: K, kind: 'preview', text: 'answer' }).recoverable).toBeUndefined()
+  for (const item of [turn[3], turn[5]]) {
+    expect(reduce(echoed, { key: K, kind: 'items', reset: false, items: [item] }).recoverable).toBeUndefined()
+  }
+  expect(reduce(echoed, { key: K, kind: 'turnDone', reply: '', error: null, interrupted: true }).recoverable).toBeUndefined()
 })

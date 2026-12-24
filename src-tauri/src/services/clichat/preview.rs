@@ -487,3 +487,8 @@ Enter to select · ↑/↓ to navigate · Esc to cancel";
     assert!(!input_ready(trust));
   }
 }
+
+
+pub(super) fn interrupting(screen: &str) -> bool {
+  screen.lines().rev().take(12).any(|line| is_status(line) && line.contains("esc to interrupt"))
+}

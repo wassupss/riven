@@ -462,6 +462,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'pr.approve': { ko: '승인', en: 'Approve' },
   'pr.diffTooLarge': { ko: 'GitHub이 이 파일의 diff를 보내지 않았어요 (너무 큼).', en: "GitHub didn't send a diff for this file (too large)." },
   'pr.binaryFile': { ko: '바이너리 파일', en: 'Binary file' },
+  'clichat.retryImage': { ko: '이미지 다시 로드', en: 'Retry image' },
   'chat.image': { ko: '이미지', en: 'image' },
   'chat.removeAttachment': { ko: '첨부 빼기', en: 'Remove attachment' },
   'chat.subagent.quiet': { ko: '{t}째 아무 활동 없음', en: 'nothing for {t}' },
@@ -947,6 +948,8 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.waiting': { ko: '응답을 기다리는 중', en: 'Waiting for you' },
   'clichat.exited': { ko: 'CLI가 종료되었습니다', en: 'The CLI exited' },
   'clichat.restart': { ko: '다시 시작', en: 'Restart' },
+  'clichat.workspaceWrite': { ko: '작업공간 쓰기', en: 'Workspace write' },
+  'clichat.readOnly': { ko: '읽기 전용', en: 'Read only' },
   'clichat.cliDefault': { ko: 'CLI 기본값', en: 'CLI default' },
   'clichat.showTerminal': { ko: '터미널로 보기', en: 'Show terminal' },
   'clichat.showChat': { ko: '챗으로 보기', en: 'Back to chat' },
@@ -967,6 +970,10 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.blocked.screen': {
     ko: 'Codex가 입력창이 아닌 다른 화면을 띄워 놓았습니다. 닫히기 전에는 메시지가 들어가지 않습니다. 터미널로 보기에서 닫으세요. 그 화면의 키 안내: {screen}',
     en: 'Codex is on a screen that is not its input line. No message goes in until it is closed; close it in the terminal view. Its key hints: {screen}'
+  },
+  'clichat.blocked.claudeDraft': {
+    ko: 'Claude Code 입력창에 글이 남아 있어 전송을 보류했습니다. 터미널에서 내용을 확인하고 입력창을 비워 주세요.',
+    en: 'Sending paused because Claude Code still has a draft. Review and clear it in the terminal.'
   },
   'clichat.blocked.held': {
     ko: 'Codex 입력창에 보내지 않은 글이 남아 있어, 방금 보낸 메시지가 기다리고 있습니다. 터미널로 보기에서 그 글을 보내거나 지우세요.',
@@ -1139,6 +1146,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'chat.send': { ko: '보내기', en: 'Send' },
   'chat.stop': { ko: '중단', en: 'Stop' },
   'chat.queued': { ko: '대기 중', en: 'Queued' },
+  'chat.queueCount': { ko: '대기 {n}건', en: '{n} queued' },
   'chat.queueHead': {
     ko: '대기 중 {n}건 — 지금 작업이 끝나면 순서대로 전송됩니다',
     en: '{n} waiting — sent in order when this turn finishes'

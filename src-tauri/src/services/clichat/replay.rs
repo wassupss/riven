@@ -277,3 +277,77 @@ fn escape_drops_cold_start_and_relaunch_queues() {
   interrupt(&r.key);
   assert!(!handoffs().contains_key(&r.key));
 }
+
+#[test]
+fn codex_images_are_read_by_record_and_user_index_after_resume() {
+  let r = Run::new("codex-images");
+  all().insert(r.key.clone(), r.sess.clone());
+  let line = json!({"type":"response_item","payload":{
+    "type":"message","role":"user","content":[
+      {"type":"input_image","image_url":"data:image/png;base64,hidden"},
+      {"type":"input_text","text":"첨부"},
+      {"type":"input_image","image_url":"data:image/png;base64,AAAA"},
+      {"type":"input_image","image_url":"data:image/jpeg;base64,BBBB"},
+      {"type":"input_image","image_url":"https://example.invalid/image.png"}
+    ],
+    "internal_chat_message_metadata_passthrough":{"content_item_metadata":[{"provenance":{"type":"harness"}}]}
+  }}).to_string();
+  std::fs::write(&r.path, format!("{{}}\r\n\n{}", &line[..12])).unwrap();
+  for pass in 0..2 {
+    let mut st = lock(&r.sess);
+    st.codex = Some(codex::Translator::default());
+    st.tail = Tail::new(r.path.clone());
+    st.store = Store::default();
+    pump_transcript(&mut st);
+    if pass == 0 {
+      let mut file = std::fs::OpenOptions::new().append(true).open(&r.path).unwrap();
+      writeln!(file, "{}\r", &line[12..]).unwrap();
+      pump_transcript(&mut st);
+    }
+    let items = st.store.branch();
+    assert!(matches!(&items[..], [Item::User { images: 3, .. }]));
+    let id = items[0].key().split(':').next().unwrap();
+    drop(st);
+    assert_eq!(image(&r.key, id, 0).as_deref(), Some("data:image/png;base64,AAAA"));
+    assert_eq!(image(&r.key, id, 1).as_deref(), Some("data:image/jpeg;base64,BBBB"));
+    assert!(image(&r.key, id, 2).is_none());
+    assert!(image(&r.key, id, 3).is_none());
+    assert!(image(&r.key, "codex-1", 0).is_none());
+  }
+  std::fs::write(&r.path, "{}\n").unwrap();
+  pump_transcript(&mut lock(&r.sess));
+  assert!(lock(&r.sess).codex.as_ref().unwrap().image_records.is_empty());
+  all().remove(&r.key);
+}
+
+#[test]
+fn claude_escape_holds_the_next_send_until_the_restored_prompt_is_cleared() {
+  let r = Run::new("escape-restore");
+  all().insert(r.key.clone(), r.sess.clone());
+  r.prompt("첫 질문\n두 번째 줄");
+  {
+    let mut st = lock(&r.sess);
+    st.ready = true;
+    st.claude_prompt = Some(ClaudePrompt::new(&Outgoing { text: "첫 질문\n두 번째 줄".into(), images: vec![], now: false }));
+  }
+  interrupt(&r.key);
+  r.prompt("첫 질문\n두 번째 줄");
+  assert!(!r.busy());
+  send(&r.key, "다음 질문".into(), vec![]);
+  all().remove(&r.key);
+  let mut st = lock(&r.sess);
+  assert!(!st.ready);
+  assert_eq!(st.queue.len(), 1);
+  assert_eq!(st.queue[0].text, "다음 질문");
+  let reset = st.after_escape.as_mut().unwrap();
+  let rule = "─".repeat(30);
+  let screen = |text: &str| format!("{rule}\n❯ {text}\n{rule}");
+  let settled = Instant::now() - Duration::from_secs(2);
+  assert_eq!(reset.check(&screen("")), ResetAction::Wait);
+  reset.since = settled;
+  assert_eq!(reset.check(&screen("첫 질문 수정함")), ResetAction::Held);
+  assert_eq!(reset.check(&screen("첫 질문\n  두 번째 줄")), ResetAction::Clear("\x05\x15\x15\x15".into()));
+  assert_eq!(reset.check(&screen("")), ResetAction::Wait);
+  reset.since = settled;
+  assert_eq!(reset.check(&screen("")), ResetAction::Free);
+}

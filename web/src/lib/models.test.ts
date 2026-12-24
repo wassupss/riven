@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   modelsFor,
+  codexRuntimeLabel,
   modelForCli,
   modelLabel,
   pinnedModels,
@@ -133,4 +134,9 @@ it('uses the resolved Claude version even with bare or outdated CLI display name
   expect(modelLabel('opus', catalog)).toBe('Opus 5.6')
   expect(modelLabel('sonnet', catalog)).toBe('Sonnet 5.6')
   expect(modelLabel('claude-opus-5-5', catalog)).toBe('Opus 5.5')
+})
+
+it('shows the reported Codex model and effort even before the catalog loads', () => {
+  expect(codexRuntimeLabel('gpt-6.3-astra', 'medium')).toBe('GPT-6.3-Astra · medium')
+  expect(codexRuntimeLabel('custom-id', null)).toBe('custom-id')
 })
