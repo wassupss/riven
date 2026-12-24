@@ -793,6 +793,43 @@
    "advertised": true
   },
   {
+   "name": "riven_schedule_add",
+   "description": "On user request save an app-wide Riven Float TODO or reminder. Supply at (ISO 8601 datetime, local unless offset specified) OR afterMinutes (positive number from now). Omit both for an undated TODO. Returns the saved ID and time. Never runs commands or sends prompts.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string"
+     },
+     "at": {
+      "type": "string"
+     },
+     "afterMinutes": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "title"
+    ]
+   },
+   "implemented": true,
+   "advertised": true
+  },
+  {
+   "name": "riven_schedule_list",
+   "description": "List global Riven Float reminders and TODOs sorted by time. Includes local current time and timezone. Completed items are omitted by default.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "includeDone": {
+      "type": "boolean"
+     }
+    }
+   },
+   "implemented": true,
+   "advertised": true
+  },
+  {
    "name": "riven_note_write",
    "description": "Write a SCRATCH note (Notes panel, NOT a repo file) so the user can see it. Creates a new note and answers with its id; pass that id (or the note's title) as `note` to replace it instead. For working notes/summaries. To document into the repo, use riven_doc_write.",
    "inputSchema": {
@@ -1073,6 +1110,13 @@
     "riven_screenshot"
    ],
    "- riven \ube0c\ub77c\uc6b0\uc800\ub97c \uc9c1\uc811 \uc6b4\uc804\ud560 \uc218 \uc788\uc2b5\ub2c8\ub2e4: riven_browser_open(url, new_tab?), riven_browser_state(), riven_browser_read(selector?, html?, outline?), riven_browser_click/fill/wait/scroll, riven_browser_go(action), riven_browser_tab(action, index?), riven_browser_logs(kind?), riven_screenshot(url?). \uc870\uc791\ud560 \ud398\uc774\uc9c0\ub294 riven_browser_read(outline=true)\ub85c \uc77d\uace0, \uac70\uae30 \ub098\uc628 @ref\ub97c click/fill\uc5d0 \ub118\uae30\uba74 \uc140\ub809\ud130\ub97c \ucd94\uce21\ud558\uc9c0 \uc54a\uc544\ub3c4 \ub429\ub2c8\ub2e4. \ucf58\uc194 \uc624\ub958\uc640 \uc694\uccad \uc2e4\ud328\ub294 riven_browser_logs\ub85c \ubd05\ub2c8\ub2e4. \uc5f4\uae30\u00b7\uc774\ub3d9\u00b7\ud074\ub9ad\uc740 \ud398\uc774\uc9c0 \ub85c\ub4dc\ub97c \uae30\ub2e4\ub9b0 \ub4a4 \ub2f5\ud569\ub2c8\ub2e4. \ud398\uc774\uc9c0\ub294 \ucfe0\ud0a4\u00b7\uc138\uc158\uc744 \uc720\uc9c0\ud569\ub2c8\ub2e4."
+  ],
+  [
+   [
+    "riven_schedule_add",
+    "riven_schedule_list"
+   ],
+   "- \uc0ac\uc6a9\uc790\uac00 \ubd80\ud0c1\ud55c \uc54c\ub9bc\uacfc TODO\ub294 Riven Float \uacf5\ud1b5 \uc77c\uc815\uc5d0 \ub4f1\ub85d\ud569\ub2c8\ub2e4. riven_schedule_add(title, afterMinutes? \ub610\ub294 at?)\ub85c \ud55c \uac74\uc529 \uc800\uc7a5\ud558\uace0 \ubc18\ud658\uac12\uc744 \ud655\uc778\ud558\uc138\uc694. at\uc740 ISO \ub0a0\uc9dc\u00b7\uc2dc\uac04, afterMinutes\ub294 \uc9c0\uae08\ubd80\ud130 \uba87 \ubd84 \ub4a4\uc785\ub2c8\ub2e4. \uae30\ud55c \uc5c6\ub294 \ud560 \uc77c\uc740 title\ub9cc \uc9c0\uc815\ud558\uc138\uc694. \uc2dc\uac04\uc774\ub098 \ub300\uc0c1\uc774 \ubaa8\ud638\ud55c \uc54c\ub9bc\uc740 \uba3c\uc800 \ubb3c\uc5b4\ubcf4\uc138\uc694. riven_schedule_list(includeDone?)\ub85c \ud604\uc7ac \uc2dc\uac01\uacfc \uc77c\uc815\uc744 \ud655\uc778\ud569\ub2c8\ub2e4."
   ],
   [
    [

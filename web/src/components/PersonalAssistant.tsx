@@ -1,35 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { HostScope } from '../lib/hostWindow'
-import { floatDocument, openFloatWindow } from '../lib/floatWindow'
-import { chordFromEvent, keymap } from '../keybindings/keys'
-import { ChevronDown, ChevronLeft, Folder, History, Minimize2, Minus, Pin, PinOff, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { Bell, ChevronLeft, Globe, GripHorizontal, History, Minus, NotebookPen, SlidersHorizontal, Sparkles, Terminal } from 'lucide-react'
+import { due, startReminders, useReminders } from '../state/reminders'
+import FloatSchedule from './FloatSchedule'
 import CliChatPanel, { type CliChatParams } from '../dock/panels/CliChatPanel'
-import { getApiFor, nextPaneId } from '../dock/registry'
+import { nextPaneId } from '../dock/registry'
 import TerminalPane from './TerminalPane'
 import PreviewPanel from '../dock/panels/PreviewPanel'
 import NotesPanel from '../dock/panels/NotesPanel'
 import { useT } from '../i18n'
-import { assistantContext, assistantKey, assistantRole, floatStatus } from '../lib/personalAssistant'
+import { assistantRole, globalContext } from '../lib/personalAssistant'
 import type { Cli } from '../lib/models'
 import { setAgentStatus } from '../state/agents'
 import { dropCliChat } from '../state/cliChats'
 import { useRoster } from '../state/roster'
-import { onWorkspaceClosed, pathOf, setPaneState, useSession, workspaceName } from '../state/session'
+import { loadPaneState, setPaneState, useSession } from '../state/session'
 import { claudeConfigDirFor, getSettings, useSettings } from '../state/settings'
 import { useUI } from '../state/ui'
 import { StatusIcon } from './ui/status-icon'
 import { Button, Segmented, TextArea } from './ui/Controls'
 import { Card, CardHeader, CardContent, CardFooter } from './ui/card'
 import Composer, { type ComposerHandle, type Outgoing } from '../dock/panels/clichat/Composer'
-
-function close(): void {
-  if (floatDocument() && navigator.platform.includes('Mac')) {
-    useUI.setState({ floatCollapsed: true })
-  } else {
-    useUI.setState({ assistantOpen: false })
-  }
-}
 
 function disposeChat(key: string): void {
   window.api.cliChat.context(key, null)
@@ -39,235 +29,123 @@ function disposeChat(key: string): void {
   useRoster.getState().drop(key)
 }
 
-type Tab = 'chat' | 'terminal' | 'browser' | 'notes'
+function close(): void {
+  useUI.setState({ assistantOpen: false, floatCollapsed: true })
+}
 
 export default function PersonalAssistant(): JSX.Element | null {
+  const t = useT()
   const open = useUI((s) => s.assistantOpen)
-  const collapsed = useUI((s) => s.floatCollapsed)
-  const [host, setHost] = useState<Window | null>(null)
-  const [inline, setInline] = useState(false)
-  const nativeHidden = useRef(false)
-  useEffect(() => window.api.float.onEvent((event) => {
-    if (event === 'close') return close()
-    if (event === 'hidden') {
-      nativeHidden.current = true
-      useUI.setState({ assistantOpen: false })
-    } else {
-      if (useUI.getState().assistantOpen) void window.api.float.window('show')
-      useUI.setState({ assistantOpen: true, floatCollapsed: false })
-    }
-  }), [])
-  useEffect(() => {
-    if (!open) {
-      if (!nativeHidden.current && floatDocument()) void window.api.float.window('hide')
-      return
-    }
-    nativeHidden.current = false
-    if (inline) return
-    let live = true
-    void openFloatWindow().then((win) => {
-      if (!live) return
-      if (!win) return setInline(true)
-      setHost(win)
-      void window.api.float.window('show')
-    })
-    return () => { live = false }
-  }, [open, inline])
-  useLayoutEffect(() => {
-    if (!host || host.closed || !collapsed) return
-    const root = host.document.documentElement
-    root.classList.add('float-collapsed')
-    void window.api.float.window('collapse').then((ok) => {
-      if (!ok) useUI.setState({ floatCollapsed: false })
-    })
-    return () => {
-      root.classList.remove('float-collapsed')
-      void window.api.float.window('expand')
-    }
-  }, [host, collapsed])
-  if (!host && !inline) return null
-  const content = <HostScope>
-    <FloatWorkspace open={open && !collapsed} />
-    {collapsed && <FloatBubble />}
-  </HostScope>
-  if (host && !host.closed) return createPortal(content, host.document.body)
-  return <Card hidden={!open} className="fixed right-3 bottom-9 z-[var(--z-popover)] h-[min(398px,85vh)] w-[min(490px,94vw)] shadow-[var(--elevation-float)]">{content}</Card>
-}
-
-function FloatBubble(): JSX.Element {
-  const t = useT()
-  const status = useRoster(({ live }) => floatStatus(live))
-  const start = useRef<{ x: number; y: number } | null>(null)
-  const moved = useRef(false)
-  return (
-    <div className="grid h-full place-items-center">
-      <Button className="relative size-12 rounded-full border-[var(--edge-strong)] p-0 shadow-md"
-        aria-label={t('float.expand')} title={t('float.expand')}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return
-          start.current = { x: e.screenX, y: e.screenY }
-          moved.current = false
-          e.currentTarget.setPointerCapture(e.pointerId)
-        }}
-        onPointerMove={(e) => {
-          const from = start.current
-          if (!from || !e.buttons) return
-          if (!moved.current && Math.hypot(e.screenX - from.x, e.screenY - from.y) < 5) return
-          moved.current = true
-          void window.api.float.window('move')
-        }}
-        onLostPointerCapture={() => { start.current = null }}
-        onClick={(e) => {
-          if (!moved.current || !e.detail) useUI.setState({ floatCollapsed: false })
-        }}>
-        <Sparkles size={21} strokeWidth={1.7} />
-        {status !== 'idle' && <span className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full bg-[var(--bg)] shadow-sm" aria-live="polite">
-          <StatusIcon kind={status} size={15} />
-        </span>}
-      </Button>
-    </div>
-  )
-}
-
-function FloatWorkspace({ open }: { open: boolean }): JSX.Element {
-  const t = useT()
-  const active = useSession((s) => s.activeWorkspace)
-  const workspaces = useSession((s) => s.openWorkspaces)
-  const names = useSession((s) => s.names)
-  // Changing the main dock must not redirect a shell, draft or conversation.
-  const [target, setTarget] = useState(active)
-  const ws = target && workspaces.includes(target) ? target : active
-  const [visited, setVisited] = useState<string[]>(() => active ? [active] : [])
-  const [tab, setTab] = useState<Tab>('chat')
-  const [pick, setPick] = useState(false)
-  const [pinned, setPinned] = useState(true)
+  const tab = useUI((s) => s.floatTab)
+  const ready = useSession((s) => s.ready)
+  const [dir, setDir] = useState<string>()
+  const [failed, setFailed] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const [terminal, setTerminal] = useState<number>()
+  const [notes, setNotes] = useState(false)
   const [browser, setBrowser] = useState(false)
-  const [terminals, setTerminals] = useState<Record<string, number>>({})
-  const [notes, setNotes] = useState<string[]>([])
-  const [browserId] = useState(() => 'float-' + crypto.randomUUID())
-  const container = useRef<HTMLDivElement>(null)
-
+  const [pos, setPos] = useState<{ x: number; y: number }>()
+  const drag = useRef<{ x: number; y: number } | null>(null)
+  const count = useReminders((s) => s.items.filter(due).length)
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    if (!ready) return
+    void window.api.float.info().then((v) => {
+      setDir(v.dir)
+      useUI.setState({ floatShortcut: v.shortcut })
+    }).catch(() => setFailed(true))
+    const off = window.api.float.onEvent((action) => {
+      if (action === 'toggle') useUI.getState().toggleAssistant()
+      else useUI.setState({ assistantOpen: true, floatCollapsed: false })
+    })
+    const stop = startReminders((items) => {
+      const text = items[0].title + (items.length > 1 ? ' +' + (items.length - 1) : '')
+      setNotice(text)
+      if (getSettings().notifications) window.api.notify.show('Riven Float', text, { paneId: 'float-reminder:' + items[0].id })
+    })
+    return () => { off(); stop() }
+  }, [ready])
+  useEffect(() => {
+    if (!notice) return
+    const id = window.setTimeout(() => setNotice(''), 10000)
+    return () => window.clearTimeout(id)
+  }, [notice])
   useLayoutEffect(() => {
     if (!open) return
+    setMounted(true)
+    if (tab === 'terminal' && terminal === undefined) setTerminal(nextPaneId())
+    if (tab === 'notes') setNotes(true)
     if (tab === 'browser') setBrowser(true)
-    if (!ws) return
-    setTarget(ws)
-    setVisited((prev) => prev.includes(ws) ? prev : [...prev, ws])
-    if (tab === 'terminal' && !terminals[ws]) {
-      const id = nextPaneId()
-      setTerminals((prev) => ({ ...prev, [ws]: id }))
-    }
-    if (tab === 'notes') setNotes((prev) => prev.includes(ws) ? prev : [...prev, ws])
-  }, [ws, open, tab, terminals])
-
-  useEffect(() => onWorkspaceClosed((wid) => {
-    if (terminals[wid]) window.api.pty.kill('term-' + terminals[wid])
-    setTerminals(({ [wid]: _, ...rest }) => rest)
-    setVisited((prev) => prev.filter((w) => w !== wid))
-    setNotes((prev) => prev.filter((w) => w !== wid))
-    setTarget((prev) => prev === wid ? null : prev)
-  }), [terminals])
-
-  useEffect(() => {
-    const win = container.current?.ownerDocument.defaultView
-    if (!win || win === window) return
-    const key = (e: KeyboardEvent): void => {
-      if (e.isComposing || e.defaultPrevented) return
-      if (chordFromEvent(e) === keymap.binding('assistant.toggle')) {
-        e.preventDefault()
-        useUI.getState().toggleAssistant()
-      }
-    }
-    win.addEventListener('keydown', key, true)
-    return () => win.removeEventListener('keydown', key, true)
-  }, [])
-
+    if (tab === 'schedule') setNotice('')
+  }, [open, tab, terminal])
+  const select = (floatTab: typeof tab): void => useUI.setState({ floatTab, assistantOpen: true, floatCollapsed: false })
   return (
-    <div className="personal-assistant flex h-full min-h-0 flex-col bg-[var(--bg)]" ref={container}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return
-        if (pick) setPick(false)
-        else if (tab === 'chat') close()
-      }}>
-      <CardHeader className="shrink-0 gap-1 border-b border-[var(--hairline)] px-2 py-2">
-        <Segmented<Tab> value={tab} onChange={(value) => { setTab(value); setPick(false) }}
-          options={[
-            { value: 'chat', label: t('title.chat') },
-            { value: 'terminal', label: t('title.terminal') },
-            { value: 'browser', label: t('qp.browser') },
-            { value: 'notes', label: t('title.notes') }
-          ]} />
-        <span className="flex-1" />
-        {floatDocument() && <Button variant="ghost" size="sm" className="w-7 px-0" aria-pressed={pinned}
-          title={t('float.pin')} aria-label={t('float.pin')}
-          onClick={async () => {
-            if (await window.api.float.window(pinned ? 'unpin' : 'pin')) setPinned(!pinned)
-          }}>{pinned ? <Pin size={14} /> : <PinOff size={14} />}</Button>}
-        {floatDocument() && navigator.platform.includes('Mac') &&
-          <Button variant="ghost" size="sm" className="w-7 px-0" title={t('float.collapse')} aria-label={t('float.collapse')}
-            onClick={() => { setPick(false); close() }}>
-            <Minimize2 size={15} />
-          </Button>}
-        <Button variant="ghost" size="sm" className="w-7 px-0" title={t('float.hide')} aria-label={t('float.hide')} onClick={() => useUI.setState({ assistantOpen: false })}>
-          <Minus size={16} />
-        </Button>
-      </CardHeader>
-      {tab !== 'browser' && <div className="relative flex shrink-0 items-center px-2 py-1">
-        <Button size="sm" variant="ghost" className="max-w-[calc(100%-88px)] text-[var(--fg-dim)]" aria-expanded={pick}
-          title={ws ? pathOf(ws) : t('ws.openFolder')} onClick={() => setPick(!pick)}>
-          <Folder size={13} className="shrink-0" />
-          <span className="truncate">{ws ? workspaceName(ws, names) : t('ws.openFolder')}</span>
-          <ChevronDown size={12} />
-        </Button>
-        {pick && <Card className="absolute inset-x-2 top-full z-[var(--z-popover)] m-0 max-h-[50vh] overflow-y-auto p-1 shadow-[var(--elevation-float)]">
-          {workspaces.map((w) => <Button key={w} variant="ghost" className="w-full justify-start" title={pathOf(w)}
-            onClick={() => { setTarget(w); setPick(false) }}>
-            <span className="truncate">{workspaceName(w, names)}</span>
-            <span className="min-w-0 truncate text-[length:var(--text-xs)] text-[var(--fg-dim)]">{pathOf(w)}</span>
-          </Button>)}
-          <Button variant="ghost" className="w-full justify-start" onClick={async () => {
-            setPick(false)
-            const path = await window.api.workspace.pickFolder()
-            if (path) {
-              useSession.getState().openWorkspace(path)
-              setTarget(useSession.getState().activeWorkspace)
-            }
-          }}>{t('ws.openFolder')}</Button>
-        </Card>}
-      </div>}
-      <div className="relative min-h-0 flex-1" onPointerDown={() => setPick(false)}>
-        {!ws && tab !== 'browser' && <div className="grid h-full place-items-center">
-          <Button onClick={() => setPick(true)}><Folder size={14} />{t('ws.openFolder')}</Button>
-        </div>}
-        {visited.map((w) => <WorkspaceAssistant key={w} workspace={w} visible={open && ws === w && tab === 'chat'} />)}
-        {Object.entries(terminals).map(([w, id]) => <div key={id} hidden={!open || ws !== w || tab !== 'terminal'} className="h-full">
-          <TerminalPane sessionKey={'term-' + id} cwd={pathOf(w)} configDir={claudeConfigDirFor(w)} />
-        </div>)}
-        {browser && <div className="h-full" hidden={!open || tab !== 'browser'}><PreviewPanel workspace={browserId} contextWorkspace={ws} /></div>}
-        {notes.map((w) => <div key={w} hidden={!open || ws !== w || tab !== 'notes'} className="h-full"><NotesPanel workspace={w} /></div>)}
-      </div>
-    </div>
+    <>
+      {notice && count > 0 && <Button className="fixed right-4 top-12 z-[var(--z-popover)] h-auto max-w-[min(340px,90vw)] gap-2 p-3 shadow-[var(--elevation-float)]"
+        aria-live="polite" onClick={() => select('schedule')}><Bell size={15} className="shrink-0 text-[var(--warning)]" /><span className="truncate">{notice}</span></Button>}
+      {mounted && <Card role="dialog" aria-label={t('assistant.title')} hidden={!open} data-state={open ? 'open' : 'closed'}
+        className="personal-assistant fixed right-3 bottom-9 z-50 m-0 h-[min(440px,calc(100vh-52px))] w-[min(480px,calc(100vw-24px))] flex-col bg-[var(--bg)] shadow-[var(--elevation-float)] [&:not([hidden])]:flex"
+        style={pos && { left: `clamp(8px, ${pos.x}px, 100vw - 488px)`, top: `clamp(8px, ${pos.y}px, 100vh - 476px)` }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing && tab !== 'terminal') {
+            e.stopPropagation()
+            close()
+          }
+        }}>
+        <CardHeader className="shrink-0 gap-1 border-b border-[var(--hairline)] px-2 py-2">
+          <Segmented value={tab === 'schedule' || tab === 'chat' ? tab : ''} onChange={(v) => { if (v) select(v as typeof tab) }}
+            options={[{ value: 'chat', label: t('title.chat') }, { value: 'schedule', label: <span className="inline-flex items-center gap-1">{t('float.schedule')}{count > 0 && <b className="text-[var(--warning)]">{count}</b>}</span> }]} />
+          <div className="grid h-7 min-w-4 flex-1 cursor-grab touch-none place-items-center text-[var(--fg-dim)] active:cursor-grabbing"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return
+              const r = e.currentTarget.closest('[role=dialog]')!.getBoundingClientRect()
+              drag.current = { x: e.clientX - r.left, y: e.clientY - r.top }
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }}
+            onPointerMove={(e) => {
+              if (drag.current && e.buttons) setPos({ x: e.clientX - drag.current.x, y: e.clientY - drag.current.y })
+            }}
+            onLostPointerCapture={() => { drag.current = null }}>
+            <GripHorizontal size={16} />
+          </div>
+          {([['terminal', Terminal, 'title.terminal'], ['browser', Globe, 'qp.browser'], ['notes', NotebookPen, 'title.notes']] as const).map(([id, Icon, label]) =>
+            <Button key={id} size="sm" variant={tab === id ? 'default' : 'ghost'} className="w-7 px-0" aria-pressed={tab === id}
+              aria-label={t(label)} title={t(label)} onClick={() => select(id)}><Icon size={14} /></Button>)}
+          <Button variant="ghost" size="sm" className="w-7 px-0" title={t('float.collapse')} aria-label={t('float.collapse')} onClick={close}><Minus size={16} /></Button>
+        </CardHeader>
+        <div className="relative min-h-0 flex-1">
+          <div hidden={tab !== 'schedule'} className="h-full"><FloatSchedule /></div>
+          {failed && tab !== 'schedule' && <div role="alert" className="p-4">{t('float.error')}</div>}
+          {dir && <>
+            <GlobalChat workspace={dir} visible={open && tab === 'chat'} />
+            {terminal !== undefined && <div hidden={!open || tab !== 'terminal'} className="h-full">
+              <TerminalPane sessionKey={'term-' + terminal} cwd={dir} configDir={claudeConfigDirFor(null)} />
+            </div>}
+            {browser && <div className="h-full" hidden={!open || tab !== 'browser'}><PreviewPanel workspace={dir} /></div>}
+            {notes && <div className="h-full" hidden={!open || tab !== 'notes'}><NotesPanel workspace={dir} /></div>}
+          </>}
+        </div>
+      </Card>}
+    </>
   )
 }
 
-function WorkspaceAssistant({ workspace, visible }: { workspace: string; visible: boolean }): JSX.Element {
+function GlobalChat({ workspace, visible }: { workspace: string; visible: boolean }): JSX.Element {
   const t = useT()
   const [cli, setCli] = useState<Cli>(() => getSettings().assistantCli)
   const [chat, setChat] = useState<CliChatParams | null>(null)
   const sender = useRef<((text: string, images: string[]) => void) | null>(null)
-  const [id] = useState(() => crypto.randomUUID())
   const [home, setHome] = useState(true)
   const [editing, setEditing] = useState(false)
   const preferences = useSettings((s) => s.settings.assistantInstructions)
   const [draft, setDraft] = useState(preferences)
   const input = useRef<ComposerHandle>(null)
   const box = useRef<HTMLDivElement>(null)
-  const key = useSession((s) => assistantKey(s.sessions[workspace]?.panes, cli))
-  const chatKey = key ?? `chat-assistant-${cli}-${id}`
-  const previous = useSession((s) => key && s.sessions[workspace]?.panes?.[key]?.session)
+  const chatKey = `chat-assistant-global-${cli}`
+  const previous = home && loadPaneState(workspace, chatKey).session
   const live = useRoster((s) => chat ? s.live[chat.chatKey] : undefined)
   const working = !!(live?.busy || live?.attention === 'needs_input')
-  const same = chat?.chatKey === key && !!chat
+  const same = chat?.chatKey === chatKey
 
   useEffect(() => {
     if (!visible || editing) return
@@ -278,10 +156,6 @@ function WorkspaceAssistant({ workspace, visible }: { workspace: string; visible
     })
     return () => win.cancelAnimationFrame(frame)
   }, [visible, home, editing])
-
-  useEffect(() => onWorkspaceClosed((wid) => {
-    if (chat && wid === workspace) disposeChat(chat.chatKey)
-  }), [workspace, chat])
 
   function start(first?: Pick<Outgoing, 'text' | 'images'>): void {
     if (same) {
@@ -302,8 +176,7 @@ function WorkspaceAssistant({ workspace, visible }: { workspace: string; visible
       assistant: {
         first,
         send: sender,
-        context: () => assistantContext(pathOf(workspace), useSession.getState().sessions[workspace]?.activePath ?? null,
-          getApiFor(workspace)?.activePanel?.title, getSettings().assistantInstructions)
+        context: () => globalContext(getSettings().assistantInstructions)
       }
     })
     setHome(false)
@@ -311,7 +184,7 @@ function WorkspaceAssistant({ workspace, visible }: { workspace: string; visible
 
   return (
     <div ref={box} hidden={!visible} className="assistant-space h-full min-h-0 flex-col [&:not([hidden])]:flex">
-      <CardHeader className="absolute right-0 bottom-full gap-1 px-2 pb-1 pt-0">
+      <CardHeader className="shrink-0 gap-1 px-2 pt-1">
         {!home && (
           <Button variant="ghost" size="sm" className="w-7 px-0" onClick={() => setHome(true)}
             disabled={working} aria-label={t('assistant.home')} title={t('assistant.home')}>
@@ -354,7 +227,7 @@ function WorkspaceAssistant({ workspace, visible }: { workspace: string; visible
           chatKey={chatKey}
           workspace={workspace}
           cli={cli}
-          cwd={pathOf(workspace)}
+          cwd={workspace}
           configDir={claudeConfigDirFor(workspace)}
           busy={false}
           waiting={false}

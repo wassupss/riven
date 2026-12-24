@@ -129,8 +129,8 @@ export interface CliUpdateState {
 
 const api = {
   float: {
-    window: (action: 'show' | 'hide' | 'pin' | 'unpin' | 'shortcut' | 'collapse' | 'expand' | 'move'): Promise<boolean> => ipcRenderer.invoke('float:window', action),
-    onEvent: multiplexed<'show' | 'hidden' | 'close'>('float:event')
+    info: (): Promise<{ dir: string; shortcut: boolean }> => ipcRenderer.invoke('float:info'),
+    onEvent: multiplexed<'show' | 'toggle'>('float:event')
   },
   env: {
     defaults: (): Promise<{

@@ -152,26 +152,16 @@ pub async fn riven_drag_paths(app: AppHandle) -> Vec<String> {
   }
 }
 
-/// Float is always scoped to the calling app window.
+/// A stable, non-project working directory for the app-wide assistant.
 #[tauri::command]
-pub fn float_window(app: AppHandle, webview: Webview, action: String) -> bool {
-  if !crate::lifecycle::main_label(webview.label()) { return false; }
+pub fn float_info() -> Result<Value, String> {
+  let dir = paths::user_data().join("float");
+  std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
   #[cfg(target_os = "macos")]
-  if action == "shortcut" { return crate::float::mac::REGISTERED.get().copied().unwrap_or(false); }
-  let label = format!("pop-{}-float", webview.label());
-  let Some(w) = app.get_window(&label) else { return false };
-  match action.as_str() {
-    #[cfg(target_os = "macos")]
-    "collapse" | "expand" | "move" => crate::float::mac::fold(&w, &action),
-    "show" => {
-      let _ = w.unminimize();
-      let _ = w.show();
-      w.set_focus().is_ok()
-    }
-    "hide" => { crate::float::hide(&app, &label); true }
-    "pin" | "unpin" => w.set_always_on_top(action == "pin").is_ok(),
-    _ => false,
-  }
+  let shortcut = crate::float::REGISTERED.get().copied().unwrap_or(false);
+  #[cfg(not(target_os = "macos"))]
+  let shortcut = false;
+  Ok(json!({ "dir": dir, "shortcut": shortcut }))
 }
 
 /// A dockview popout's window.close() (WKWebView ignores it from script).

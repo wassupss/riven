@@ -14,6 +14,7 @@ describe('PermissionCard', () => {
   it('offers allow, deny and terminal as buttons', () => {
     const buttons = html.match(/<button/g) ?? []
     expect(buttons.length).toBe(3)
+    expect(html).toMatch(/cli-response-scroll[^>]*>.*<pre[^>]*>ls<\/pre><\/div><div[^>]*><button/)
   })
 
   it('marks the request as waiting for approval', () => {
@@ -52,6 +53,9 @@ describe('QuestionCard', () => {
     expect(html.match(/data-choice=/g)).toHaveLength(2)
     expect(html).not.toMatch(/<input[^>]*(data-choice|autofocus)/i)
     expect(html).toContain('data-response="true"')
+    // The custom field and footer stay outside the scrolling list.
+    expect(html).toMatch(/cli-ask-body[^>]*>.*<\/button><\/div><\/div><label[^>]*cli-ask-other/)
+    expect(html).toMatch(/<\/label><div class="cli-ask-foot">/)
     expect(html).toMatch(/<button[^>]*disabled/)
   })
 })

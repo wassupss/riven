@@ -1,5 +1,6 @@
 import * as monaco from 'monaco-editor'
-import type { HighlighterCore, LanguageInput, ThemeInput } from 'shiki/core'
+import type { HighlighterCore, ThemeInput } from 'shiki/core'
+import { addEditorAssociations, grammars, languageForPath } from './languages'
 import { onShikiTheme } from '../state/themes'
 import { onSeeThroughChange, seeThroughActive } from '../lib/editorSeeThrough'
 
@@ -12,86 +13,6 @@ import { onSeeThroughChange, seeThroughActive } from '../lib/editorSeeThrough'
 // front left ~130MB of startup garbage that JSC kept while the app sat idle.
 // Grammars then load one language at a time, the first time Monaco tokenizes a
 // model in that language.
-
-// Fine-grained Shiki: only the grammars/themes we actually use are imported, so
-// the bundler emits just these chunks instead of the whole ~200-language
-// registry. import() specifiers must be string literals (a template literal
-// would glob every language back in), and each sits behind a thunk so nothing
-// is fetched until that language is needed.
-const SHIKI_LANGS = {
-  typescript: () => import('@shikijs/langs/typescript'),
-  javascript: () => import('@shikijs/langs/javascript'),
-  tsx: () => import('@shikijs/langs/tsx'),
-  jsx: () => import('@shikijs/langs/jsx'),
-  json: () => import('@shikijs/langs/json'),
-  css: () => import('@shikijs/langs/css'),
-  scss: () => import('@shikijs/langs/scss'),
-  less: () => import('@shikijs/langs/less'),
-  html: () => import('@shikijs/langs/html'),
-  markdown: () => import('@shikijs/langs/markdown'),
-  python: () => import('@shikijs/langs/python'),
-  rust: () => import('@shikijs/langs/rust'),
-  go: () => import('@shikijs/langs/go'),
-  yaml: () => import('@shikijs/langs/yaml'),
-  sql: () => import('@shikijs/langs/sql'),
-  toml: () => import('@shikijs/langs/toml'),
-  java: () => import('@shikijs/langs/java'),
-  cpp: () => import('@shikijs/langs/cpp'),
-  csharp: () => import('@shikijs/langs/csharp'),
-  ruby: () => import('@shikijs/langs/ruby'),
-  php: () => import('@shikijs/langs/php'),
-  swift: () => import('@shikijs/langs/swift'),
-  kotlin: () => import('@shikijs/langs/kotlin'),
-  shellscript: () => import('@shikijs/langs/shellscript'),
-  ini: () => import('@shikijs/langs/ini'),
-  xml: () => import('@shikijs/langs/xml'),
-  vue: () => import('@shikijs/langs/vue'),
-  svelte: () => import('@shikijs/langs/svelte'),
-  graphql: () => import('@shikijs/langs/graphql'),
-  docker: () => import('@shikijs/langs/docker'),
-  make: () => import('@shikijs/langs/make')
-} satisfies Record<string, LanguageInput>
-type Grammar = keyof typeof SHIKI_LANGS
-
-// Monaco language id -> the grammar above that brings it. This is exactly the
-// set Shiki used to take over when every grammar loaded at boot: each Monaco id
-// that matched a loaded grammar's name or alias, embedded ones included (c
-// comes with cpp, lua with ruby).
-const GRAMMAR_FOR: Record<string, Grammar> = {
-  c: 'cpp',
-  cpp: 'cpp',
-  csharp: 'csharp',
-  css: 'css',
-  dockerfile: 'docker',
-  go: 'go',
-  graphql: 'graphql',
-  html: 'html',
-  ini: 'ini',
-  java: 'java',
-  javascript: 'javascript',
-  json: 'json',
-  jsx: 'jsx',
-  kotlin: 'kotlin',
-  less: 'less',
-  lua: 'ruby',
-  make: 'make',
-  markdown: 'markdown',
-  php: 'php',
-  python: 'python',
-  ruby: 'ruby',
-  rust: 'rust',
-  scss: 'scss',
-  shell: 'shellscript',
-  sql: 'sql',
-  svelte: 'svelte',
-  swift: 'swift',
-  toml: 'toml',
-  tsx: 'tsx',
-  typescript: 'typescript',
-  vue: 'vue',
-  xml: 'xml',
-  yaml: 'yaml'
-}
 
 // JSX/TSX aren't first-class Monaco languages — register them so we can attach
 // the JSX-aware grammar and a sensible editing config.
@@ -121,10 +42,10 @@ const TS_LANG_CONFIG: monaco.languages.LanguageConfiguration = {
   ]
 }
 
-function registerLang(id: string, extensions: string[]): void {
+function registerLang(id: string, extensions: string[], config = TS_LANG_CONFIG): void {
   if (!monaco.languages.getLanguages().some((l) => l.id === id)) {
     monaco.languages.register({ id, extensions })
-    monaco.languages.setLanguageConfiguration(id, TS_LANG_CONFIG)
+    monaco.languages.setLanguageConfiguration(id, config)
   }
 }
 
@@ -149,9 +70,35 @@ const SHIKI_THEMES: ThemeInput[] = [
 registerLang('tsx', ['.tsx'])
 registerLang('jsx', ['.jsx'])
 registerLang('toml', ['.toml'])
+// Monaco groups Terraform with HCL. Give Terraform its own Shiki grammar.
+registerLang('terraform', ['.tf', '.tfvars'], {
+  comments: { lineComment: '#', blockComment: ['/*', '*/'] },
+  brackets: [['{', '}'], ['[', ']'], ['(', ')']],
+  autoClosingPairs: [
+    { open: '{', close: '}' },
+    { open: '[', close: ']' },
+    { open: '(', close: ')' },
+    { open: '"', close: '"', notIn: ['string'] }
+  ]
+})
 registerLang('vue', ['.vue'])
 registerLang('svelte', ['.svelte'])
 registerLang('make', [])
+const builtins = monaco.languages.getLanguages()
+addEditorAssociations(builtins)
+const registered = new Set(builtins.map((lang) => lang.id))
+
+// Monaco rebuilds its language associations on registration. Pay that cost
+// only once for each extra language actually used by a file or a diff.
+export function editorLanguage(path: string, content: string): string {
+  const id = languageForPath(path, content)
+  const grammar = grammars.get(id)
+  if (grammar && !registered.has(id)) {
+    monaco.languages.register({ id, aliases: [grammar.name] })
+    registered.add(id)
+  }
+  return id
+}
 
 let started: Promise<void> | null = null
 let shikiReady = false
@@ -234,12 +181,13 @@ async function start(): Promise<void> {
       import('shiki/engine/oniguruma'),
       import('@shikijs/monaco')
     ])
-    const highlighter = await createHighlighterCore({
-      engine: createOnigurumaEngine(import('shiki/wasm')),
+    const engine = await createOnigurumaEngine(import('shiki/wasm'))
+    const create = (ids: string[]) => createHighlighterCore({
+      engine,
       themes: SHIKI_THEMES,
-      langs: []
+      langs: ids.map((id) => grammars.get(id)!.import)
     })
-    attach(highlighter, shikiToMonaco)
+    const highlighter = await attach(create, shikiToMonaco)
     themeSource = (name) => textmateThemeToMonacoTheme(highlighter.getTheme(name)) as monaco.editor.IStandaloneThemeData
     shikiReady = true
     defineCurrent()
@@ -250,40 +198,100 @@ async function start(): Promise<void> {
 }
 
 // Keep Monaco's current tokenizer until the requested TextMate grammar is ready.
-function attach(
-  highlighter: HighlighterCore,
+async function attach(
+  create: (ids: string[]) => Promise<HighlighterCore>,
   shikiToMonaco: (h: HighlighterCore, m: typeof monaco) => void
-): void {
-  const loading = new Map<Grammar, Promise<void>>()
-  const view = new Proxy(highlighter, {
-    get(target, prop, receiver) {
-      if (prop === 'getLoadedLanguages') return () => Object.keys(GRAMMAR_FOR)
-      return Reflect.get(target, prop, receiver)
+): Promise<HighlighterCore> {
+  let highlighter = await create([])
+  // Collect the provider factories without registering every Shiki language
+  // in Monaco. A single model listener handles future files of all languages.
+  const providers = new Map<string, Parameters<typeof monaco.languages.setTokensProvider>[1]>()
+  const ids = Array.from(grammars.keys())
+  // The bridge wraps Monaco's create/setTheme. Install it once and let it
+  // follow the current registry without retaining the initial one.
+  const view = new Proxy({} as HighlighterCore, {
+    get(_, prop) {
+      if (prop === 'getLoadedLanguages') return () => ids
+      return Reflect.get(highlighter, prop)
     }
   })
   shikiToMonaco(view, {
     ...monaco,
     languages: {
       ...monaco.languages,
+      getLanguages: () => ids.map((id) => ({ id })),
       setTokensProvider(id, provider) {
-        const install = (): void => {
-          const grammar = GRAMMAR_FOR[id]
-          let ready = loading.get(grammar)
-          if (!ready) {
-            ready = highlighter.loadLanguage(SHIKI_LANGS[grammar])
-            loading.set(grammar, ready)
-          }
-          void ready.then(() => monaco.languages.setTokensProvider(id, provider))
-            .catch((e) => console.error(`[shiki] grammar ${grammar} failed to load`, e))
-        }
-        // Monaco's onLanguage only reports the first activation. Shiki may
-        // finish starting after that event, including for the first open file.
-        if (monaco.editor.getModels().some((model) => model.getLanguageId() === id)) {
-          install()
-          return { dispose() {} }
-        }
-        return monaco.languages.onLanguage(id, install)
+        providers.set(id, provider)
+        return { dispose: () => providers.delete(id) }
       }
     }
   })
+
+  const installed = new Map<string, monaco.IDisposable>()
+  const loading = new Set<string>()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let revision = 0
+
+  // Shiki can only dispose a whole registry. After a quiet minute, rebuild
+  // with the open languages if enough are stale, or release all on last close.
+  // Avoid rebuilding when switching between a handful of files.
+  async function compact(): Promise<void> {
+    if (!installed.size || loading.size) return
+    const active = new Set(monaco.editor.getModels().map((m) => m.getLanguageId()))
+    const keep = [...installed.keys()].filter((id) => active.has(id))
+    if (keep.length && installed.size - keep.length < 8) return
+    const version = revision
+    const next = await create(keep)
+    if (version !== revision) {
+      next.dispose()
+      return
+    }
+    next.setTheme(currentTheme)
+    const previous = highlighter
+    highlighter = next
+    // New tokenizers start with fresh rule stacks. Replace before unregistering
+    // so active editors never see a missing provider.
+    for (const [id, old] of installed) {
+      if (active.has(id)) installed.set(id, monaco.languages.setTokensProvider(id, providers.get(id)!))
+      else installed.delete(id)
+      old.dispose()
+    }
+    previous.dispose()
+  }
+
+  function scheduleCleanup(): void {
+    revision++
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      void compact().catch((error) => console.error('[shiki] cleanup failed', error))
+    }, 60_000)
+  }
+
+  const install = (model: monaco.editor.ITextModel): void => {
+    const id = model.getLanguageId()
+    const provider = providers.get(id)
+    if (!provider || installed.has(id) || loading.has(id)) return
+    revision++
+    loading.add(id)
+    void highlighter.loadLanguage(grammars.get(id)!.import)
+      .then(() => {
+        installed.set(id, monaco.languages.setTokensProvider(id, provider))
+      })
+      .catch((error) => console.error(`[shiki] grammar ${id} failed to load`, error))
+      .finally(() => {
+        loading.delete(id)
+        scheduleCleanup()
+      })
+  }
+  monaco.editor.onDidCreateModel((model) => {
+    scheduleCleanup()
+    install(model)
+  })
+  monaco.editor.onWillDisposeModel(scheduleCleanup)
+  monaco.editor.onDidChangeModelLanguage(({ model }) => {
+    scheduleCleanup()
+    install(model)
+  })
+  monaco.editor.getModels().forEach(install)
+  return view
 }

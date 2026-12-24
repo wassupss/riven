@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as monaco from 'monaco-editor'
-import { languageForPath } from '../../editor/EditorPane'
-import { editorTheme } from '../../editor/highlight'
+import { editorLanguage, editorTheme } from '../../editor/highlight'
 import { usePrReview, prKey, draftsFor, threadsFor, threadsOnLine } from '../../state/prReview'
 import { useT } from '../../i18n'
 import { MessageSquarePlus, X } from 'lucide-react'
@@ -73,7 +72,7 @@ export default function PrDiffPanel({ params }: { params: PrDiffParams }): JSX.E
           setLoading(false)
           return
         }
-        const lang = languageForPath(path)
+        const lang = editorLanguage(path, res.head || res.base)
         const o = monaco.editor.createModel(res.base, lang)
         const m = monaco.editor.createModel(res.head, lang)
         originals.push(o, m)

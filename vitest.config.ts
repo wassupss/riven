@@ -13,6 +13,8 @@ export default defineConfig({
     }
   },
   test: {
+    // Monaco only publishes a browser ESM entry. Resolve it for vi.mock in Node.
+    alias: [{ find: /^monaco-editor$/, replacement: resolve('node_modules/monaco-editor/esm/vs/editor/editor.main.js') }],
     // scripts/lib holds the pure halves of dev scripts (token-audit), tested here.
     include: ['web/src/**/*.test.ts', 'web/src/**/*.test.tsx', 'scripts/lib/**/*.test.mjs']
   }

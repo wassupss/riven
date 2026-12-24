@@ -405,6 +405,21 @@ export interface Turn {
   durationMs: number | null
 }
 
+// Count older turns without allocating their blocks, usage and tool rows.
+// A leading note or an answer before the first prompt has its own turn.
+export function turnWindow(items: CliItem[], choices: ChoiceBlock[], limit: number): { turns: Turn[]; total: number } {
+  let total = 0
+  let start = 0
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (items[i].kind !== 'user' && items[i].kind !== 'compact') continue
+    if (++total === limit) start = i
+  }
+  if (choices.some((c) => c.after === null) || (items.length && items[0].kind !== 'user')) total++
+  if (total <= limit) return { turns: buildTurns(items, choices), total }
+  const recent = buildTurns(items.slice(start), choices.filter((c) => c.after !== null))
+  return { turns: recent.slice(-limit), total }
+}
+
 /**
  * Items -> turns. Tool results attach to their call by id (a result whose
  * call is not on screen is dropped); usage sums per turn.

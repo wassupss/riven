@@ -402,6 +402,22 @@ export const MCP_TOOLS: Array<McpToolDef & { implemented: boolean; advertised?: 
     implemented: true
   },
   {
+    name: 'riven_schedule_add',
+    ko: '일정·할 일 추가',
+    en: 'Add reminder or to-do',
+    description: 'On user request save an app-wide Riven Float TODO or reminder. Supply at (ISO 8601 datetime, local unless offset specified) OR afterMinutes (positive number from now). Omit both for an undated TODO. Returns the saved ID and time. Never runs commands or sends prompts.',
+    inputSchema: obj({ title: str, at: str, afterMinutes: num }, ['title']),
+    implemented: true
+  },
+  {
+    name: 'riven_schedule_list',
+    ko: '일정·할 일 조회',
+    en: 'List reminders and to-dos',
+    description: 'List global Riven Float reminders and TODOs sorted by time. Includes local current time and timezone. Completed items are omitted by default.',
+    inputSchema: obj({ includeDone: bool }),
+    implemented: true
+  },
+  {
     name: 'riven_note_write',
     ko: '메모 쓰기',
     en: 'Write note',
@@ -530,6 +546,7 @@ export const PROMPT_LINES: Array<[string[], string]> = [
   [['riven_api_request'], "- HTTP/API 테스트는 riven_api_request(method, url, headers?, body?)로 실행하고 상태/본문을 돌려받습니다."],
   [['riven_db_connections', 'riven_db_browse', 'riven_db_describe', 'riven_db_query', 'riven_db_execute'], "- 사용자가 riven에 등록한 DB를 직접 볼 수 있습니다: riven_db_connections로 데이터 소스를 확인하고, riven_db_browse(connection, schema?)·riven_db_describe(connection, table)로 구조를 파악한 뒤 riven_db_query(connection, sql)로 읽기 쿼리를 실행합니다. 데이터·스키마 변경은 riven_db_execute(connection, statements)만 쓰며, 사용자가 SQL을 보고 승인해야 실행됩니다."],
   [['riven_browser_open', 'riven_browser_state', 'riven_browser_read', 'riven_browser_click', 'riven_screenshot'], "- riven 브라우저를 직접 운전할 수 있습니다: riven_browser_open(url, new_tab?), riven_browser_state(), riven_browser_read(selector?, html?, outline?), riven_browser_click/fill/wait/scroll, riven_browser_go(action), riven_browser_tab(action, index?), riven_browser_logs(kind?), riven_screenshot(url?). 조작할 페이지는 riven_browser_read(outline=true)로 읽고, 거기 나온 @ref를 click/fill에 넘기면 셀렉터를 추측하지 않아도 됩니다. 콘솔 오류와 요청 실패는 riven_browser_logs로 봅니다. 열기·이동·클릭은 페이지 로드를 기다린 뒤 답합니다. 페이지는 쿠키·세션을 유지합니다."],
+  [['riven_schedule_add', 'riven_schedule_list'], "- 사용자가 부탁한 알림과 TODO는 Riven Float 공통 일정에 등록합니다. riven_schedule_add(title, afterMinutes? 또는 at?)로 한 건씩 저장하고 반환값을 확인하세요. at은 ISO 날짜·시간, afterMinutes는 지금부터 몇 분 뒤입니다. 기한 없는 할 일은 title만 지정하세요. 시간이나 대상이 모호한 알림은 먼저 물어보세요. riven_schedule_list(includeDone?)로 현재 시각과 일정을 확인합니다."],
   [['riven_note_write', 'riven_note_append', 'riven_note_read', 'riven_note_list', 'riven_doc_write'], "- 긴 결과(요약·계획·조사)는 대화에 쏟지 말고 riven_note_write(title, body, note?)로 메모에 남기세요(note 주면 갈아끼움). 이어쓰기 riven_note_append, 읽기 riven_note_read, 목록 riven_note_list. 문서로 저장소에 남길 땐 riven_doc_write(path, body)(.claude/docs 기준), 메모를 파일로는 riven_note_save_file."],
   [['riven_agents', 'riven_ask_agent', 'riven_ask_agents', 'riven_group_add_agent', 'riven_start_pipeline'], "- 다른 에이전트와 협업: riven_agents로 열린 동료(채팅·터미널의 Claude Code, Codex 등, cli 필드로 구분)를 확인하고, riven_ask_agent(agent, message)로 위임한 뒤 답을 받습니다. 다른 모델에게 검토·반론을 맡기면 서로의 결과를 교차 확인할 수 있습니다. 여러 명에 동시에는 riven_ask_agents(tasks=[{agent,message}…]). 새 동료는 riven_group_add_agent(group, name, persona?). 여러 단계를 순서대로 거칠 일은 riven_start_pipeline(name, task, stages=[{name, instruction}…])로 직렬 파이프라인을 돌립니다."]
 ]

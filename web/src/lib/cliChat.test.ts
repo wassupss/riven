@@ -11,6 +11,7 @@ import {
   withPending,
   type CliModel,
   buildTurns,
+  turnWindow,
   canSendQueued,
   lineDiff,
   toolCode,
@@ -441,4 +442,16 @@ describe('answers in the CLI transcript', () => {
     expect(before.blocks.map((b) => b.kind)).toEqual(['choice'])
     expect(first.blocks.some((b) => b.kind === 'choice')).toBe(false)
   })
+})
+
+it('builds only the requested history and can expand and return to the latest 50 turns', () => {
+  const items: CliItem[] = [{ kind: 'note', key: 'start', level: 'command', text: 'start' }]
+  for (let i = 0; i < 10000; i++) {
+    items.push({ kind: 'user', key: String(i), text: 'hi', command: null, images: 0 })
+  }
+  items.push({ kind: 'compact', key: 'end', trigger: 'manual', preTokens: 5000 })
+  const all = buildTurns(items)
+  for (const limit of [1, 50, 100, 10002, 50]) {
+    expect(turnWindow(items, [], limit)).toEqual({ total: all.length, turns: all.slice(-limit) })
+  }
 })

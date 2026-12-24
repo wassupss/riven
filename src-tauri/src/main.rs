@@ -12,6 +12,7 @@
 mod browser;
 mod commands;
 mod demo;
+#[cfg(target_os = "macos")]
 mod float;
 mod lifecycle;
 mod lsmigrate;
@@ -274,10 +275,6 @@ fn popout(app: &AppHandle, url: url::Url, features: tauri::webview::NewWindowFea
     .disable_drag_drop_handler()
     .theme(theme)
     .background_color(bg);
-  let bld = if float::owner(&label).is_some() {
-    bld.transparent(true).title("Riven Float").inner_size(490., 398.).min_inner_size(370., 270.)
-      .always_on_top(true).visible_on_all_workspaces(true)
-  } else { bld };
   // A transparent title bar shows the window's background, i.e. the theme.
   #[cfg(target_os = "macos")]
   let bld = bld.title_bar_style(tauri::TitleBarStyle::Transparent);
@@ -364,12 +361,6 @@ fn popout_event(w: &tauri::Window<Wry>, ev: &WindowEvent) {
   let label = w.label().to_string();
   match ev {
     WindowEvent::CloseRequested { api, .. } => {
-      if let Some(parent) = float::owner(&label) {
-        api.prevent_close();
-        // The opener owns both the workspace and its notification bubble.
-        commands::emit_ipc(w.app_handle(), parent, "float:event", serde_json::json!(["close"]));
-        return;
-      }
       // The browser views it carries go home before the window goes.
       #[cfg(target_os = "macos")]
       services::browser::on_host_closing(&label);
@@ -912,8 +903,6 @@ pub(crate) fn pop_theme(app: &AppHandle, color_hex: &str, mode: &str) {
   for (label, w) in app.webview_windows() {
     if label.starts_with("pop-") {
       let _ = w.set_theme(theme);
-      #[cfg(target_os = "macos")]
-      if float::mac::folded(&label) { continue; }
       let _ = w.set_background_color(Some(bg));
     }
   }
@@ -978,13 +967,6 @@ fn main() {
     .on_window_event(|w, ev| {
       let label = w.label();
       if let WindowEvent::Destroyed = ev {
-        #[cfg(target_os = "macos")]
-        if float::owner(label).is_some() { float::mac::forget(label); }
-        if lifecycle::main_label(label) {
-          if let Some(child) = w.app_handle().get_window(&format!("pop-{label}-float")) {
-            let _ = child.destroy();
-          }
-        }
         if label == "auth" {
           services::auth::closed();
         }
@@ -1066,7 +1048,7 @@ fn main() {
       #[cfg(target_os = "macos")]
       no_tracking_prevention();
       #[cfg(target_os = "macos")]
-      if !background() { float::mac::install(app.handle()); }
+      if !background() { float::install(app.handle()); }
       services::shell_env::start();
       services::mcp::init(app.handle());
       services::pty::init(app.handle());

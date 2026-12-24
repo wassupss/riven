@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useReducer } from 'react'
 import * as monaco from 'monaco-editor'
 import type { EditorPaneProps } from './EditorPane'
-import { languageForPath } from './EditorPane'
 import { computeHunks, type Hunk } from './diffLines'
 import { ensureLspInitialized } from '../lsp/client'
 import { useSession, pathOf } from '../state/session'
@@ -18,7 +17,7 @@ import {
   clearEditorSaver,
   setFocusRegion
 } from '../keybindings/focus'
-import { editorTheme } from './highlight'
+import { editorLanguage, editorTheme } from './highlight'
 import { useSettings, getSettings } from '../state/settings'
 import { useT, t as staticT } from '../i18n'
 import { Bot, ChevronLeft, ChevronRight, Check, Undo2 } from 'lucide-react'
@@ -301,7 +300,7 @@ export default function MonacoEditorPane({
     const rootWs = useSession.getState().activeWorkspace
     const root = rootWs ? pathOf(rootWs) : null
     const rel = root && f.path.startsWith(root) ? f.path.slice(root.length + 1) : f.path
-    const lang = languageForPath(f.path)
+    const lang = model.getLanguageId()
     let loc: string
     let code: string
     if (sel && !sel.isEmpty()) {
@@ -436,7 +435,7 @@ export default function MonacoEditorPane({
     const rev = file.revision ?? 0
     let model = monaco.editor.getModel(uri)
     if (!model) {
-      model = monaco.editor.createModel(file.content, languageForPath(file.path), uri)
+      model = monaco.editor.createModel(file.content, editorLanguage(file.path, file.content), uri)
       modelRev.set(key, rev)
       modelSaved.set(key, model.getAlternativeVersionId())
     } else if (rev > (modelRev.get(key) ?? -1)) {

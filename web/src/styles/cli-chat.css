@@ -77,7 +77,8 @@
 }
 .cli-chat-view {
   position: relative;
-  flex: 1 1 auto;
+  /* Transcript length must never compete with the response for height. */
+  flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -324,6 +325,44 @@
 .cli-chat-preview {
   max-width: none;
 }
+/* Keep the streaming preview and the saved reply on the same type scale. */
+.cli-chat-scroll .chat-assistant-text .md {
+  color: color-mix(in srgb, var(--fg) 90%, transparent);
+  font-size: calc(var(--text-md) + 1px);
+  line-height: 1.65;
+}
+.cli-chat-scroll .chat-assistant-text .md :is(h1, h2, h3, h4, h5, h6, th) {
+  color: var(--fg);
+  font-weight: 700;
+}
+.cli-chat-scroll .chat-assistant-text .md :is(h4, h5, h6) {
+  font-size: 1em;
+  margin-block: 0.8em 0.4em;
+}
+.cli-chat-scroll .chat-assistant-text .md > :is(h4, h5, h6):first-child {
+  margin-top: 0;
+}
+.cli-chat-scroll .chat-assistant-text .md strong,
+.cli-chat-scroll .chat-assistant-text .md li::marker {
+  color: color-mix(in srgb, var(--accent) 48%, var(--fg));
+  font-weight: 700;
+}
+.cli-chat-scroll .chat-assistant-text .md :not(pre) > code {
+  color: color-mix(in srgb, var(--accent-2) 70%, var(--fg));
+  background: color-mix(in srgb, var(--accent-2) 11%, transparent);
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.cli-chat-scroll .chat-assistant-text .md code {
+  font-size: 0.95em;
+}
+.cli-chat-scroll .chat-assistant-text .md pre .diff-add {
+  color: var(--git-added);
+}
+.cli-chat-scroll .chat-assistant-text .md pre .diff-remove {
+  color: var(--git-deleted);
+}
 .cli-chat-working {
   display: flex;
   align-items: center;
@@ -342,7 +381,8 @@
 }
 /* Keep the transcript and composer in view even with several work queues. */
 .cli-chat-strips {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
   max-height: clamp(28px, 25% - 38px, 168px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -840,6 +880,16 @@
   border: 1px solid var(--edge);
   border-radius: var(--radius-md);
 }
+.cli-chat-body > .cli-chat-composer {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+.cli-chat-composer > .chat-actions { flex: none; }
+.cli-chat-composer > [role="alert"] {
+  min-height: 0;
+  overflow: auto;
+  max-height: 12cqh;
+}
 /* A roomier writing area: the input starts taller and grows to about 14 lines. */
 .chat-composer.cli-chat-composer .chat-input {
   min-height: clamp(22px, 20cqh - 34px, 56px);
@@ -902,9 +952,10 @@
   animation: none;
 }
 .cli-response {
-  flex: 0 1 auto;
+  --response-height: min(76cqh, 620px, max(0px, 100cqh - 20px));
+  flex: none;
   min-height: 0;
-  max-height: min(76cqh, 620px);
+  max-height: var(--response-height);
   margin: 6px 12px 12px;
   overflow: auto;
   overscroll-behavior: contain;
@@ -917,7 +968,29 @@
 .cli-response :is(.cli-ask, .cli-chat-menu, .cli-chat-perm) {
   margin: 0;
   border-radius: var(--radius-xl);
+  display: flex;
+  flex-direction: column;
+  max-height: var(--response-height);
+  overflow-y: auto;
 }
+/* Scroll only the variable content. Keep the answer field and actions in
+   normal flow, including when typing makes a Send button appear. */
+.cli-response-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cli-response :is(.cli-ask, .cli-chat-menu, .cli-chat-perm) > :not(.cli-response-scroll) {
+  flex: none;
+}
+.cli-ask-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px;
+  margin: -2px;
+}
+.cli-ask-body > * { flex: none; }
 .cli-response :is(.cli-ask, .cli-chat-menu) {
   background: var(--bg-2);
   border-color: var(--border);
@@ -929,7 +1002,14 @@
 }
 .cli-response .cli-ask-foot { flex-wrap: wrap; }
 .cli-choice-hint { margin-inline: 6px; }
-.cli-response .cli-chat-plan, .cli-response .cli-chat-perm-input { max-height: 26cqh; }
+.cli-response .cli-chat-perm-input { max-height: none; }
+.cli-response .cli-chat-plan { max-height: 26cqh; }
+@container (max-height: 260px) {
+  .cli-response { margin-block: 3px; }
+  .cli-response .cli-ask { padding: 6px; gap: 5px; }
+  .cli-response .cli-choice-hint { display: none; }
+  .cli-chat-body.responding .cli-chat-strips { max-height: max(0px, 20cqh - 10px); }
+}
 .cli-choice-hint {
   color: var(--fg-dim);
   font-size: var(--text-xs);

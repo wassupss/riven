@@ -10071,12 +10071,3 @@ body.win-hidden *::after {
   body.win-hidden .status-wave rect,
   body.browser-active .status-wave rect { animation-play-state: paused; }
 }
-
-/* The popout shell also applies the theme inline when the main theme changes. */
-html.float-collapsed,
-html.float-collapsed body {
-  background: transparent !important;
-}
-.float-collapsed .personal-assistant {
-  display: none;
-}
