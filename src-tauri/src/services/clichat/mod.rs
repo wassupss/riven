@@ -280,6 +280,9 @@ struct Sess {
   typing: Arc<tokio::sync::Mutex<()>>,
   /// Lines Riven pasted in the current batch, up to (but not including) Enter.
   draft_lines: Option<usize>,
+  /// Claude can put a submitted prompt back into its own input after Esc.
+  claude_prompt: Option<ClaudePrompt>,
+  after_escape: Option<ClaudeReset>,
   /// When riven last interrupted a turn itself: Esc from the chat view, or a
   /// message pushed into a running turn ("send now").
   steered: Option<Instant>,
@@ -362,6 +365,8 @@ impl Sess {
       agents_polled: now,
       typing: Arc::new(tokio::sync::Mutex::new(())),
       draft_lines: None,
+      claude_prompt: None,
+      after_escape: None,
       steered: None,
       printed: None,
       unsent: None,
@@ -471,6 +476,7 @@ fn emit_state(s: &Sess) {
       "key": s.key, "kind": "state", "busy": s.busy, "compacting": s.compacting.is_some(), "waiting": s.waiting, "ready": s.ready,
       "blocked": s.blocked, "held": s.held, "screen": s.screen, "queue": s.queue.len(), "sessionId": s.session_id, "dead": s.dead, "terminal": s.terminal,
       "parked": s.parked, "mode": s.mode.clone().or_else(|| s.opts.permission_mode.clone()),
+      "codexSettings": s.codex.as_ref().map(|tr| &tr.settings),
       "model": s.opts.model, "background": s.background, "menu": s.menu, "plan": s.plan, "suggestion": s.suggestion,
       "restartPending": s.reconfigure || s.updated
     }),
@@ -492,6 +498,7 @@ fn end_compact(st: &mut Sess) -> bool {
 /// out, and whatever was waiting on it (cards, a queued prompt, the
 /// watchdogs) is let go. The caller sends the state.
 fn finish_turn(st: &mut Sess, reply: Option<String>, error: Option<String>, interrupted: bool) {
+  st.claude_prompt = None;
   emit_turn_done(st, reply, error, interrupted);
   st.busy = false;
   st.turn_open = false;
@@ -932,28 +939,29 @@ fn pump_transcript(st: &mut Sess) {
     // The rollout is known from SessionStart (or the resume); its lines go
     // through the translator into the same store.
     if st.tail.path.is_file() {
-      let chunk = st.tail.read();
+      let Ok(chunk) = st.tail.read_with(|offset, line| (offset, line)) else { return };
       let tr = st.codex.as_mut().expect("codex");
-      match chunk {
-        Ok(Chunk::Lines(lines)) => {
-          for l in lines {
-            for r in tr.translate(&l) {
-              st.store.ingest(&r);
-            }
-          }
-        }
-        Ok(Chunk::Restarted(lines)) => {
+      if matches!(&chunk, Chunk::Lines(lines) if lines.is_empty()) {
+        return;
+      }
+      let before = tr.settings.clone();
+      let lines = match chunk {
+        Chunk::Lines(lines) => lines,
+        Chunk::Restarted(lines) => {
           *tr = codex::Translator::default();
           st.store = Store::default();
-          for l in lines {
-            for r in tr.translate(&l) {
-              st.store.ingest(&r);
-            }
-          }
           st.sent.clear();
           st.fresh = true;
+          lines
         }
-        Err(_) => {}
+      };
+      for (offset, line) in lines {
+        for record in tr.translate_at(offset, &line) {
+          st.store.ingest(&record);
+        }
+      }
+      if before != tr.settings {
+        emit_state(st);
       }
     }
     return;
@@ -1019,6 +1027,9 @@ fn pump(st: &mut Sess) {
           st.turn_ended = Some(Instant::now());
         }
         let text = new.iter().any(|i| matches!(i, Item::Text { .. }));
+        if st.turn_open && (text || new.iter().any(|i| matches!(i, Item::Tool { .. }))) {
+          st.claude_prompt = None;
+        }
         // The streamed message is in: what the hook sends next is another one.
         if text && st.stream.landed(recent_texts(&new)) {
           st.preview = None;
@@ -1039,6 +1050,13 @@ fn pump(st: &mut Sess) {
     // it out to the transcript's text and clears it itself (cliChat.ts 'settle').
     if landed_text {
       st.reply_landed = true;
+      // Codex has no MessageDisplay hook to retire the screen preview.
+      // Never stitch the next screen tail onto a completed message or
+      // replay that message as live text when the pane reattaches.
+      if st.codex.is_some() {
+        st.preview = None;
+        st.rival = None;
+      }
       landed_now = true;
     }
     // A Stop came with a prompt still queued in the CLI. If that prompt runs
@@ -1134,7 +1152,19 @@ fn pump(st: &mut Sess) {
     if let (true, Some(m)) = (codex, menu.as_mut()) {
       preview::two_columns(m);
     }
-    let ready = boxed && blocked.is_none();
+    // Esc returns before Claude redraws its input. Do not release the next
+    // message (or expose the restored text as a suggestion) until it is clean.
+    if boxed && blocked.is_none() && !st.terminal && st.perms.is_empty() {
+      if let Some(reset) = &mut st.after_escape {
+        match reset.check(screen) {
+          ResetAction::Wait => {}
+          ResetAction::Clear(keys) => crate::services::pty::write(st.key.clone(), keys),
+          ResetAction::Free => st.after_escape = None,
+          ResetAction::Held => blocked = Some("claudeDraft"),
+        }
+      }
+    }
+    let ready = boxed && blocked.is_none() && st.after_escape.is_none();
     // RIVEN_DEBUG_SCREEN=1: the lines this was decided on, whenever it
     // changes. What a pane stuck in the field was showing could not be told
     // afterwards (2026-12-08); this says it.
@@ -1203,7 +1233,7 @@ fn pump(st: &mut Sess) {
   // version that draws it another way). Codex's has been measured on every
   // screen it has: once seen, a message waits for it to be free. Typing into
   // one of its lists picks from the list.
-  let blind = st.blocked.is_none() && st.started.elapsed() > READY_TIMEOUT && !(st.codex.is_some() && st.box_seen);
+  let blind = st.after_escape.is_none() && st.blocked.is_none() && st.started.elapsed() > READY_TIMEOUT && !(st.codex.is_some() && st.box_seen);
   if !st.queue.is_empty() && (st.ready || blind) {
     for m in std::mem::take(&mut st.queue) {
       type_message(st, m);
@@ -1349,6 +1379,9 @@ fn same_copy(a: &str, b: &str) -> bool {
 
 fn set_preview(st: &mut Sess, text: Option<String>) {
   if st.preview != text {
+    if st.turn_open && text.as_deref().is_some_and(|t| !t.is_empty()) {
+      st.claude_prompt = None;
+    }
     st.preview = text.clone();
     emit(&st.label, json!({ "key": st.key, "kind": "preview", "text": text }));
   }
@@ -1398,6 +1431,65 @@ fn message_head(text: &str) -> String {
   text.trim().lines().next().unwrap_or("").trim().chars().take(24).collect()
 }
 
+struct ClaudePrompt {
+  head: String,
+  lines: usize,
+  images: bool,
+}
+
+impl ClaudePrompt {
+  fn new(m: &Outgoing) -> Self {
+    Self {
+      head: m.text.trim().lines().next().unwrap_or("").trim().chars().take(512).collect(),
+      lines: m.text.bytes().filter(|&b| b == b'\n').count() + 1,
+      images: !m.images.is_empty(),
+    }
+  }
+
+  fn matches(&self, input: &str) -> bool {
+    let input = input.trim();
+    (!input.is_empty() && (self.head == input || (input.len() >= 24 && self.head.starts_with(input))))
+      || (self.images && input.starts_with("[Image #"))
+      || ((self.lines > 1 || self.head.len() >= 500) && input.starts_with("[Pasted text"))
+  }
+}
+
+struct ClaudeReset {
+  prompt: ClaudePrompt,
+  since: Instant,
+  attempts: u8,
+}
+
+#[derive(Debug, PartialEq)]
+enum ResetAction {
+  Wait,
+  Clear(String),
+  Free,
+  Held,
+}
+
+impl ClaudeReset {
+  fn check(&mut self, screen: &str) -> ResetAction {
+    // The old empty box often survives the first redraw. The regular pump
+    // checks again, without spawning a timer or writing into a dialog.
+    if self.since.elapsed() < TICK_BUSY * 2 || preview::interrupting(screen) {
+      return ResetAction::Wait;
+    }
+    let Some(input) = preview::input_text(screen) else { return ResetAction::Free };
+    if !self.prompt.matches(&input) || self.attempts >= 2 {
+      return ResetAction::Held;
+    }
+    self.attempts += if self.prompt.lines > 64 { 2 } else { 1 };
+    self.since = Instant::now();
+    // Ctrl+E moves to the end even when the restored cursor is at column 0.
+    ResetAction::Clear(format!("\x05{}", clear_paste(self.prompt.lines)))
+  }
+}
+
+fn clear_paste(lines: usize) -> String {
+  if lines > 64 { "\x03".to_string() } else { "\x15".repeat(lines * 2 - 1) }
+}
+
 fn type_message(st: &mut Sess, m: Outgoing) {
   let (writes, command) = message_writes(&m);
   if writes.is_empty() {
@@ -1407,6 +1499,9 @@ fn type_message(st: &mut Sess, m: Outgoing) {
   let bytes: usize = writes.iter().map(String::len).sum();
   let settle = PASTE_SETTLE + Duration::from_millis((bytes as u64 / 100).min(1500));
   if !command {
+    if st.codex.is_none() && !st.terminal {
+      st.claude_prompt = Some(ClaudePrompt::new(&m));
+    }
     st.unsent = Some((Instant::now() + settle, message_head(&m.text), 0, m.text.replace("\r\n", "\n").chars().count()));
   }
   if command && st.codex.is_some() {
@@ -1545,8 +1640,14 @@ pub fn interrupt(key: &str) {
   if can_write && lines > 0 && !st.terminal {
     // Ctrl+U clears to line start, then removes a newline on the next press.
     // Large pastes are folded by the CLI. Ctrl+C clears the whole draft.
-    let clear = if lines > 64 { "\x03".to_string() } else { "\x15".repeat(lines * 2 - 1) };
-    crate::services::pty::write(key.to_string(), clear);
+    crate::services::pty::write(key.to_string(), clear_paste(lines));
+  }
+  if can_write && running && !st.terminal && !st.waiting && st.perms.is_empty() && st.compacting.is_none() {
+    if let Some(prompt) = st.claude_prompt.take() {
+      st.after_escape = Some(ClaudeReset { prompt, since: Instant::now(), attempts: 0 });
+      st.ready = false;
+      st.suggestion = None;
+    }
   }
   if can_write && (running || st.waiting || !st.perms.is_empty() || st.compacting.is_some()) {
     crate::services::pty::write(key.to_string(), "\x1b".into());
@@ -1566,6 +1667,7 @@ pub fn interrupt(key: &str) {
   if running {
     st.steered = Some(Instant::now());
   }
+  st.claude_prompt = None;
   st.stream.clear();
   st.last_active = Instant::now();
   // The preview is left for the page to draw out and clear (see 'settle').
@@ -1691,6 +1793,10 @@ pub fn set_terminal(key: &str, on: bool) {
   st.terminal = on;
   st.last_active = Instant::now();
   if on {
+    // Once edited by hand, even a matching prefix is not safe to erase.
+    if let Some(reset) = &mut st.after_escape {
+      reset.attempts = 2;
+    }
     // Going to the terminal view means answering in the CLI's own dialog from now
     // on. Any question or permission still waiting on the chat view goes back to
     // the CLI (the hook says nothing), and its card drops: a card left up for a
@@ -1735,7 +1841,18 @@ pub fn answer_question(key: &str, id: &str, answers: Option<Map<String, Value>>)
 
 /// An image of a user message, for its thumbnail.
 pub fn image(key: &str, uuid: &str, index: usize) -> Option<String> {
-  let path = get(key).map(|s| lock(&s).tail.path.clone())?;
+  let (path, record) = {
+    let session = get(key)?;
+    let st = lock(&session);
+    let record = match &st.codex {
+      Some(tr) => Some(*tr.image_records.get(uuid)?),
+      None => None,
+    };
+    (st.tail.path.clone(), record)
+  };
+  if let Some(record) = record {
+    return codex::image_at(&path, record, index);
+  }
   if !transcript::is_uuid(uuid) {
     return None;
   }
@@ -1891,6 +2008,8 @@ fn session_hook(s: &Arc<Mutex<Sess>>, pane: &str, event: &str, body: &str) -> (u
       emit_state(&st);
     }
     // A subagent's prompt is not the pane's turn.
+    // A submit hook can cross the Esc that cancelled this exact paste.
+    "UserPromptSubmit" if !sub && st.after_escape.is_some() && !st.terminal => {}
     "UserPromptSubmit" if !sub => {
       // A message sent while a reply streams: that reply stays on screen, its
       // preview and landed state with it (the page settles it). A new turn starts clean.

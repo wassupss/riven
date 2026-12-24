@@ -8,7 +8,7 @@
 // turns: a user message, then everything the agent did for it.
 
 export type CliItem =
-  | { kind: 'user'; key: string; text: string; command: string | null; images: number }
+  | { kind: 'user'; key: string; text: string; command: string | null; images: number; previews?: string[] }
   | { kind: 'text'; key: string; msgId: string; text: string }
   | { kind: 'thinking'; key: string; text: string }
   | { kind: 'tool'; key: string; toolId: string; name: string; input: unknown }
@@ -57,6 +57,8 @@ export interface CliState {
   mode?: string | null
   /** The model the process was started with (null: the account default). */
   model?: string | null
+  /** Resolved rollout values for display only. Never pass these as restart flags. */
+  codexSettings?: { model: string; effort?: string | null; sandbox?: string | null; approval?: string | null } | null
   /** Background agents/shells from live transcript events and Stop snapshots. */
   background?: { id: string; type?: string; task_type?: string; status?: string; description?: string }[]
   /** A numbered TUI menu on screen, drawn as a card. */
@@ -98,6 +100,11 @@ export interface AgentProgress {
   done: boolean
 }
 
+export interface SentDraft {
+  raw: string
+  atts: Attachment[]
+}
+
 export type CliEvent = { key: string } & (
   | { kind: 'items'; reset: boolean; items: CliItem[] }
   | ({ kind: 'state' } & CliState)
@@ -110,7 +117,7 @@ export type CliEvent = { key: string } & (
   | { kind: 'meta'; title: string | null }
   | { kind: 'exit'; code: number }
   // The page's own: a message handed to the CLI, shown at once (see CliModel.pending).
-  | { kind: 'sent'; id: string; text: string }
+  | { kind: 'sent'; id: string; text: string; previews?: string[]; draft?: SentDraft }
   // A turn ended (Stop hook, interrupt, the CLI exiting mid-turn): what it
   // answered, for whoever asked (state/cliChats).
   | { key: string; kind: 'settle' }
@@ -118,6 +125,8 @@ export type CliEvent = { key: string } & (
 )
 
 export interface CliModel {
+  /** Only the local Claude prompt, and only until the first reply or tool. */
+  recoverable?: SentDraft
   activityStart: number
   liveModel: string | null
   items: CliItem[]
@@ -135,7 +144,7 @@ export interface CliModel {
    * take the prompt and write its record before the transcript shows it,
    * which is most of a second; the message is drawn from here meanwhile.
    */
-  pending: { id: string; text: string }[]
+  pending: { id: string; text: string; previews?: string[] }[]
 }
 
 const squash = (s: string): string => s.replace(/\s+/g, ' ').trim()
@@ -144,7 +153,7 @@ const sameText = (a: string, b: string): boolean => squash(a) === squash(b)
 /** The transcript's items with the messages still on their way drawn after them. */
 export function withPending(m: CliModel): CliItem[] {
   if (!m.pending.length) return m.items
-  return [...m.items, ...m.pending.map((p): CliItem => ({ kind: 'user', key: `pending:${p.id}`, text: p.text, command: null, images: 0 }))]
+  return [...m.items, ...m.pending.map((p): CliItem => ({ kind: 'user', key: `pending:${p.id}`, text: p.text, command: null, images: p.previews?.length ?? 0, previews: p.previews }))]
 }
 
 export const initialModel = (): CliModel => ({
@@ -191,6 +200,9 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
       const seen = new Set(m.items.map((i) => i.key))
       const fresh = e.items.filter((i) => !seen.has(i.key))
       if (!fresh.length) return m
+      if (m.recoverable && fresh.some((i) => i.kind === 'text' || i.kind === 'tool')) {
+        m = { ...m, recoverable: undefined }
+      }
       const items = [...m.items, ...fresh]
       // Only new replies identify the current process. Resumed history may
       // belong to an earlier model, even within the same conversation.
@@ -200,6 +212,11 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
       const landed = fresh.filter((i) => i.kind === 'user').length
       if (landed && m.pending.length) m = { ...m, pending: m.pending.slice(landed) }
       if (m.preview == null) return { ...m, items }
+      // Codex can flush usage and duration separately, while the preview is
+      // still catching up. Neither record starts a new assistant message.
+      if (m.state.codexSettings && fresh.every((i) => i.kind === 'usage' || i.kind === 'turnEnd')) {
+        return { ...m, items }
+      }
       // The reply on screen is the preview. Its transcript copy lands now: keep the
       // preview until it has been drawn out (LivePreview), and hide the copy until
       // then, so the answer never vanishes and is never shown twice. A batch that
@@ -217,7 +234,11 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
         // The next message is in already (one the CLI had queued): the preview is drawn at
         // the end of the last turn, which is now that message's, so the reply goes in whole
         // where it belongs instead of being drawn out under a message it does not answer.
-        if (fresh.slice(lead).some((i) => i.kind === 'user')) return { ...m, items, preview: null, previewHides: [] }
+        // Codex can flush a commentary and its tools together. The preview
+        // lives below the tools, so retire it and show the original in place.
+        if (fresh.slice(lead).some((i) => i.kind === 'user' || (m.state.codexSettings && i.kind === 'tool'))) {
+          return { ...m, items, preview: null, previewHides: [] }
+        }
         const reply = replyOf(items.slice(0, m.items.length + lead))
         return { ...m, items, preview: reply.text, previewHides: reply.keys }
       }
@@ -247,18 +268,22 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
     case 'settle':
       return { ...m, preview: null, previewHides: [] }
     case 'sent':
+      // An automatic handoff can beat the last animation frame. Leave the
+      // completed answer in its own turn, above the newly sent message.
+      if (!m.state.busy && m.previewHides.length) m = { ...m, preview: null, previewHides: [] }
       // What a slash command printed (/status) is about the moment it ran:
       // once the conversation moves on it goes, or it came back after the
       // next answer looking like the state of things now.
       return {
         ...m,
-        pending: [...m.pending, { id: e.id, text: e.text }],
+        recoverable: e.draft,
+        pending: [...m.pending, { id: e.id, text: e.text, previews: e.previews }],
         notices: m.notices.some((n) => n.level === 'output' || n.level === 'quiet') ? m.notices.filter((n) => n.level !== 'output' && n.level !== 'quiet') : m.notices
       }
     case 'preview':
       if (m.preview === e.text) return m
       // A new streamed message: whatever the old one left hidden goes back in order.
-      return { ...m, preview: e.text, previewHides: [] }
+      return { ...m, preview: e.text, previewHides: [], recoverable: e.text ? undefined : m.recoverable }
     case 'permission':
       if (m.permissions.some((p) => p.id === e.id)) return m
       return { ...m, permissions: [...m.permissions, { id: e.id, tool: e.tool ?? '?', input: e.input }] }
@@ -281,10 +306,10 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
     case 'meta':
       return m.title === e.title ? m : { ...m, title: e.title }
     case 'exit':
-      return { ...m, state: { ...m.state, busy: false, dead: true }, preview: null, permissions: [], questions: [], pending: [] }
+      return { ...m, recoverable: undefined, state: { ...m.state, busy: false, dead: true }, preview: null, permissions: [], questions: [], pending: [] }
     // The turn is over: a message that has not landed by now will not.
     case 'turnDone':
-      return m.pending.length ? { ...m, pending: [] } : m
+      return m.pending.length || m.recoverable ? { ...m, pending: [], recoverable: undefined } : m
   }
 }
 
@@ -670,7 +695,7 @@ export function questionAnswers(
  */
 export function canSendQueued(s: CliState): boolean {
   if (s.dead || s.busy || s.waiting || s.menu || s.blocked || s.terminal) return false
-  return s.ready || !!s.parked
+  return !!s.parked || (s.ready && !s.held && !s.queue)
 }
 
 // ---- tool code ---------------------------------------------------------------

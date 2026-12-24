@@ -153,6 +153,37 @@ pub fn command_line(real: Option<&str>, start: &Start, model: Option<&str>, mode
 
 // ---- the rollout -------------------------------------------------------------------
 
+/// Resolved by Codex after applying its profile and project preferences.
+/// Kept separate from launch overrides so reading it never pins a default.
+#[derive(Default, Clone, PartialEq, serde::Serialize)]
+pub struct RuntimeSettings {
+  model: String,
+  effort: Option<String>,
+  sandbox: Option<String>,
+  approval: Option<String>,
+}
+
+impl RuntimeSettings {
+  fn update(&mut self, settings: &Value) {
+    let field = |key: &str| settings.get(key).and_then(Value::as_str).filter(|s| !s.is_empty());
+    if let Some(model) = field("model") {
+      if model != self.model {
+        self.model = model.to_owned();
+        self.effort = None;
+      }
+    }
+    if settings.get("effort").is_some() || settings.get("reasoning_effort").is_some() {
+      self.effort = field("effort").or_else(|| field("reasoning_effort")).map(str::to_owned);
+    }
+    if let Some(sandbox) = settings.pointer("/sandbox_policy/type").and_then(Value::as_str) {
+      self.sandbox = Some(sandbox.to_owned());
+    }
+    if let Some(approval) = field("approval_policy") {
+      self.approval = Some(approval.to_owned());
+    }
+  }
+}
+
 /// Turns rollout lines into transcript records (the shape Store reads).
 /// Records are chained in file order; ids come from the line number, so a
 /// re-read of the same file gives the same keys.
@@ -160,7 +191,9 @@ pub fn command_line(real: Option<&str>, start: &Start, model: Option<&str>, mode
 pub struct Translator {
   line: u64,
   last: Option<String>,
-  model: String,
+  pub settings: RuntimeSettings,
+  // Only positions, never the base64 payloads. Rebuilt on resume/truncation.
+  pub image_records: std::collections::HashMap<String, (u64, usize)>,
   titled: bool,
   /// Calls that only poll a command still running (`wait`, an empty
   /// write_stdin): not shown, and what they return is that command's output.
@@ -193,18 +226,42 @@ fn image_wrapper(content: &[Value], i: usize) -> bool {
   (t.starts_with("<image name=[Image #") && t.ends_with('>') && is_image(Some(i + 1))) || (t == "</image>" && is_image(i.checked_sub(1)))
 }
 
+fn provenance(p: &Value, index: usize) -> Option<&str> {
+  p.pointer("/internal_chat_message_metadata_passthrough/content_item_metadata")?.get(index)?.pointer("/provenance/type")?.as_str()
+}
+
+/// The same user-only indexing as user_parts. Do not open file paths or
+/// network URLs embedded in a message.
+pub fn image_at(path: &std::path::Path, (offset, size): (u64, usize), index: usize) -> Option<String> {
+  use std::io::{Read, Seek, SeekFrom};
+  let mut file = std::fs::File::open(path).ok()?;
+  file.seek(SeekFrom::Start(offset)).ok()?;
+  let mut bytes = vec![0; size];
+  file.read_exact(&mut bytes).ok()?;
+  let mut record: Value = serde_json::from_slice(&bytes).ok()?;
+  let p = record.get_mut("payload")?;
+  if p["type"] != "message" || p["role"] != "user" {
+    return None;
+  }
+  let (at, _) = p["content"].as_array()?.iter().enumerate()
+    .filter(|(i, part)| part["type"] == "input_image" && provenance(p, *i).is_none_or(|who| who == "user"))
+    .nth(index)?;
+  let Value::String(url) = p["content"][at].get_mut("image_url")?.take() else { return None };
+  let (mime, data) = url.split_once(";base64,")?;
+  (matches!(mime, "data:image/png" | "data:image/jpeg" | "data:image/webp" | "data:image/gif") && !data.is_empty()).then_some(url)
+}
+
 /// What the person sent in a user message: its text and how many images.
 /// None when none of it is theirs. 0.172 says who wrote each part; without
 /// that, a message that begins as injected context is taken for one.
 pub(crate) fn user_parts(p: &Value) -> Option<(String, usize)> {
   let content = p.get("content").and_then(Value::as_array)?;
-  let meta = p.pointer("/internal_chat_message_metadata_passthrough/content_item_metadata").and_then(Value::as_array);
   let mut texts: Vec<&str> = Vec::new();
   let mut images = 0;
   for (i, c) in content.iter().enumerate() {
     // Who wrote this part, when the rollout says (it can say for some parts
     // and not for others: each part is judged on what is known of it).
-    let who = meta.and_then(|m| m.get(i)).and_then(|m| m.pointer("/provenance/type")).and_then(Value::as_str);
+    let who = provenance(p, i);
     if who.is_some_and(|w| w != "user") {
       continue;
     }
@@ -521,29 +578,28 @@ impl Translator {
   }
 
   /// One rollout line in, zero or more transcript lines out.
+  #[cfg(test)]
   pub fn translate(&mut self, line: &str) -> Vec<String> {
+    self.translate_at(0, line)
+  }
+
+  pub fn translate_at(&mut self, offset: u64, line: &str) -> Vec<String> {
     self.line += 1;
     let Ok(v) = serde_json::from_str::<Value>(line) else { return Vec::new() };
-    let p = v.get("payload").cloned().unwrap_or(Value::Null);
+    let p = &v["payload"];
     let ty = v.get("type").and_then(Value::as_str).unwrap_or("");
     let pty = p.get("type").and_then(Value::as_str).unwrap_or("");
     let mut out = Vec::new();
     match (ty, pty) {
-      ("turn_context", _) => {
-        if let Some(m) = p.get("model").and_then(Value::as_str) {
-          self.model = m.to_string();
-        }
-      }
-      ("event_msg", "thread_settings_applied") => {
-        if let Some(m) = p.pointer("/thread_settings/model").and_then(Value::as_str) {
-          self.model = m.to_string();
-        }
-      }
+      ("turn_context", _) => self.settings.update(p),
+      ("event_msg", "thread_settings_applied") => self.settings.update(&p["thread_settings"]),
       ("response_item", "message") => {
         let role = p.get("role").and_then(Value::as_str).unwrap_or("");
-        let content = p.get("content").cloned().unwrap_or(Value::Null);
         if role == "user" {
-          let Some((text, images)) = user_parts(&p) else { return out };
+          let Some((text, images)) = user_parts(p) else { return out };
+          if images > 0 {
+            self.image_records.insert(self.id(), (offset, line.len()));
+          }
           let mut blocks = vec![json!({ "type": "text", "text": text })];
           blocks.extend((0..images).map(|_| json!({ "type": "image" })));
           // Codex names a conversation by its first message (no AI title).
@@ -556,7 +612,7 @@ impl Translator {
           }
           out.push(self.rec(json!({ "type": "user", "message": { "role": "user", "content": blocks } })));
         } else if role == "assistant" {
-          let text = content_text(&content, &["output_text"]);
+          let text = content_text(&p["content"], &["output_text"]);
           if !text.trim().is_empty() {
             let id = p.get("id").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| self.id());
             out.push(self.rec(json!({ "type": "assistant", "message": { "id": id, "content": [{ "type": "text", "text": text }] } })));
@@ -636,7 +692,7 @@ impl Translator {
           "cache_creation_input_tokens": n("cache_write_input_tokens"),
           "output_tokens": n("output_tokens")
         });
-        out.push(self.rec(json!({ "type": "assistant", "message": { "id": id, "model": self.model, "content": [], "usage": usage } })));
+        out.push(self.rec(json!({ "type": "assistant", "message": { "id": id, "model": self.settings.model, "content": [], "usage": usage } })));
       }
       ("event_msg", "task_complete") => {
         self.polls.clear();
@@ -748,7 +804,6 @@ fn key_hints(l: &str) -> bool {
 
 pub fn bottom(screen: &str) -> Bottom {
   let lines: Vec<&str> = screen.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
-  let from = lines.len().saturating_sub(4);
   // At the left edge, where the input line is drawn. An indented "› " is the
   // marker of a list's selected row (the Agent command center: "  › ○ Untitled
   // task"), and taking that for the input line had a message typed into the
@@ -760,10 +815,13 @@ pub fn bottom(screen: &str) -> Bottom {
   else {
     return Bottom::Away;
   };
-  if lines[from..].iter().any(|l| option_row(l)) {
+  // Numbered rows above the input belong to the reply. A short footer
+  // used to put its last list item in the four-row menu check, leaving
+  // the input marked Away forever and blocking the composer's queue.
+  let under = &lines[at + 1..];
+  if under.iter().any(|l| option_row(l)) {
     return Bottom::Away;
   }
-  let under = &lines[at + 1..];
   // "? / esc close" (the shortcuts sheet) has the words of the idle hint in it.
   if under.iter().any(|l| l.contains(IDLE_HINT)) && !under.iter().any(|l| key_hints(l)) {
     return Bottom::Free;
@@ -941,6 +999,33 @@ pub fn command_output(text: &str, cmd: &str, before: &EchoMark) -> Option<String
   (!text.is_empty()).then_some(text)
 }
 
+// Codex can leave a separate working indicator below a growing reply.
+// Strip only the status footer, before locating the last message bullet.
+fn reply_rows(screen: &str) -> Option<Vec<&str>> {
+  let mut lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+  let input = lines.iter().rposition(|line| line.starts_with(PROMPT) && !option_row(line))?;
+  lines.truncate(input);
+  while lines.last().is_some_and(|line| {
+    let row = line.trim();
+    row.is_empty() || row == "• Working" || row.starts_with("• Working (") || row.ends_with("esc to interrupt)")
+  }) {
+    lines.pop();
+  }
+  if let Some(prompt) = lines.iter().rposition(|line| line.starts_with(PROMPT)) {
+    lines.drain(..=prompt);
+  }
+  Some(lines)
+}
+
+fn tool_summary(line: &str) -> bool {
+  line.split(['▸', '▾', '‣', '▶', '▼', '▹', '▷']).skip(1).any(|after| {
+    let mut words = after.split_whitespace();
+    words.next().is_some_and(|n| n.parse::<u32>().is_ok())
+      && words.next() == Some("tool")
+      && matches!(words.next(), Some("call" | "calls"))
+  })
+}
+
 /// The lower part of a reply whose first line has run off the top of the
 /// screen: the indented lines under the prompt Codex keeps on the top row,
 /// down to where the reply ends. None when the reply's "• " line is still
@@ -952,12 +1037,12 @@ pub fn command_output(text: &str, cmd: &str, before: &EchoMark) -> Option<String
 /// held), so once its first line is gone there is no place left to read the
 /// whole of it from.
 pub fn extract_tail(screen: &str) -> Option<Vec<String>> {
-  let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
-  let input = (0..lines.len()).rev().find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]))?;
-  let region = &lines[..input];
-  let start = region.iter().rposition(|l| l.starts_with(PROMPT)).map(|i| i + 1).unwrap_or(0);
+  let turn = reply_rows(screen)?;
   let mut out: Vec<String> = Vec::new();
-  for l in &region[start..] {
+  for l in &turn {
+    if tool_summary(l) {
+      return None;
+    }
     let indent = l.len() - l.trim_start().len();
     if !l.trim().is_empty() && (indent < 2 || l.trim_start().starts_with('└')) {
       // A "• " line under the prompt: the reply starts on the screen, or
@@ -1003,12 +1088,13 @@ fn is_tool_line(rest: &str) -> bool {
 /// The reply being streamed: the last "• " block of this turn that is not a
 /// tool line, above the input line. None when unsure.
 pub fn extract(screen: &str) -> Option<String> {
-  let lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
-  let input = (0..lines.len()).rev().find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]))?;
-  let region = &lines[..input];
-  let start = region.iter().rposition(|l| l.starts_with(PROMPT)).map(|i| i + 1).unwrap_or(0);
-  let turn = &region[start..];
+  let turn = reply_rows(screen)?;
   let b = turn.iter().rposition(|l| l.starts_with('•'))?;
+  // A compact tool row belongs to the preceding commentary. Its wrapped
+  // command is indented exactly like a continuation of the assistant text.
+  if turn[b..].iter().any(|line| tool_summary(line)) {
+    return None;
+  }
   let rest = turn[b].trim_start_matches('•').trim_start();
   if is_tool_line(rest) {
     return None;
@@ -1054,6 +1140,21 @@ fn is_clock(s: &str) -> bool {
 mod tests {
   use super::*;
   use crate::services::clichat::transcript::{Item, Store};
+
+  #[test]
+  fn runtime_settings_are_available_before_usage_and_follow_model_changes() {
+    let mut tr = Translator::default();
+    tr.translate(r#"{"type":"turn_context","payload":{"model":"gpt-6.3-astra","effort":"medium","sandbox_policy":{"type":"workspace-write"},"approval_policy":"on-request"}}"#);
+    assert_eq!(tr.settings.model, "gpt-6.3-astra");
+    assert_eq!(tr.settings.effort.as_deref(), Some("medium"));
+    assert_eq!(tr.settings.sandbox.as_deref(), Some("workspace-write"));
+    assert_eq!(tr.settings.approval.as_deref(), Some("on-request"));
+    tr.translate(r#"{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"model":"other","reasoning_effort":"high"}}}"#);
+    assert_eq!(tr.settings.model, "other");
+    assert_eq!(tr.settings.effort.as_deref(), Some("high"));
+    tr.translate(r#"{"type":"turn_context","payload":{"model":"third"}}"#);
+    assert!(tr.settings.effort.is_none());
+  }
 
   // Hand-written in the shape 0.158 writes (fields trimmed to the ones read;
   // the text is made up).
@@ -1306,6 +1407,18 @@ mod tests {
   }
 
   #[test]
+  fn numbered_reply_does_not_hold_the_next_message() {
+    let answer = "• 1. 첫 항목\n  2. 두 번째 항목\n  3. 마지막 항목";
+    for hint in ["  ← for agents · ? for shortcuts", ""] {
+      assert_eq!(bottom(&under(&format!("{answer}\n\n› Ask Codex to do anything"), hint)), Bottom::Free);
+    }
+    assert_eq!(bottom(&under(&format!("{answer}\n\n› draft"), "")), Bottom::Held);
+    assert_eq!(bottom(ASKING), Bottom::Away);
+    assert_eq!(bottom(HOOKS), Bottom::Away);
+    assert_eq!(bottom("› Ask Codex to do anything\n  1. Allow\n  2. Cancel"), Bottom::Away);
+  }
+
+  #[test]
   fn the_bottom_of_the_screen() {
     use Bottom::*;
     // Free: the idle hint under the input line, with or without the warnings
@@ -1349,6 +1462,22 @@ mod tests {
     let locked = "› hi\n\n• one\n\n  🔒  This conversation is open in another app\n      Close it there and press R to continue here.\n\n   r retry   f fork   ←/esc command center   ⌃c/q exit   ⌃t transcript";
     assert_eq!(bottom(locked), Away);
     assert_eq!(blocked(locked), Some("locked"));
+  }
+
+  #[test]
+  fn compact_tools_are_not_streamed_as_prose() {
+    let screen = |body: &str| format!("› 확인해줘\n\n{body}\n\n› Ask Codex to do anything\n  ? for shortcuts");
+    let tools = "  ▸ 6 tool calls · Ran cd project && sed -n\n  244,310p TurnView.tsx";
+    assert_eq!(extract(&screen(&format!("• 원인을 확인하겠습니다.\n{tools}"))), None);
+    assert_eq!(extract(&screen("• 확인합니다. ▸ 1 tool call · Ran pwd")), None);
+    assert_eq!(extract_tail(&screen(tools)), None);
+    let working = "• Working (3s • esc to interrupt)";
+    for reply in ["수정", "수정 중입니다.", "수정 중입니다.\n  두 번째 줄입니다."] {
+      let frame = screen(&format!("• 원인을 확인하겠습니다.\n{tools}\n\n• {reply}\n\n{working}"));
+      assert_eq!(extract(&frame), Some(reply.replace("\n  ", "\n")));
+    }
+    assert_eq!(extract(&screen("• 6 tool calls are available.")).as_deref(), Some("6 tool calls are available."));
+    assert_eq!(extract_tail(&screen(&format!("  앞줄\n  다음줄\n{working}"))).unwrap(), ["앞줄", "다음줄"]);
   }
 
   #[test]

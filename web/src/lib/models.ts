@@ -30,6 +30,13 @@ export function codexModelLabel(value: string): string {
   return codexLabels.get(value) ?? value
 }
 
+/** The live model can arrive before the account catalog, or be absent from it. */
+export function codexRuntimeLabel(id: string, effort?: string | null): string {
+  const name = codexLabels.get(id) ?? id.replace(/^gpt-([0-9.]+)-([a-z])/, (_, version, first) =>
+    `GPT-${version}-${first.toUpperCase()}`)
+  return effort ? `${name} · ${effort}` : name
+}
+
 export function modelsFor(cli: Cli | string | null | undefined): string[] {
   return cli === 'codex' ? codexModels : CLAUDE_MODELS
 }

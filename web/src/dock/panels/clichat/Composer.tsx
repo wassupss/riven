@@ -51,6 +51,8 @@ export interface ComposerHandle {
   append: (text: string) => void
   /** Put a message back to change it (a queued one being edited). */
   load: (text: string, atts: Attachment[]) => void
+  /** On Esc keep any newer draft. Typing replaces a restored prompt. */
+  restore: (text: string, atts: Attachment[]) => void
   /** Files dropped anywhere on the pane. */
   drop: (e: React.DragEvent) => void
 }
@@ -119,6 +121,14 @@ const Composer = forwardRef<
         setText(text)
         put(list)
         inputRef.current?.focus()
+      },
+      restore: (text: string, list: Attachment[]) => {
+        const el = inputRef.current
+        if (!el || el.value || attsRef.current.length || composing.current) return
+        setText(text)
+        put(list)
+        el.focus({ preventScroll: true })
+        el.select()
       },
       drop: (e: React.DragEvent) => onDrop(e)
     }),

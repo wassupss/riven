@@ -1,5 +1,5 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
-import { Ban, CheckCircle2, ChevronDown, Clock, FileText, Forward, Wrench, XCircle } from 'lucide-react'
+import { Ban, CheckCircle2, ChevronDown, Clock, FileText, Forward, ImageOff, Wrench, XCircle } from 'lucide-react'
 import { StatusIcon } from '@/components/ui/status-icon'
 import Markdown from '../../../components/Markdown'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -41,36 +41,40 @@ const TOOL_LABEL: Record<ToolOutcome, string> = {
 // One turn of a CLI chat: the person's message (text, file chips, image
 // thumbnails) and everything the agent did for it.
 
-// Thumbnails are read from the transcript on demand and kept for the page's
-// life: the item list never carries image bytes.
-const thumbs = new Map<string, Promise<string | null>>()
-function thumb(chatKey: string, uuid: string, i: number): Promise<string | null> {
-  const k = `${uuid}:${i}`
-  let p = thumbs.get(k)
-  if (!p) {
-    p = window.api.cliChat.image(chatKey, uuid, i).catch(() => null)
-    thumbs.set(k, p)
-  }
-  return p
-}
-
-function Thumb({ chatKey, uuid, index }: { chatKey: string; uuid: string; index: number }): JSX.Element {
-  const [src, setSrc] = useState<string | null>(null)
+// Codex record ids repeat across sessions. Keep bytes only in the mounted
+// bubble, and never cache a failed read or share it with another conversation.
+function Thumb({ chatKey, uuid, index, preview }: {
+  chatKey: string
+  uuid: string
+  index: number
+  preview?: string
+}): JSX.Element {
+  const t = useT()
+  const [src, setSrc] = useState<string | null | undefined>(preview)
+  const [attempt, retry] = useState(0)
   useEffect(() => {
+    if (preview) return
     let live = true
-    void thumb(chatKey, uuid, index).then((s) => live && setSrc(s))
-    return () => {
-      live = false
-    }
-  }, [chatKey, uuid, index])
-  if (!src) return <span className="cli-chat-thumb empty" />
+    void window.api.cliChat.image(chatKey, uuid, index).catch(() => null).then((url) => {
+      if (live) setSrc(url || null)
+    })
+    return () => { live = false }
+  }, [chatKey, uuid, index, preview, attempt])
+  if (src === undefined) return <span className="cli-chat-thumb empty" aria-busy="true" />
+  const name = `${t('chat.image')} ${index + 1}`
+  if (!src) return (
+    <button type="button" className="cli-chat-thumb empty" onClick={() => {
+      setSrc(preview)
+      if (!preview) retry((n) => n + 1)
+    }}>
+      <ImageOff size={14} />{t('clichat.retryImage')}
+    </button>
+  )
   return (
-    <img
-      className="cli-chat-thumb"
-      src={src}
-      alt=""
-      onClick={() => viewImage({ src, name: `image ${index + 1}` })}
-    />
+    <button type="button" className="cli-chat-thumb" aria-label={name}
+      onClick={(e) => viewImage({ src, name, doc: e.currentTarget.ownerDocument })}>
+      <img src={src} alt={name} onError={() => setSrc(null)} />
+    </button>
   )
 }
 
@@ -101,7 +105,7 @@ function UserBubble({ chatKey, user }: { chatKey: string; user: NonNullable<Turn
         {user.images > 0 && (
           <div className="cli-chat-thumbs">
             {Array.from({ length: user.images }, (_, i) => (
-              <Thumb key={i} chatKey={chatKey} uuid={recordOf(user.key)} index={i} />
+              <Thumb key={i} chatKey={chatKey} uuid={recordOf(user.key)} index={i} preview={user.previews?.[i]} />
             ))}
           </div>
         )}
@@ -232,6 +236,7 @@ const ToolFold = memo(function ToolFold({
 
 export const TurnView = memo(function TurnView({
   chatKey,
+  sessionId,
   turn,
   agents,
   hidden,
@@ -239,6 +244,7 @@ export const TurnView = memo(function TurnView({
   live
 }: {
   chatKey: string
+  sessionId?: string | null
   turn: Turn
   agents: Record<string, AgentProgress>
   /** Text blocks drawn by the live preview instead (lib/cliChat previewHides). */
@@ -256,7 +262,7 @@ export const TurnView = memo(function TurnView({
     .join('\n\n')
   return (
     <>
-      {turn.user && <UserBubble chatKey={chatKey} user={turn.user} />}
+      {turn.user && <UserBubble key={sessionId} chatKey={chatKey} user={turn.user} />}
       {(turn.blocks.length > 0 || turn.usage || tail) && (
         <div className="chat-turn assistant cli-chat-assistant">
           {foldTools(turn.blocks).map((u) => {

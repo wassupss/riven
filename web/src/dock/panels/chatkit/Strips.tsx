@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Bot, ChevronDown, Forward, Pencil, TerminalSquare, X as XIcon } from 'lucide-react'
+import { Bot, ChevronDown, Forward, ListEnd, Pencil, TerminalSquare, X as XIcon } from 'lucide-react'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { StatusIcon } from '@/components/ui/status-icon'
 import { useT } from '../../../i18n'
 import type { Delegation } from '../../../state/delegations'
@@ -196,28 +198,48 @@ export function QueueStrip({
 }): JSX.Element | null {
   const t = useT()
   if (items.length === 0) return null
+  const hint = t('chat.queueHead', { n: items.length })
+  const multiple = items.length > 1
+  const row = (q: QueuedItem, index: number): JSX.Element => {
+    const text = q.text || t('chat.queueImageOnly', { n: q.images })
+    return (
+      <div className="chat-queue-row" key={q.id}>
+        {index > 0 ? (
+          <span className="chat-queue-index">{index + 1}</span>
+        ) : multiple ? (
+          <CollapsibleTrigger
+            className={buttonVariants({ size: 'sm', variant: 'ghost', className: 'chat-queue-label' })}
+            title={hint}
+          >
+            {t('chat.queueCount', { n: items.length })}<ChevronDown size={12} />
+          </CollapsibleTrigger>
+        ) : (
+          <span className="chat-queue-label" title={hint}><ListEnd size={13} />{t('chat.queued')}</span>
+        )}
+        <span className="chat-queue-text" title={text}>{text}</span>
+        <Button size="sm" variant="ghost" className="chat-queue-send" title={sendNowHint ?? t('chat.sendNowHint')}
+          aria-label={t('chat.sendNow')} onClick={() => onSendNow(q.id)}>
+          <Forward size={13} /><span>{t('chat.sendNow')}</span>
+        </Button>
+        {onEdit && (
+          <Button size="sm" variant="ghost" className="chat-queue-icon" title={t('chat.editQueued')}
+            aria-label={t('chat.editQueued')} onClick={() => onEdit(q.id)}>
+            <Pencil size={12} />
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" className="chat-queue-icon" title={t('chat.dropQueued')}
+          aria-label={t('chat.dropQueued')} onClick={() => onDrop(q.id)}>
+          <XIcon size={14} />
+        </Button>
+      </div>
+    )
+  }
   return (
-    <div className="chat-queue">
-      <div className="chat-queue-head">{t('chat.queueHead', { n: items.length })}</div>
-      {items.map((q, i) => (
-        <div className="chat-queue-row" key={q.id}>
-          <span className="chat-queue-no">{i + 1}</span>
-          <span className="chat-queue-text" title={q.text}>
-            {q.text || t('chat.queueImageOnly', { n: q.images })}
-          </span>
-          <button className="chat-queue-act" title={sendNowHint ?? t('chat.sendNowHint')} onClick={() => onSendNow(q.id)}>
-            {t('chat.sendNow')}
-          </button>
-          {onEdit && (
-            <button className="chat-queue-act icon" title={t('chat.editQueued')} onClick={() => onEdit(q.id)}>
-              <Pencil size={11} />
-            </button>
-          )}
-          <button className="chat-queue-act icon" title={t('chat.dropQueued')} onClick={() => onDrop(q.id)}>
-            <XIcon size={11} />
-          </button>
-        </div>
-      ))}
-    </div>
+    <Collapsible className="chat-queue" key={multiple ? 'many' : 'one'}>
+      {row(items[0], 0)}
+      {multiple && (
+        <CollapsibleContent>{items.slice(1).map((item, i) => row(item, i + 1))}</CollapsibleContent>
+      )}
+    </Collapsible>
   )
 }

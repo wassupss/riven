@@ -1,4 +1,4 @@
-import { type MutableRefObject, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { type MutableRefObject, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { ChevronDown, MessageSquare } from 'lucide-react'
 import { StatusIcon } from '@/components/ui/status-icon'
 import { backgroundCommands, rosterPatch } from '../../lib/cliChatLive'
@@ -8,7 +8,7 @@ import { DoneRing } from '../../components/DoneRing'
 import { useT } from '../../i18n'
 import { pathOf, loadPaneState, setPaneState } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
-import { toolActivity, turnWindow, shortStep, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type ChoiceBlock, type QuestionReply, type Turn } from '../../lib/cliChat'
+import { toolActivity, turnWindow, shortStep, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type ChoiceBlock, type QuestionReply, type SentDraft, type Turn } from '../../lib/cliChat'
 import { TurnView } from './clichat/TurnView'
 import { BlockedNotice, MenuCard, PermissionCard, QuestionCard } from './clichat/Cards'
 import Composer, { type ComposerHandle, type Outgoing } from './clichat/Composer'
@@ -58,6 +58,11 @@ export interface CliChatParams {
 }
 
 const NO_AGENTS: Record<string, AgentProgress> = {}
+
+// Reuse the composer thumbnails until the transcript owns this message.
+function previewsOf(atts: Attachment[]): string[] {
+  return atts.flatMap((a) => a.image && a.preview ? [a.preview] : [])
+}
 
 /** Typed while a turn ran: sent when the turn ends, or pushed in now. */
 interface Queued {
@@ -228,12 +233,15 @@ export default function CliChatPanel({
     if (steer) window.api.cliChat.steer(key, text, images)
     else window.api.cliChat.send(key, text, images)
   }
-  const sendRef = useRef<(text: string, images?: string[]) => void>(() => {})
-  sendRef.current = (text: string, images: string[] = []): void => {
+  const sendRef = useRef<(text: string, images?: string[], draft?: SentDraft) => void>(() => {})
+  sendRef.current = (text: string, images: string[] = [], draft?: SentDraft): void => {
     if (!text.trim() && images.length === 0) return
     // On screen now; the transcript's copy takes its place when it lands. Not
     // a slash command: that is drawn as what it did, if anything.
-    if (text.trim() && !text.trimStart().startsWith('/')) dispatch({ key, kind: 'sent', id: crypto.randomUUID(), text })
+    const previews = previewsOf(draft?.atts ?? [])
+    if (previews.length || (text.trim() && !text.trimStart().startsWith('/'))) {
+      dispatch({ key, kind: 'sent', id: crypto.randomUUID(), text, previews, draft: cli === 'claude' ? draft : undefined })
+    }
     if (!started.current) {
       pendingSends.current.push({ text, images })
       return
@@ -304,10 +312,6 @@ export default function CliChatPanel({
     const el = scrollRef.current
     if (el && atBottom.current) el.scrollTop = el.scrollHeight
   }, [])
-  // A note under the conversation (what /mcp printed) is new content too.
-  useEffect(() => {
-    followBottom()
-  }, [model.notices, followBottom])
   // The reply in flight: streamed text drawn out toward the transcript's text (the tail of the last turn).
   const livePreview = model.preview ? (
     <LivePreview
@@ -318,10 +322,6 @@ export default function CliChatPanel({
       onSettled={() => dispatch({ key, kind: 'settle' })}
     />
   ) : null
-  useEffect(() => {
-    followBottom()
-  }, [turns, model.preview, model.permissions, model.questions, state.busy, state.menu, followBottom])
-
   // Where the conversation was when it went out of sight, put back when it
   // returns. A scroller that is not displayed (another tab or workspace in
   // front, the terminal view) comes back at the top, and the scroll event
@@ -352,10 +352,11 @@ export default function CliChatPanel({
   // a background agent's updates are drawn when it is shown again.
   const visible = usePanelVisible(api)
   const shown = useRetainedValue(turns, visible)
-  // Turns held back while hidden are drawn on the way back: follow them too.
-  useEffect(() => {
-    followBottom()
-  }, [shown, visible, followBottom])
+  // Commit the new scroll position before painting. In particular, Codex
+  // replaces its terminal preview with Markdown of a different height.
+  useLayoutEffect(() => {
+    if (visible) followBottom()
+  }, [shown, visible, model.preview, model.previewHides, model.notices, model.permissions, model.questions, state.busy, state.menu, followBottom])
 
   const toggleTerminal = (): void => window.api.cliChat.terminal(key, !state.terminal)
   const toTerminal = (): void => {
@@ -378,7 +379,10 @@ export default function CliChatPanel({
   const lastDrain = useRef(0)
   const [, poke] = useState(0)
   useEffect(() => {
-    if (queue.length === 0 || !started.current || waiting || !canSendQueued(state)) return
+    // Once the CLI acknowledged the last send, even a very short turn
+    // can hand off immediately. The timeout only covers the pre-ack gap.
+    if (state.busy) lastDrain.current = 0
+    if (!queueRef.current.length || !started.current || waiting || !canSendQueued(state)) return
     // The last one has not shown up as a turn yet (the CLI's busy state is
     // an event away): look again in a moment.
     const wait = 1500 - (Date.now() - lastDrain.current)
@@ -389,15 +393,16 @@ export default function CliChatPanel({
     const [next, ...rest] = queueRef.current
     setQueue(rest)
     lastDrain.current = Date.now()
-    sendRef.current(next.text, next.images)
+    sendRef.current(next.text, next.images, next)
     return undefined
   })
   const steer = (q: Queued): void => {
     setQueue(queueRef.current.filter((x) => x.id !== q.id))
     atBottom.current = true
-    if (!state.busy) return sendRef.current(q.text, q.images)
+    if (!state.busy) return sendRef.current(q.text, q.images, q)
     // On screen at once, like any message: it lands in the transcript when the CLI takes it.
-    if (q.text.trim()) dispatch({ key, kind: 'sent', id: q.id, text: q.text })
+    const previews = previewsOf(q.atts)
+    if (q.text.trim() || previews.length) dispatch({ key, kind: 'sent', id: q.id, text: q.text, previews })
     sendToCli(q.text, q.images, true)
   }
   const editQueued = (id: string): void => {
@@ -409,7 +414,10 @@ export default function CliChatPanel({
   // The local echo appears before the CLI reports busy. Esc must also work
   // while start() is pending and while Rust waits for the input box.
   const canInterrupt = state.busy || !!state.queue || !!model.pending.length || !!firstRequest.current
-  const stop = (): void => {
+  const stop = (local = true): void => {
+    if (local && model.recoverable && !state.terminal && !promptId) {
+      composerRef.current?.restore(model.recoverable.raw, model.recoverable.atts)
+    }
     setQueue([])
     firstRequest.current = undefined
     pendingSends.current.length = 0
@@ -492,7 +500,7 @@ export default function CliChatPanel({
     const q: Queued = { id: crypto.randomUUID(), text: msg.text, images: msg.images, raw: msg.raw, atts: msg.atts }
     if (now && state.busy) return steer(q)
     if (state.busy || queueRef.current.length > 0) return setQueue([...queueRef.current, q])
-    sendRef.current(q.text, q.images)
+    sendRef.current(q.text, q.images, q)
   }
 
   const restart = (): void => {
@@ -548,7 +556,7 @@ export default function CliChatPanel({
     }),
     setModel: pickModel,
     setMode: pickMode,
-    stop
+    stop: () => stop(false)
   }
 
   // A running turn is the "delegator": teammates it spawns open beside this
@@ -737,6 +745,7 @@ export default function CliChatPanel({
               <TurnView
                 key={turn.key}
                 chatKey={key}
+                sessionId={state.sessionId}
                 turn={turn}
                 agents={agentsFor(turn, model.agents)}
                 hidden={hiddenText}
@@ -764,7 +773,7 @@ export default function CliChatPanel({
                 />
               )
             )}
-            {!promptId && (state.blocked || (state.held && !state.busy && (state.queue ?? 0) > 0)) && (
+            {!promptId && (state.blocked || (state.held && !state.busy && (queue.length > 0 || !!state.queue))) && (
               <BlockedNotice blocked={state.blocked ?? 'held'} screen={state.screen} onTerminal={toTerminal} />
             )}
             {/* The in-app confirm prompt, raised by this pane's own DB or group action. */}
@@ -803,28 +812,32 @@ export default function CliChatPanel({
           )}
         </div>
 
-        {!promptId && (activity.busy || waiting) && (
-          <Working
-            chatKey={key}
-            since={turnStart.current}
-            compacting={!!state.compacting}
-            waiting={waiting}
-            writing={!!model.preview && !model.previewHides.length}
-            detail={tools.detail || (tools.calls ? t('clichat.agent.tools', { n: tools.calls }) : '')}
-          />
-        )}
         <div className="cli-chat-strips">
+          {((!promptId && (activity.busy || waiting)) || queue.length > 0) && (
+            <div className="cli-chat-activity">
+              {!promptId && (activity.busy || waiting) && (
+                <Working
+                  chatKey={key}
+                  since={turnStart.current}
+                  compacting={!!state.compacting}
+                  waiting={waiting}
+                  writing={!!model.preview && !model.previewHides.length}
+                  detail={tools.detail || (tools.calls ? t('clichat.agent.tools', { n: tools.calls }) : '')}
+                />
+              )}
+              <QueueStrip
+                items={queue.map((q) => ({ id: q.id, text: q.text, images: q.images.length }))}
+                sendNowHint={t('clichat.sendNowHint')}
+                onSendNow={(id) => {
+                  const q = queueRef.current.find((x) => x.id === id)
+                  if (q) steer(q)
+                }}
+                onEdit={editQueued}
+                onDrop={(id) => setQueue(queueRef.current.filter((x) => x.id !== id))}
+              />
+            </div>
+          )}
           <AgentsStrip agents={liveAgents} />
-          <QueueStrip
-            items={queue.map((q) => ({ id: q.id, text: q.text, images: q.images.length }))}
-            sendNowHint={t('clichat.sendNowHint')}
-            onSendNow={(id) => {
-              const q = queueRef.current.find((x) => x.id === id)
-              if (q) steer(q)
-            }}
-            onEdit={editQueued}
-            onDrop={(id) => setQueue(queueRef.current.filter((x) => x.id !== id))}
-          />
           <WorkStrip
             tasks={bg}
             since={(id) => bgSince.current.get(id)}
@@ -880,7 +893,7 @@ export default function CliChatPanel({
             atBottom.current = true
             submit(msg, now)
           }}
-          onStop={stop}
+          onStop={() => stop()}
         />
       </div>
     </div>
@@ -904,7 +917,10 @@ export function LivePreview({
   onGrow: () => void
   onSettled: () => void
 }): JSX.Element {
-  const shown = useDrainedText(text, onGrow)
+  const shown = useDrainedText(text)
+  // The drain schedules React state. Measuring inside its RAF sees the old
+  // height and can lose the bottom lock when the next frame adds many lines.
+  useLayoutEffect(onGrow, [shown, onGrow])
   // By ref: the pane hands over a new function each time it draws, and as a
   // dependency that started the fallback's wait over with every event.
   const settled = useRef(onSettled)
