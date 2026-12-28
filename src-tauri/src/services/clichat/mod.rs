@@ -283,6 +283,7 @@ struct Sess {
   /// Claude can put a submitted prompt back into its own input after Esc.
   claude_prompt: Option<ClaudePrompt>,
   after_escape: Option<ClaudeReset>,
+  terminal_interrupt: Option<Instant>,
   /// When riven last interrupted a turn itself: Esc from the chat view, or a
   /// message pushed into a running turn ("send now").
   steered: Option<Instant>,
@@ -367,6 +368,7 @@ impl Sess {
       draft_lines: None,
       claude_prompt: None,
       after_escape: None,
+      terminal_interrupt: None,
       steered: None,
       printed: None,
       unsent: None,
@@ -1005,6 +1007,10 @@ fn pump_transcript(st: &mut Sess) {
 }
 
 fn pump(st: &mut Sess) {
+  pump_with_screen(st, crate::services::pty::screen_text);
+}
+
+fn pump_with_screen(st: &mut Sess, read_screen: impl FnOnce(&str) -> Option<String>) {
   // 1. The transcript.
   pump_transcript(st);
   if st.store.take_title_dirty() {
@@ -1018,7 +1024,9 @@ fn pump(st: &mut Sess) {
     let landed_text = match d {
       Delta::None => false,
       Delta::Append(new) => {
-        interrupted_now = matches!(new.last(), Some(Item::Note { level, .. }) if level == "interrupted");
+        // Duration/usage records may arrive in the same read as the interrupt.
+        interrupted_now = new.iter().rev().take_while(|i| !matches!(i, Item::User { .. } | Item::Text { .. } | Item::Tool { .. }))
+          .any(|i| matches!(i, Item::Note { level, .. } if level == "interrupted"));
         // The transcript closes a turn with its duration. The Stop hook is
         // there first; when this is seen while still busy, it never came.
         // (Of a turn the CLI said it took: the end of the one before can land
@@ -1091,10 +1099,8 @@ fn pump(st: &mut Sess) {
   // it and leaving its cards up. The transcript says so, as the conversation's
   // last word. Not the interrupt riven itself asks for with "send now": the
   // message that follows it starts the next turn.
-  if interrupted_now && st.busy && st.steered.is_none_or(|t| t.elapsed() > STEER_SETTLE) {
-    finish_turn(st, None, None, true);
-    st.stream.clear();
-    emit_state(st);
+  if interrupted_now && st.busy && (st.terminal_interrupt.is_some() || st.steered.is_none_or(|t| t.elapsed() > STEER_SETTLE)) {
+    finish_terminal_interrupt(st);
   }
   // 2. Subagents, while anything may be running.
   if (st.busy || st.agents.any_running() || !st.background.is_empty()) && st.agents_polled.elapsed() >= AGENTS_EVERY {
@@ -1117,7 +1123,7 @@ fn pump(st: &mut Sess) {
   }
   // 4. The screen: is the CLI up, or is it asking something only the
   // terminal view (or a menu card) can answer?
-  let screen = crate::services::pty::screen_text(&st.key);
+  let screen = read_screen(&st.key);
   let extract = if st.codex.is_some() { codex::extract } else { preview::extract };
   // What the screen shows of a reply while no turn runs is an old one: the
   // last answer, or after a resume the conversation the CLI printed again.
@@ -1152,9 +1158,19 @@ fn pump(st: &mut Sess) {
     if let (true, Some(m)) = (codex, menu.as_mut()) {
       preview::two_columns(m);
     }
+    // The first transcript read can be a reset, or the CLI may never record
+    // the interruption. Only settle a real terminal key after the prompt returns.
+    if boxed && blocked.is_none() && !st.terminal && st.perms.is_empty() && terminal_stopped(st, screen) {
+      finish_terminal_interrupt(st);
+    }
+    // Do not join the ESC byte and the next bracketed paste in one CLI
+    // input read, even when the interrupt record arrived immediately.
+    if !st.busy && st.terminal_interrupt.is_some_and(|at| at.elapsed() >= TICK_BUSY * 2) {
+      st.terminal_interrupt = None;
+    }
     // Esc returns before Claude redraws its input. Do not release the next
     // message (or expose the restored text as a suggestion) until it is clean.
-    if boxed && blocked.is_none() && !st.terminal && st.perms.is_empty() {
+    if boxed && blocked.is_none() && !st.terminal && st.perms.is_empty() && st.terminal_interrupt.is_none() {
       if let Some(reset) = &mut st.after_escape {
         match reset.check(screen) {
           ResetAction::Wait => {}
@@ -1164,7 +1180,7 @@ fn pump(st: &mut Sess) {
         }
       }
     }
-    let ready = boxed && blocked.is_none() && st.after_escape.is_none();
+    let ready = boxed && blocked.is_none() && st.after_escape.is_none() && st.terminal_interrupt.is_none();
     // RIVEN_DEBUG_SCREEN=1: the lines this was decided on, whenever it
     // changes. What a pane stuck in the field was showing could not be told
     // afterwards (2026-12-08); this says it.
@@ -1233,7 +1249,7 @@ fn pump(st: &mut Sess) {
   // version that draws it another way). Codex's has been measured on every
   // screen it has: once seen, a message waits for it to be free. Typing into
   // one of its lists picks from the list.
-  let blind = st.after_escape.is_none() && st.blocked.is_none() && st.started.elapsed() > READY_TIMEOUT && !(st.codex.is_some() && st.box_seen);
+  let blind = st.terminal_interrupt.is_none() && st.after_escape.is_none() && st.blocked.is_none() && st.started.elapsed() > READY_TIMEOUT && !(st.codex.is_some() && st.box_seen);
   if !st.queue.is_empty() && (st.ready || blind) {
     for m in std::mem::take(&mut st.queue) {
       type_message(st, m);
@@ -1439,10 +1455,14 @@ struct ClaudePrompt {
 
 impl ClaudePrompt {
   fn new(m: &Outgoing) -> Self {
+    Self::from_text(&m.text, !m.images.is_empty())
+  }
+
+  fn from_text(text: &str, images: bool) -> Self {
     Self {
-      head: m.text.trim().lines().next().unwrap_or("").trim().chars().take(512).collect(),
-      lines: m.text.bytes().filter(|&b| b == b'\n').count() + 1,
-      images: !m.images.is_empty(),
+      head: text.trim().lines().next().unwrap_or("").trim().chars().take(512).collect(),
+      lines: text.bytes().filter(|&b| b == b'\n').count() + 1,
+      images,
     }
   }
 
@@ -1621,6 +1641,33 @@ pub fn steer(key: &str, text: String, images: Vec<String>) {
   type_message(&mut st, Outgoing { text, images, now: true });
 }
 
+fn guard_restored_prompt(st: &mut Sess) {
+  if let Some(prompt) = st.claude_prompt.take() {
+    st.after_escape = Some(ClaudeReset { prompt, since: Instant::now(), attempts: 0 });
+    st.ready = false;
+    st.suggestion = None;
+  }
+}
+
+fn finish_terminal_interrupt(st: &mut Sess) {
+  guard_restored_prompt(st);
+  st.unsent = None;
+  if st.terminal_interrupt.is_some() {
+    st.steered = Some(Instant::now());
+  }
+  finish_turn(st, None, None, true);
+  st.stream.clear();
+  emit_state(st);
+}
+
+fn terminal_stopped(st: &Sess, screen: &str) -> bool {
+  if !st.busy || !st.terminal_interrupt.is_some_and(|at| at.elapsed() >= MENU_SETTLE) {
+    return false;
+  }
+  !preview::interrupting(screen) && !screen.lines().rev().filter(|l| !l.trim().is_empty()).take(12)
+    .any(|l| l.trim_start().starts_with("• Working") || l.trim() == "esc to interrupt")
+}
+
 /// Esc: what the CLI takes as "stop this turn". No Stop hook follows an
 /// interrupt, so the turn is over as far as the view is concerned.
 pub fn interrupt(key: &str) {
@@ -1643,11 +1690,7 @@ pub fn interrupt(key: &str) {
     crate::services::pty::write(key.to_string(), clear_paste(lines));
   }
   if can_write && running && !st.terminal && !st.waiting && st.perms.is_empty() && st.compacting.is_none() {
-    if let Some(prompt) = st.claude_prompt.take() {
-      st.after_escape = Some(ClaudeReset { prompt, since: Instant::now(), attempts: 0 });
-      st.ready = false;
-      st.suggestion = None;
-    }
+    guard_restored_prompt(&mut st);
   }
   if can_write && (running || st.waiting || !st.perms.is_empty() || st.compacting.is_some()) {
     crate::services::pty::write(key.to_string(), "\x1b".into());
@@ -1681,6 +1724,27 @@ pub fn keys(key: &str, data: String) {
   if !st.parked {
     st.last_active = Instant::now();
     st.menu_since = None;
+    if st.terminal {
+      if matches!(data.as_str(), "\x1b" | "\x03" | "\x1b[27u" | "\x1b[99;5u") {
+        if !st.busy {
+          st.terminal_interrupt = Some(Instant::now());
+          st.ready = false;
+        } else if st.blocked.is_none() && !st.waiting && st.compacting.is_none() {
+          // Invalidate even an Enter still pending from a chat paste.
+          st.typing = Default::default();
+          st.draft_lines = None;
+          st.terminal_interrupt = Some(Instant::now());
+          st.ready = false;
+          st.unsent = None;
+          guard_restored_prompt(&mut st);
+        }
+      } else if !data.starts_with('\x1b') || data.starts_with("\x1b[200~") {
+        // The person edited the restored text. Never clear their own draft.
+        if let Some(reset) = &mut st.after_escape {
+          reset.attempts = 2;
+        }
+      }
+    }
     crate::services::pty::write(key.to_string(), data);
   }
 }
@@ -1793,10 +1857,6 @@ pub fn set_terminal(key: &str, on: bool) {
   st.terminal = on;
   st.last_active = Instant::now();
   if on {
-    // Once edited by hand, even a matching prefix is not safe to erase.
-    if let Some(reset) = &mut st.after_escape {
-      reset.attempts = 2;
-    }
     // Going to the terminal view means answering in the CLI's own dialog from now
     // on. Any question or permission still waiting on the chat view goes back to
     // the CLI (the hook says nothing), and its card drops: a card left up for a
@@ -2011,6 +2071,19 @@ fn session_hook(s: &Arc<Mutex<Sess>>, pane: &str, event: &str, body: &str) -> (u
     // A submit hook can cross the Esc that cancelled this exact paste.
     "UserPromptSubmit" if !sub && st.after_escape.is_some() && !st.terminal => {}
     "UserPromptSubmit" if !sub => {
+      if st.terminal {
+        // A manual resubmission supersedes the interrupted turn.
+        if st.terminal_interrupt.is_some() && st.busy {
+          finish_terminal_interrupt(&mut st);
+        }
+        st.terminal_interrupt = None;
+        st.after_escape = None;
+        if st.codex.is_none() {
+          if let Some(prompt) = payload.get("prompt").and_then(Value::as_str) {
+            st.claude_prompt = Some(ClaudePrompt::from_text(&transcript::unwrap_pastes(prompt), false));
+          }
+        }
+      }
       // A message sent while a reply streams: that reply stays on screen, its
       // preview and landed state with it (the page settles it). A new turn starts clean.
       if !st.busy {

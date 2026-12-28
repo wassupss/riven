@@ -65,6 +65,11 @@ export function CopyBtn({ code, title }: { code: string; title?: string }): JSX.
   )
 }
 
+export function openCodeFile(path: string): void {
+  useSession.getState().openFile(path)
+  ensureEditor()
+}
+
 // Expandable code / diff body for a tool line, matching native ChatText.codeBlock:
 // - short single-line non-diff commands render as a compact one-line lozenge;
 // - everything else is a card: header (lang label + copy / "변경 보기") over a
@@ -79,7 +84,6 @@ export function ChatCode({
   path?: string | null
 }): JSX.Element {
   const t = useT()
-  const openFile = useSession((s) => s.openFile)
   const oneLiner = !code.includes('\n') && code.length <= 110 && !diff
   if (oneLiner) {
     return (
@@ -97,10 +101,7 @@ export function ChatCode({
         {isEdit ? (
           <button
             className="chat-code-viewdiff"
-            onClick={() => {
-              openFile(path as string)
-              ensureEditor()
-            }}
+            onClick={() => openCodeFile(path as string)}
           >
             {t('chat.viewDiff')}
           </button>

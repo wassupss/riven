@@ -351,3 +351,82 @@ fn claude_escape_holds_the_next_send_until_the_restored_prompt_is_cleared() {
   reset.since = settled;
   assert_eq!(reset.check(&screen("")), ResetAction::Free);
 }
+
+#[test]
+fn terminal_escape_releases_a_queued_send_only_after_the_box_is_empty() {
+  let r = Run::new("terminal-escape");
+  all().insert(r.key.clone(), r.sess.clone());
+  set_terminal(&r.key, true);
+  r.prompt("old question");
+  keys(&r.key, "\x1b".into());
+  set_terminal(&r.key, false);
+  send(&r.key, "new question".into(), vec![]);
+  let rule = "─".repeat(30);
+  let frame = |st: &mut Sess, status: &str, text: &str| {
+    pump_with_screen(st, |_| Some(format!("{status}\n{rule}\n❯ {text}\n{rule}")));
+  };
+  let mut st = lock(&r.sess);
+  let past = Instant::now() - Duration::from_secs(2);
+  st.started = past - READY_TIMEOUT;
+  st.terminal_interrupt = Some(past);
+  st.after_escape.as_mut().unwrap().since = past;
+  frame(&mut st, "✻ Thinking… (3s · esc to interrupt)", "");
+  assert!(st.busy && !st.ready);
+  assert_eq!(st.queue.len(), 1);
+  frame(&mut st, "", "old question");
+  assert!(!st.busy && !st.ready);
+  assert_eq!(st.after_escape.as_ref().unwrap().attempts, 1);
+  assert_eq!(st.queue[0].text, "new question");
+  st.after_escape.as_mut().unwrap().since = past;
+  frame(&mut st, "", "");
+  assert!(st.ready && st.busy && st.queue.is_empty());
+  assert_eq!(st.unsent.as_ref().unwrap().1, "new question");
+  assert_eq!(r.sent("turnDone").len(), 1);
+  drop(st);
+  all().remove(&r.key);
+}
+
+#[test]
+fn terminal_interrupt_with_duration_does_not_erase_manual_edits() {
+  let mut r = Run::new("terminal-edits");
+  all().insert(r.key.clone(), r.sess.clone());
+  set_terminal(&r.key, true);
+  r.prompt("hello");
+  r.user("u", "hello");
+  r.pump();
+  keys(&r.key, "\x03".into());
+  keys(&r.key, "x".into());
+  r.user("i", "[Request interrupted by user]");
+  r.turn_end("t");
+  r.pump();
+  assert!(!r.busy());
+  set_terminal(&r.key, false);
+  let mut st = lock(&r.sess);
+  let rule = "─".repeat(30);
+  st.terminal_interrupt = Some(Instant::now() - Duration::from_secs(2));
+  st.after_escape.as_mut().unwrap().since = Instant::now() - Duration::from_secs(2);
+  pump_with_screen(&mut st, |_| Some(format!("{rule}\n❯ hello\n{rule}")));
+  assert_eq!(st.blocked, Some("claudeDraft"));
+  assert!(!st.ready);
+  drop(st);
+  all().remove(&r.key);
+}
+
+#[test]
+fn terminal_escape_does_not_run_into_the_next_bracketed_paste() {
+  let r = Run::new("terminal-paste");
+  all().insert(r.key.clone(), r.sess.clone());
+  set_terminal(&r.key, true);
+  lock(&r.sess).ready = true;
+  keys(&r.key, "\x1b[27u".into());
+  set_terminal(&r.key, false);
+  send(&r.key, "next".into(), vec![]);
+  let rule = "─".repeat(30);
+  let mut st = lock(&r.sess);
+  pump_with_screen(&mut st, |_| Some(format!("{rule}\n❯ \n{rule}")));
+  assert!(!st.ready && !st.busy);
+  assert_eq!(st.queue[0].text, "next");
+  assert_eq!(message_writes(&st.queue[0]).0, ["\x1b[200~next\x1b[201~"]);
+  drop(st);
+  all().remove(&r.key);
+}

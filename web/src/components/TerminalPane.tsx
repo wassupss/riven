@@ -82,6 +82,7 @@ function terminalTheme(): GhosttyTheme {
 
 export interface TerminalPaneProps {
   sessionKey: string
+  onWrite?: (id: string, data: string) => void
   panelApi?: DockviewPanelApi
   cwd: string
   shell?: string
@@ -113,6 +114,7 @@ const BACKLOG_CAP_CHARS = 4 * 1024 * 1024
 
 export default function TerminalPane({
   sessionKey,
+  onWrite = window.api.pty.write,
   panelApi,
   cwd,
   paneId,
@@ -294,7 +296,7 @@ export default function TerminalPane({
           void navigator.clipboard
             .readText()
             .then((text) => {
-              if (text && ptyId) window.api.pty.write(ptyId, text)
+              if (text && ptyId) onWrite(ptyId, text)
             })
             .catch(() => {})
         }
@@ -519,7 +521,7 @@ export default function TerminalPane({
       // command typed the moment the pane appears should still run.
       const earlyInput: string[] = []
       term.onData((data) => {
-        if (ptyId) window.api.pty.write(ptyId, data)
+        if (ptyId) onWrite(ptyId, data)
         else earlyInput.push(data)
       })
 
@@ -568,7 +570,7 @@ export default function TerminalPane({
         disposers.push(
           window.api.pty.onExit(id, () => term.write('\r\n\x1b[90m[process exited]\x1b[0m\r\n'))
         )
-        if (earlyInput.length) window.api.pty.write(id, earlyInput.splice(0).join(''))
+        for (const data of earlyInput.splice(0)) onWrite(id, data)
         safeFit()
         if (existed) setTimeout(safeFit, 60)
       })()

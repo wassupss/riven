@@ -1,7 +1,7 @@
-import { memo } from 'react'
+import { isValidElement, memo } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { highlightCode } from './highlight'
+import { CodeBlock } from './ui/code-block'
 
 const components: Components = {
   a: ({ children, href }) => (
@@ -14,32 +14,13 @@ const components: Components = {
 // Only finished CLI replies get token spans. Streaming previews reparse each frame.
 const replyComponents: Components = {
   ...components,
-  code: ({ children, className }) => {
-    const lang = className?.match(/^language-(\S+)/)?.[1].toLowerCase()
-    let content = children
-    if (lang && typeof children === 'string' && children.length <= 4000) {
-      if (lang === 'diff' || lang === 'patch') {
-        content = children.split(/(?<=\n)/).map((line, i) => {
-          const cls = line.startsWith('+')
-            ? 'diff-add'
-            : line.startsWith('-')
-              ? 'diff-remove'
-              : line.startsWith('@@')
-                ? 'tok-k'
-                : null
-          return cls ? (
-            <span key={i} className={cls}>
-              {line}
-            </span>
-          ) : (
-            line
-          )
-        })
-      } else if (!/^(text|txt|plain|plaintext|log)$/.test(lang)) {
-        content = highlightCode(children)
-      }
+  pre: ({ children }) => {
+    if (!isValidElement<{ children?: string; className?: string }>(children) || typeof children.props.children !== 'string') {
+      return <pre>{children}</pre>
     }
-    return <code className={className}>{content}</code>
+    const lang = children.props.className?.match(/language-(\S+)/)?.[1].toLowerCase() || 'text'
+    const kind = /^(diff|patch)$/.test(lang) ? 'diff' : /^(text|txt|plain|plaintext|log)$/.test(lang) ? 'output' : 'code'
+    return <CodeBlock code={children.props.children} kind={kind} title={lang} />
   }
 }
 

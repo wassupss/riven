@@ -102,119 +102,150 @@
 .cli-chat-command {
   font-family: var(--font-mono, monospace);
 }
-.cli-chat-tool,
-.cli-chat-thinking {
+.cli-chat-thinking,
+.ui-trace {
+  min-width: 0;
   font-size: var(--text-xs);
   color: var(--fg-dim);
-  min-width: 0;
 }
-.cli-chat-tool-trigger {
+.ui-trace-row {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  list-style: none;
-  min-width: 0;
-}
-/* A tool row is a shadcn Collapsible: its trigger is a plain button in the row. */
-.cli-chat-tool-trigger {
   width: 100%;
-  padding: 0;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 4px;
+  min-height: 29px;
   border: 0;
-  background: none;
-  color: inherit;
+  border-radius: var(--radius-sm);
   font: inherit;
+  color: inherit;
   text-align: left;
+  background: transparent;
+  cursor: pointer;
 }
-.cli-chat-tool[data-state='open'] > .cli-chat-tool-trigger > .cli-chat-chev {
-  transform: rotate(180deg);
-}
-.cli-chat-tool-icon {
-  flex: 0 0 auto;
-  color: var(--fg-dim);
-}
-.cli-chat-tool-badge {
-  flex: 0 0 auto;
-  color: var(--fg-dim);
-}
-.cli-chat-tool-badge.running {
+.ui-trace-row:hover,
+.ui-trace-row:focus-visible {
+  background: var(--hover);
   color: var(--fg);
 }
-.cli-chat-tool-badge.cancelled,
-.cli-chat-tool-badge.denied {
-  color: var(--fg-dim);
+.ui-trace-row > svg,
+.ui-code-head > svg {
+  flex: none;
 }
-.cli-chat-tool-badge.error {
-  color: var(--danger);
-}
-.cli-chat-chev {
-  flex: 0 0 auto;
-  transition: transform 0.12s;
-}
-.cli-chat-tool-name {
-  color: var(--fg);
-  font-weight: 600;
-  flex: 0 0 auto;
-}
-.cli-chat-tool-arg {
-  font-family: var(--font-mono, monospace);
+.ui-trace-label,
+.ui-trace-description,
+.ui-code-head > span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.ui-trace-label {
+  max-width: 45%;
+  color: var(--fg);
+  font-weight: 500;
+}
+.ui-trace-description,
+.ui-code-head > span {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+.ui-trace-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ui-trace-status[data-state="error"],
+.ui-code-head [data-copy="error"] { color: var(--danger); }
+.ui-trace-status[data-state="running"] { color: var(--accent-2); }
+.ui-trace-row[aria-expanded="true"] .ui-trace-chevron { transform: rotate(90deg); }
+.ui-trace-body {
+  margin: 1px 0 4px 11px;
+  border-left: 1px solid var(--edge);
+  padding: 2px 0 2px 11px;
   min-width: 0;
 }
-/* A tool call is one row: a status edge on the left, a dot for its state, the
-   name, its argument, and how big its result was. */
-.cli-chat-tool {
-  margin: 4px 0;
-  padding: 6px 10px;
+.ui-trace-detail {
+  overflow-wrap: anywhere;
+  margin-bottom: 5px;
+}
+.ui-code-block {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  margin: 6px 0;
+  background: var(--bg-2);
   border: 1px solid var(--edge);
   border-radius: var(--radius-md);
-  background: var(--bg-2);
+  color: var(--fg);
+  font-size: var(--text-xs);
 }
-
-.cli-chat-tool-dot.running {
-  background: var(--fg);
-  animation: cli-pulse 1.2s ease-in-out infinite;
-}
-.cli-chat-tool-dot.error {
-  background: var(--danger);
-}
-@keyframes cli-pulse {
-  50% {
-    opacity: 0.3;
-  }
-}
-.cli-chat-tool-lines {
-  margin-left: auto;
-  flex: 0 0 auto;
+.ui-code-head {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 4px 6px 4px 11px;
+  border-bottom: 1px solid var(--edge);
   color: var(--fg-dim);
-  white-space: nowrap;
 }
-.cli-chat-tool-name {
-  font-family: var(--font-mono, monospace);
+.ui-code-head button {
+  height: 24px;
+  padding: 0 5px;
+  font-size: inherit;
+  color: inherit;
 }
-.cli-chat-tool.error .cli-chat-tool-name {
-  color: var(--danger);
+.ui-code-head button:is(:hover, [aria-pressed="true"]) {
+  background: var(--hover);
+  color: var(--fg);
+}
+.ui-code-head [data-copy="ok"] { color: var(--success); }
+.ui-code-block[data-wrap] > pre {
+  display: flex;
+  gap: 14px;
+  padding: 10px 12px;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  overflow: auto;
+  font: inherit;
+  font-family: var(--font-mono);
+  line-height: 1.6;
+  tab-size: 2;
+  white-space: pre;
+}
+.ui-trace .ui-code-block > pre { max-height: 260px; }
+.ui-code-block[data-wrap="true"] > pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ui-code-block[data-wrap] > pre > code {
+  padding: 0;
+  font: inherit;
+  min-width: 0;
+  color: inherit;
+  white-space: inherit;
+}
+.ui-code-gutter {
+  flex: none;
+  user-select: none;
+  color: var(--fg-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  opacity: .7;
+}
+.ui-code-block .diff-add {
+  background: color-mix(in srgb, var(--git-added) 12%, transparent);
+  color: var(--git-added);
+}
+.ui-code-block .diff-remove {
+  background: color-mix(in srgb, var(--git-deleted) 12%, transparent);
+  color: var(--git-deleted);
 }
 @media (prefers-reduced-motion: reduce) {
-  .cli-chat-working .chat-shimmer-text,
-  .cli-chat-tool-dot.running {
-    animation: none;
-  }
-}
-.cli-chat-tool-result {
-  margin: 6px 0 0 18px;
-  padding: 6px 8px;
-  max-height: 240px;
-  overflow: auto;
-  background: var(--bg-2);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-mono, monospace);
-  font-size: var(--text-xs);
-  white-space: pre-wrap;
-  word-break: break-word;
-  color: var(--fg);
+  .cli-chat-working .chat-shimmer-text { animation: none; }
 }
 .cli-chat-perm-why {
   margin-bottom: 6px;
@@ -246,63 +277,6 @@
 }
 .cli-chat-note.interrupted {
   font-style: italic;
-}
-/* A run of tool calls as one quiet row: no box of its own, the call in hand
-   (or, done, a chip for each kind of call) and a chevron. */
-.cli-chat-tool.cli-chat-toolfold {
-  padding: 5px 10px;
-  background: transparent;
-}
-.cli-chat-toolfold-fill {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.cli-chat-toolfold-chips {
-  display: flex;
-  gap: 4px;
-  overflow: hidden;
-}
-.cli-chat-toolfold-chip {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 5px;
-  height: 18px;
-  padding: 0 7px;
-  border-radius: var(--radius-full);
-  background: var(--bg-3);
-  color: var(--fg-dim);
-  font-family: var(--font-mono, monospace);
-  font-size: var(--text-2xs);
-}
-.cli-chat-toolfold-chip > b {
-  color: var(--fg);
-  font-weight: 600;
-}
-.cli-chat-toolfold-n {
-  flex: 0 0 auto;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--radius-full);
-  background: var(--bg-3);
-  color: var(--fg-dim);
-  font-size: var(--text-2xs);
-  line-height: 18px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.cli-chat-toolfold-bad {
-  color: var(--danger);
-}
-/* A folded run of tool calls: the same row as a call, its rows inside when open. */
-.cli-chat-toolfold-body {
-  margin-top: 6px;
-  padding-left: 8px;
-  border-left: 1px solid var(--edge);
-}
-.cli-chat-toolfold-body > .cli-chat-tool:last-child {
-  margin-bottom: 0;
 }
 .cli-chat-compact {
   font-size: var(--text-xs);
@@ -388,15 +362,7 @@
   overflow-wrap: anywhere;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-}
-.cli-chat-scroll .chat-assistant-text .md code {
   font-size: 0.95em;
-}
-.cli-chat-scroll .chat-assistant-text .md pre .diff-add {
-  color: var(--git-added);
-}
-.cli-chat-scroll .chat-assistant-text .md pre .diff-remove {
-  color: var(--git-deleted);
 }
 .cli-chat-activity {
   display: flex;
@@ -1072,7 +1038,7 @@ button.cli-chat-thumb.empty { cursor: pointer; }
 
 /* The response occupies the composer's slot. Long plans scroll independently. */
 .cli-chat-body.responding > .chat-composer { display: none; }
-.cli-chat-body.responding .cli-chat-view :is(.status-wave rect, .chat-shimmer-text, .cli-chat-tool-dot) {
+.cli-chat-body.responding .cli-chat-view :is(.status-wave rect, .chat-shimmer-text) {
   animation: none;
 }
 .cli-response {
