@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Bell, ChevronLeft, Globe, GripHorizontal, History, Minus, NotebookPen, SlidersHorizontal, Sparkles, Terminal } from 'lucide-react'
+import { Bell, ChevronLeft, History, NotebookPen, SlidersHorizontal, Sparkles, Terminal } from 'lucide-react'
 import { due, startReminders, useReminders } from '../state/reminders'
 import FloatSchedule from './FloatSchedule'
 import CliChatPanel, { type CliChatParams } from '../dock/panels/CliChatPanel'
 import { nextPaneId } from '../dock/registry'
 import TerminalPane from './TerminalPane'
-import PreviewPanel from '../dock/panels/PreviewPanel'
+import { createPortal } from 'react-dom'
+import FloatFrame from './FloatFrame'
 import NotesPanel from '../dock/panels/NotesPanel'
 import { useT } from '../i18n'
 import { assistantRole, globalContext } from '../lib/personalAssistant'
@@ -18,7 +19,7 @@ import { claudeConfigDirFor, getSettings, useSettings } from '../state/settings'
 import { useUI } from '../state/ui'
 import { StatusIcon } from './ui/status-icon'
 import { Button, Segmented, TextArea } from './ui/Controls'
-import { Card, CardHeader, CardContent, CardFooter } from './ui/card'
+import { CardContent, CardFooter } from './ui/card'
 import Composer, { type ComposerHandle, type Outgoing } from '../dock/panels/clichat/Composer'
 
 function disposeChat(key: string): void {
@@ -43,9 +44,7 @@ export default function PersonalAssistant(): JSX.Element | null {
   const [mounted, setMounted] = useState(false)
   const [terminal, setTerminal] = useState<number>()
   const [notes, setNotes] = useState(false)
-  const [browser, setBrowser] = useState(false)
-  const [pos, setPos] = useState<{ x: number; y: number }>()
-  const drag = useRef<{ x: number; y: number } | null>(null)
+  const [chatActions, setChatActions] = useState<HTMLDivElement | null>(null)
   const count = useReminders((s) => s.items.filter(due).length)
   const [notice, setNotice] = useState('')
   useEffect(() => {
@@ -75,7 +74,6 @@ export default function PersonalAssistant(): JSX.Element | null {
     setMounted(true)
     if (tab === 'terminal' && terminal === undefined) setTerminal(nextPaneId())
     if (tab === 'notes') setNotes(true)
-    if (tab === 'browser') setBrowser(true)
     if (tab === 'schedule') setNotice('')
   }, [open, tab, terminal])
   const select = (floatTab: typeof tab): void => useUI.setState({ floatTab, assistantOpen: true, floatCollapsed: false })
@@ -83,54 +81,34 @@ export default function PersonalAssistant(): JSX.Element | null {
     <>
       {notice && count > 0 && <Button className="fixed right-4 top-12 z-[var(--z-popover)] h-auto max-w-[min(340px,90vw)] gap-2 p-3 shadow-[var(--elevation-float)]"
         aria-live="polite" onClick={() => select('schedule')}><Bell size={15} className="shrink-0 text-[var(--warning)]" /><span className="truncate">{notice}</span></Button>}
-      {mounted && <Card role="dialog" aria-label={t('assistant.title')} hidden={!open} data-state={open ? 'open' : 'closed'}
-        className="personal-assistant fixed right-3 bottom-9 z-50 m-0 h-[min(440px,calc(100vh-52px))] w-[min(480px,calc(100vw-24px))] flex-col bg-[var(--bg)] shadow-[var(--elevation-float)] [&:not([hidden])]:flex"
-        style={pos && { left: `clamp(8px, ${pos.x}px, 100vw - 488px)`, top: `clamp(8px, ${pos.y}px, 100vh - 476px)` }}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing && tab !== 'terminal') {
-            e.stopPropagation()
-            close()
-          }
-        }}>
-        <CardHeader className="shrink-0 gap-1 border-b border-[var(--hairline)] px-2 py-2">
+      {mounted && <FloatFrame open={open} terminal={tab === 'terminal'} onClose={close}
+        tabs={
           <Segmented value={tab === 'schedule' || tab === 'chat' ? tab : ''} onChange={(v) => { if (v) select(v as typeof tab) }}
             options={[{ value: 'chat', label: t('title.chat') }, { value: 'schedule', label: <span className="inline-flex items-center gap-1">{t('float.schedule')}{count > 0 && <b className="text-[var(--warning)]">{count}</b>}</span> }]} />
-          <div className="grid h-7 min-w-4 flex-1 cursor-grab touch-none place-items-center text-[var(--fg-dim)] active:cursor-grabbing"
-            onPointerDown={(e) => {
-              if (e.button !== 0) return
-              const r = e.currentTarget.closest('[role=dialog]')!.getBoundingClientRect()
-              drag.current = { x: e.clientX - r.left, y: e.clientY - r.top }
-              e.currentTarget.setPointerCapture(e.pointerId)
-            }}
-            onPointerMove={(e) => {
-              if (drag.current && e.buttons) setPos({ x: e.clientX - drag.current.x, y: e.clientY - drag.current.y })
-            }}
-            onLostPointerCapture={() => { drag.current = null }}>
-            <GripHorizontal size={16} />
-          </div>
-          {([['terminal', Terminal, 'title.terminal'], ['browser', Globe, 'qp.browser'], ['notes', NotebookPen, 'title.notes']] as const).map(([id, Icon, label]) =>
+        }
+        actions={<>
+          <div className="contents" ref={setChatActions} />
+          {([['terminal', Terminal, 'title.terminal'], ['notes', NotebookPen, 'title.notes']] as const).map(([id, Icon, label]) =>
             <Button key={id} size="sm" variant={tab === id ? 'default' : 'ghost'} className="w-7 px-0" aria-pressed={tab === id}
               aria-label={t(label)} title={t(label)} onClick={() => select(id)}><Icon size={14} /></Button>)}
-          <Button variant="ghost" size="sm" className="w-7 px-0" title={t('float.collapse')} aria-label={t('float.collapse')} onClick={close}><Minus size={16} /></Button>
-        </CardHeader>
+        </>}>
         <div className="relative min-h-0 flex-1">
           <div hidden={tab !== 'schedule'} className="h-full"><FloatSchedule /></div>
           {failed && tab !== 'schedule' && <div role="alert" className="p-4">{t('float.error')}</div>}
           {dir && <>
-            <GlobalChat workspace={dir} visible={open && tab === 'chat'} />
+            <GlobalChat actions={chatActions} workspace={dir} visible={open && tab === 'chat'} />
             {terminal !== undefined && <div hidden={!open || tab !== 'terminal'} className="h-full">
               <TerminalPane sessionKey={'term-' + terminal} cwd={dir} configDir={claudeConfigDirFor(null)} />
             </div>}
-            {browser && <div className="h-full" hidden={!open || tab !== 'browser'}><PreviewPanel workspace={dir} /></div>}
             {notes && <div className="h-full" hidden={!open || tab !== 'notes'}><NotesPanel workspace={dir} /></div>}
           </>}
         </div>
-      </Card>}
+      </FloatFrame>}
     </>
   )
 }
 
-function GlobalChat({ workspace, visible }: { workspace: string; visible: boolean }): JSX.Element {
+function GlobalChat({ workspace, visible, actions }: { workspace: string; visible: boolean; actions: HTMLDivElement | null }): JSX.Element {
   const t = useT()
   const [cli, setCli] = useState<Cli>(() => getSettings().assistantCli)
   const [chat, setChat] = useState<CliChatParams | null>(null)
@@ -184,24 +162,23 @@ function GlobalChat({ workspace, visible }: { workspace: string; visible: boolea
 
   return (
     <div ref={box} hidden={!visible} className="assistant-space h-full min-h-0 flex-col [&:not([hidden])]:flex">
-      <CardHeader className="shrink-0 gap-1 px-2 pt-1">
+      {actions && visible && createPortal(<>
         {!home && (
-          <Button variant="ghost" size="sm" className="w-7 px-0" onClick={() => setHome(true)}
+          <Button variant="ghost" size="sm" className="w-7 px-0" onClick={() => { setEditing(false); setHome(true) }}
             disabled={working} aria-label={t('assistant.home')} title={t('assistant.home')}>
             <ChevronLeft size={16} />
           </Button>
         )}
-        <span className="flex-1" />
         <StatusIcon kind={live?.attention === 'needs_input' ? 'attn' : live?.busy ? 'busy' : 'idle'} />
         <Button variant="ghost" size="sm" className="w-7 px-0" title={t('assistant.settings')}
           aria-label={t('assistant.settings')} aria-expanded={editing}
           onClick={() => { setDraft(preferences); setEditing(!editing) }}>
           <SlidersHorizontal size={14} />
         </Button>
-      </CardHeader>
+      </>, actions)}
       {editing && (
         <>
-          <CardContent className="pt-0">
+          <CardContent className="min-h-0 overflow-y-auto">
             <label className="grid gap-2 text-[length:var(--text-sm)] text-[var(--fg)]">
               {t('assistant.settings')}
               <TextArea className="overflow-x-hidden max-h-[45vh]" value={draft} autoFocus maxLength={2000} rows={4} onChange={(e) => setDraft(e.target.value)}

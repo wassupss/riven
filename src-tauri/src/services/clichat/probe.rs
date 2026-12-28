@@ -278,13 +278,14 @@ fn probe() {
     let sess = Arc::new(Mutex::new(super::Sess::new("probe".into(), "main".into(), if is_codex { String::new() } else { sid }, opts, path, Vec::new(), None, is_codex)));
     sh.lock().unwrap().sess = Some(sess.clone());
     let page = page.clone();
+    let vt = vt.clone();
     std::thread::spawn(move || {
       let mut seen = 0;
       let mut tick = Instant::now();
       loop {
         if tick.elapsed() >= Duration::from_millis(200) {
           tick = Instant::now();
-          super::pump(&mut super::lock(&sess));
+          super::pump_with_screen(&mut super::lock(&sess), |_| Some(screen(&vt, super::ROWS as usize)));
         }
         let sent = super::SENT.lock().unwrap();
         for e in sent.iter().skip(seen).filter(|e| e["key"] == "probe") {

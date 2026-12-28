@@ -1,25 +1,33 @@
-import { Badge } from '@/components/ui/badge'
+import { ArrowRight, Dot } from 'lucide-react'
 import { useT } from '../../../i18n'
 import { cn } from '@/lib/utils'
-import type { AgentProgress } from '../../../lib/cliChat'
+import { shortStep, type AgentProgress } from '../../../lib/cliChat'
 
-// A subagent under its Agent/Task call: one compact row (its name, a status
-// badge, and how many tools it ran), then the tool it is on and its last words.
 export function AgentLine({ a }: { a: AgentProgress }): JSX.Element {
   const t = useT()
+  const steps = a.steps ?? []
+  const current = !a.done && a.lastTool
+  // The last tool is also recorded as the final step. Pin it above the
+  // scrollable history while the agent runs, without showing it twice.
+  const history = current && steps.at(-1) === current ? steps.slice(0, -1) : steps
   return (
     <div className={cn('cli-chat-agent', a.done && 'done')}>
       <div className="flex min-w-0 items-center gap-2">
-        <span className="min-w-0 shrink truncate font-medium text-[var(--fg)]">{a.agentType || a.description}</span>
-        <Badge variant="default" className={cn('shrink-0', a.done ? 'text-[var(--fg-dim)]' : 'text-[var(--fg)]')}>
-          {a.done ? t('clichat.agent.done') : t('clichat.agent.running')}
-        </Badge>
-        <span className="shrink-0 whitespace-nowrap text-[var(--fg-dim)]">
-          {t('clichat.agent.tools', { n: a.tools })}
-        </span>
+        <span className="min-w-0 truncate font-medium text-[var(--fg)]">{a.agentType || a.description}</span>
+        <span className="sr-only">{t(a.done ? 'clichat.agent.done' : 'clichat.agent.running')}</span>
+        {a.description && a.agentType && <span className="min-w-0 truncate" title={a.description}>{a.description}</span>}
       </div>
-      {!a.done && a.lastTool && <span className="cli-chat-agent-last">{a.lastTool}</span>}
-      {a.lastText && <span className="cli-chat-agent-text">{a.lastText}</span>}
+      {current && <div className="cli-chat-agent-last" title={current}>
+        <ArrowRight size={13} aria-hidden /><span>{shortStep(current)}</span>
+      </div>}
+      {history.length > 0 && (
+        <ol className="cli-chat-agent-steps">
+          {history.map((step, i) => (
+            <li key={i} title={step}><Dot size={14} aria-hidden /><span>{shortStep(step)}</span></li>
+          ))}
+        </ol>
+      )}
+      {a.lastText && <div className="cli-chat-agent-text">{a.lastText}</div>}
     </div>
   )
 }

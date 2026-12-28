@@ -79,3 +79,15 @@ describe('preview handoff', () => {
     expect(m.previewHides).toEqual(['b1'])
   })
 })
+
+it('drops screen colors when a reset delivers the authoritative Markdown', () => {
+  const marks = [{ start: 0, end: 2, color: '#fe3456', bold: true }]
+  const live = reduce(start(), { key: K, kind: 'preview', text: '한글', marks })
+  expect(live.previewMarks).toEqual(marks)
+  const landed = reduce(live, { key: K, kind: 'items', reset: true, items: [
+    { kind: 'text', key: 't', msgId: 'a', text: '**한글**' }
+  ] })
+  expect(landed.preview).toBe('**한글**')
+  expect(landed.previewMarks).toBeUndefined()
+  expect(reduce(landed, { key: K, kind: 'settle' }).preview).toBeNull()
+})

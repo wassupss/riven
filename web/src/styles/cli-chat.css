@@ -108,6 +108,17 @@
   font-size: var(--text-xs);
   color: var(--fg-dim);
 }
+.cli-chat-brain { color: var(--accent-2); }
+.cli-chat-layers { color: color-mix(in srgb, var(--fg) 75%, var(--fg-dim)); }
+.cli-chat-thoughts {
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+  color: color-mix(in srgb, var(--fg) 78%, var(--fg-dim));
+}
+.cli-chat-assistant > .ui-trace + .ui-trace { margin-top: -6px; }
 .ui-trace-row {
   display: flex;
   width: 100%;
@@ -290,13 +301,10 @@
   color: var(--fg-dim);
   opacity: 0.8;
 }
-.cli-chat-preview {
-  word-break: break-word;
-}
 /* The shared reply width (72ch, for reading a chat pane) leaves a gap on the right of
    a wide CLI pane: a CLI reply fills the pane, like the pane's own text does. */
-.cli-chat-scroll .chat-assistant-text,
-.cli-chat-preview {
+.cli-chat-scroll .chat-assistant-text {
+  word-break: break-word;
   max-width: none;
 }
 /* Keep the streaming preview and the saved reply on the same type scale. */
@@ -364,20 +372,79 @@
   box-decoration-break: clone;
   font-size: 0.95em;
 }
-.cli-chat-activity {
+/* Activity adds one line above the draft. The composer grows upward
+   from the action row without changing the editable height. */
+.cli-chat-status-row {
   display: flex;
-  align-items: flex-start;
-  margin-inline: 12px;
-  border-top: 1px solid var(--hairline);
-  padding-top: 4px;
-  font-size: var(--text-xs);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: none;
+}
+.cli-chat-body > .cli-chat-status-row { margin-inline: 12px; }
+.cli-chat-composer > .cli-chat-status-row {
+  height: 22px;
+  cursor: text;
+}
+.cli-chat-status-row .cli-chat-working { cursor: default; }
+.cli-chat-working :is(.chat-shimmer-text, .cli-chat-held) {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  flex: none;
+}
+.cli-chat-working .chat-foot-live { flex: none; }
+.cli-chat-working .chat-foot-quiet {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cli-chat-status-row .cli-work-toggle {
+  margin-left: auto;
+  flex: none;
+  height: 22px;
+  padding: 0 5px;
   color: var(--fg-dim);
+  font-size: var(--text-xs);
+}
+.cli-work-toggle > svg:first-child { color: var(--accent); }
+.cli-work-toggle > b { display: none; }
+.cli-work-toggle[data-state="closed"] > svg:last-child { transform: rotate(180deg); }
+.cli-work-list {
+  width: min(360px, 100cqw - 24px);
+  max-height: min(320px, 60cqh, var(--radix-popover-content-available-height));
+  overflow: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 6px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--edge-strong);
+  background: var(--bg-2);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.24);
+  z-index: var(--z-popover);
+}
+.cli-work-list :is(.chat-agents-live, .chat-bgtasks) {
+  margin: 0;
+  padding: 0;
+}
+.cli-work-list .chat-bgtask { width: 100%; border-radius: var(--radius-md); }
+@container (max-width: 480px) {
+  .cli-chat-status-row .cli-work-toggle > span { display: none; }
+  .cli-chat-status-row .cli-work-toggle > b { display: inline; }
+}
+@container (max-width: 320px) {
+  .cli-chat-status-row .cli-chat-detail { display: none; }
+  .cli-chat-status-row .cli-work-toggle { padding: 0 2px; gap: 3px; }
+  .cli-chat-status-row .cli-work-toggle > svg:last-child { display: none; }
+}
+@container (max-width: 240px) {
+  .cli-chat-working .chat-foot-live { display: none; }
 }
 .cli-chat-working {
   display: flex;
   align-items: center;
   min-width: 0;
-  min-height: 26px;
+  min-height: 22px;
   gap: 6px;
   font-size: var(--text-xs);
   color: var(--fg-dim);
@@ -389,23 +456,26 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cli-chat-activity .chat-queue {
-  flex: 1 1 0;
-  min-width: 0;
+.cli-chat-body > .chat-queue {
+  flex: none;
+  margin: 4px 12px 0;
+  padding: 2px 4px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-lg);
+  background: var(--bg-2);
 }
-.cli-chat-activity .cli-chat-working:has(+ .chat-queue) {
-  max-width: 38%;
+.chat-queue + .chat-composer.cli-chat-composer { margin-top: 5px; }
+.chat-queue-more {
+  max-height: clamp(30px, 20cqh - 36px, 120px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-.cli-chat-working + .chat-queue {
-  margin-left: 12px;
-  padding-left: 12px;
-  border-left: 1px solid var(--edge);
-}
+.chat-queue-more .chat-queue-row { border-top: 1px solid var(--hairline); }
 .chat-queue-row {
   display: flex;
   align-items: center;
   gap: 2px;
-  min-height: 26px;
+  min-height: 30px;
 }
 .chat-queue-row :is(.chat-queue-label, .chat-queue-index, button) {
   display: inline-flex;
@@ -422,6 +492,7 @@
   min-width: 5.5em;
   font-variant-numeric: tabular-nums;
 }
+.chat-queue-row .chat-queue-label { color: var(--accent); }
 .chat-queue-row .chat-queue-label[data-state="open"] svg {
   transform: rotate(180deg);
 }
@@ -442,25 +513,8 @@
   font-size: var(--text-sm);
   color: var(--fg);
 }
-@container (max-width: 620px) {
-  .cli-chat-activity { display: block; }
-  .cli-chat-activity .cli-chat-working:has(+ .chat-queue) { max-width: none; }
-  .cli-chat-working + .chat-queue {
-    margin: 0;
-    padding: 0;
-    border: none;
-  }
-}
-@container (max-width: 380px) {
+@container (max-width: 480px) {
   .chat-queue-send span { display: none; }
-}
-/* Keep the transcript and composer in view even with several work queues. */
-.cli-chat-strips {
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: clamp(58px, 25% - 12px, 168px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 /* Held on the person: no shimmer, since nothing is moving. */
 .cli-chat-held {
@@ -600,32 +654,107 @@ button.cli-chat-thumb.empty { cursor: pointer; }
 .chat-actions .cli-chat-send.stop {
   color: var(--danger);
 }
-.chat-attachment.cli-chat-file-att {
-  width: auto;
-  max-width: 220px;
+.ui-attachment {
   display: flex;
   align-items: center;
-  padding-right: 18px;
+  gap: 8px;
+  min-width: 0;
+  max-width: min(100%, 220px);
+  padding: 4px 5px 4px 9px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--edge);
+  background: var(--bg-2);
+  color: var(--fg-dim);
 }
+.ui-attachment > svg { flex: none; }
+.ui-attachment-preview {
+  flex: none;
+  background: none;
+  border: 0;
+  margin-left: -5px;
+  padding: 0;
+  cursor: zoom-in;
+}
+.ui-attachment-preview img {
+  display: block;
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+}
+.ui-attachment-info {
+  display: grid;
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+.ui-attachment-info > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ui-attachment-info > span { color: var(--fg); }
+.ui-attachment-info > small { font-size: var(--text-2xs); }
+.ui-attachment button:last-child {
+  flex: none;
+  padding: 0;
+  width: 22px;
+  height: 22px;
+  color: inherit;
+}
+.ui-plan-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.ui-plan {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 240px;
+  overflow: auto;
+}
+.ui-plan li {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+}
+.ui-plan li > :first-child { align-self: start; margin-top: 2px; }
+.ui-plan [data-status="in_progress"] { color: var(--fg); font-weight: 500; }
+.ui-plan [data-status="completed"] svg { color: var(--success); }
 .chat-composer.drag-over {
   outline: 1px dashed var(--accent);
   outline-offset: -2px;
 }
 /* A subagent's progress under its Agent/Task call. */
 .cli-chat-agent {
-  margin: 4px 0 0 18px;
+  margin: 2px 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
   font-size: var(--text-xs);
 }
-.cli-chat-agent-last {
+.cli-chat-agent-last,
+.cli-chat-agent-steps li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0;
   font-family: var(--font-mono, monospace);
+}
+.cli-chat-agent-last { color: var(--accent-2); }
+.cli-chat-agent-last span,
+.cli-chat-agent-steps li span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .cli-chat-agent-text {
+  margin-top: 5px;
+  overflow-wrap: anywhere;
   color: var(--fg);
 }
 .cli-chat-note.retry,
@@ -981,6 +1110,7 @@ button.cli-chat-thumb.empty { cursor: pointer; }
 }
 /* A roomier writing area: the input starts taller and grows to about 14 lines. */
 .chat-composer.cli-chat-composer .chat-input {
+  height: var(--draft-height, auto);
   min-height: clamp(22px, 20cqh - 34px, 56px);
   max-height: clamp(22px, 40cqh - 66px, 320px);
   overflow-y: auto;
@@ -993,7 +1123,6 @@ button.cli-chat-thumb.empty { cursor: pointer; }
   .cli-chat-view > .chat-scroll {
     padding-block: 4px;
   }
-  .cli-chat-activity { padding-top: 0; }
   .cli-chat-body > .chat-composer.cli-chat-composer {
     margin-block: 3px;
     padding-block: 4px;
@@ -1011,12 +1140,6 @@ button.cli-chat-thumb.empty { cursor: pointer; }
   font-size: var(--text-xs);
   color: var(--fg-dim);
   font-family: var(--font-mono, ui-monospace, monospace);
-}
-.cli-chat-agent-steps li {
-  padding: 2px 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* The folder this chat runs in, beside its pickers. Fixed when the CLI started. */
 .cli-chat-root {
@@ -1042,8 +1165,11 @@ button.cli-chat-thumb.empty { cursor: pointer; }
   animation: none;
 }
 .cli-response {
-  --response-height: min(76cqh, 620px, max(0px, 100cqh - 20px));
-  flex: none;
+  --response-height: min(76cqh, 620px);
+  /* The queue and footer keep their controls. The card scrolls in the remainder. */
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   max-height: var(--response-height);
   margin: 6px 12px 12px;
@@ -1098,7 +1224,6 @@ button.cli-chat-thumb.empty { cursor: pointer; }
   .cli-response { margin-block: 3px; }
   .cli-response .cli-ask { padding: 6px; gap: 5px; }
   .cli-response .cli-choice-hint { display: none; }
-  .cli-chat-body.responding .cli-chat-strips { max-height: max(0px, 20cqh - 10px); }
 }
 .cli-choice-hint {
   color: var(--fg-dim);

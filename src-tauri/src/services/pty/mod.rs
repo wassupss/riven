@@ -276,6 +276,18 @@ pub fn screen_text(key: &str) -> Option<String> {
   Some(lines[from..].join("\n"))
 }
 
+/// Only requested on a changed Codex preview. Keep scrollback out of the
+/// answer matching and release the session lock before parsing runs.
+pub fn styled_screen(key: &str) -> Option<String> {
+  let s = get(key)?;
+  let st = lock(&s);
+  let rows = st.rows as usize;
+  let all = st.model.styled_rows();
+  drop(st);
+  let start = all.rmatch_indices('\n').nth(rows.saturating_sub(1)).map_or(0, |(i, _)| i + 1);
+  Some(all[start..].to_string())
+}
+
 /// Everything a session's model still holds, scrollback included, as plain
 /// text: for what has scrolled off the visible screen.
 pub fn full_text(key: &str) -> Option<String> {

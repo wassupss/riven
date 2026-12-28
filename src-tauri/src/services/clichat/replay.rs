@@ -430,3 +430,166 @@ fn terminal_escape_does_not_run_into_the_next_bracketed_paste() {
   drop(st);
   all().remove(&r.key);
 }
+
+// Codex replaces the input with an MCP form. The last non-option › is
+// the user's previous message, with a finished table and tool log above it.
+const APP_APPROVAL: &str = "› shadcn 확인해줘
+• 적용했습니다.
+  컴포넌트      적용 내용
+  ──────────    ───────────────────
+  Plan          작업 계획
+  ▸ Running cd project && node test.mjs
+  ▸ Ran cd project && node test.mjs (exit 1)
+› Float 개선해줘 [Image #1]
+• 확인하겠습니다.
+  ▸ 3 tool calls · Calling 테스트 앱 상태 확인 (environment local)
+
+  Field 1/1
+  Server: cua_repl (environment local)
+
+  Allow Computer Use to use \"Riven Choices Test\"?
+
+  App: Riven Choices Test
+
+  › 1. Allow                   Run the tool and continue
+    2. Allow for this session  Run the tool and remember this choice for this session
+    3. Always allow            Allow this tool call for this app
+    4. Cancel                  Cancel this tool call
+  enter to submit | esc to cancel
+   ";
+
+#[test]
+fn codex_approval_is_not_the_previous_reply() {
+  assert_eq!(codex::extract(APP_APPROVAL), None);
+  assert_eq!(codex::extract_tail(APP_APPROVAL), None);
+}
+
+#[test]
+fn codex_approval_is_actionable_on_first_frame_and_resumes_afterwards() {
+  let r = Run::new("codex-approval");
+  let mut st = lock(&r.sess);
+  st.codex = Some(codex::Translator::default());
+  st.busy = true;
+  st.turn_open = true;
+  st.preview = Some("stale".into());
+  pump_with_screen(&mut st, |_| Some(APP_APPROVAL.into()));
+  assert!(!st.ready && !st.held && st.busy);
+  let menu = st.menu.as_ref().expect("approval choices");
+  assert_eq!(menu.options.len(), 4);
+  assert_eq!(menu.selected, 0);
+  assert!(menu.title.contains("Allow Computer Use"));
+  assert!(menu.title.contains("App: Riven Choices Test"));
+  assert!(!menu.title.contains("Running cd"));
+  assert!(menu.options[2].label.starts_with("Always allow"));
+  assert!(st.preview.is_none());
+  assert_eq!(r.sent("state").last().unwrap()["waiting"], true);
+  pump_with_screen(&mut st, |_| Some(APP_APPROVAL.into()));
+  assert_eq!(r.sent("state").len(), 1);
+  pump_with_screen(&mut st, |_| Some("› Float 개선해줘\n• 다음 응답\n› Ask Codex to do anything\n  ? for shortcuts".into()));
+  assert!(st.menu.is_none() && st.ready && st.busy);
+  assert_eq!(r.sent("state").last().unwrap()["waiting"], false);
+  assert_eq!(st.preview.as_deref(), Some("다음 응답"));
+}
+
+#[test]
+fn codex_approval_keeps_the_actual_selection_and_does_not_reuse_old_lists() {
+  let r = Run::new("codex-approval-selection");
+  let mut st = lock(&r.sess);
+  st.codex = Some(codex::Translator::default());
+  st.busy = true;
+  let moved = APP_APPROVAL.replace("› 1.", "  1.").replace("  4. Cancel", "› 4. Cancel");
+  pump_with_screen(&mut st, |_| Some(moved));
+  assert_eq!(st.menu.as_ref().unwrap().selected, 3);
+  let partial = "› 1. earlier\n  2. previous\n  Field 1/1\n  Allow access?\n  enter to submit | esc to cancel";
+  pump_with_screen(&mut st, |_| Some(partial.into()));
+  assert_eq!(st.blocked, Some("menu"));
+  assert!(st.menu.is_none() && st.preview.is_none() && !st.ready);
+}
+
+#[test]
+fn codex_tool_statuses_are_not_streamed_after_a_table() {
+  for row in ["Running npm test", "Ran npm test (exit 1)", "Explored files", "Calling app"] {
+    let frame = format!("› 질문\n• 답변\n  ───────\n  ▸ {row}\n› Ask Codex to do anything\n  ? for shortcuts");
+    assert_eq!(codex::extract(&frame), None);
+  }
+  let frame = "› 질문\n• 안내\n  enter to submit | esc to cancel\n› Ask Codex to do anything\n  ? for shortcuts";
+  assert!(!codex::submit_form(frame));
+  assert_eq!(codex::bottom(frame), codex::Bottom::Free);
+}
+
+#[test]
+fn queued_messages_wait_for_approval_and_then_one_turn_each() {
+  let r = Run::new("queued-fifo");
+  all().insert(r.key.clone(), r.sess.clone());
+  {
+    let mut st = lock(&r.sess);
+    st.codex = Some(codex::Translator::default());
+    st.busy = true;
+    st.turn_open = true;
+    pump_with_screen(&mut st, |_| Some(APP_APPROVAL.into()));
+  }
+  send(&r.key, "first".into(), vec![]);
+  send(&r.key, "second".into(), vec![]);
+  let mut st = lock(&r.sess);
+  let idle = |st: &mut Sess| pump_with_screen(st, |_| Some("› Ask Codex to do anything\n  ? for shortcuts".into()));
+  assert_eq!(st.queue.len(), 2);
+  idle(&mut st);
+  // A free input during a turn is not the end of the turn.
+  assert_eq!(st.queue.len(), 2);
+  assert!(st.unsent.is_none());
+  finish_turn(&mut st, None, None, false);
+  idle(&mut st);
+  assert_eq!(st.queue.len(), 1);
+  assert_eq!(st.unsent.as_ref().unwrap().1, "first");
+  assert_eq!(st.queue[0].text, "second");
+  idle(&mut st);
+  assert_eq!(st.queue.len(), 1);
+  // Simulate the first paste being consumed and its turn ending.
+  st.draft_lines = None;
+  st.unsent = None;
+  finish_turn(&mut st, None, None, false);
+  idle(&mut st);
+  assert!(st.queue.is_empty());
+  assert_eq!(st.unsent.as_ref().unwrap().1, "second");
+  drop(st);
+  all().remove(&r.key);
+}
+
+#[test]
+fn a_send_racing_the_busy_event_waits_but_explicit_steer_still_works() {
+  let r = Run::new("queue-busy");
+  all().insert(r.key.clone(), r.sess.clone());
+  r.prompt("current");
+  lock(&r.sess).ready = true;
+  send(&r.key, "later".into(), vec![]);
+  {
+    let st = lock(&r.sess);
+    assert!(st.unsent.is_none());
+    assert_eq!(st.queue[0].text, "later");
+  }
+  steer(&r.key, "now".into(), vec![]);
+  let st = lock(&r.sess);
+  assert_eq!(st.unsent.as_ref().unwrap().1, "now");
+  assert_eq!(st.queue.len(), 1);
+  assert_eq!(st.queue[0].text, "later");
+  drop(st);
+  all().remove(&r.key);
+}
+
+#[test]
+fn codex_bordered_startup_drains_only_after_the_box_is_free() {
+  let r = Run::new("codex-startup");
+  all().insert(r.key.clone(), r.sess.clone());
+  send(&r.key, "first".into(), vec![]);
+  let mut st = lock(&r.sess);
+  st.codex = Some(codex::Translator::default());
+  let rule = "─".repeat(220);
+  let screen = |prompt: &str| format!("  Local  ⌃x b cycle\n{rule}\n› {prompt}\n{rule}\n  GPT-6.3-Astra medium · ~/w\n  ← for agents · ? for shortcuts   ⚠ 1 warning · f2 to view");
+  pump_with_screen(&mut st, |_| Some("  >_ OpenAI Codex (v0.179.0)".into()));
+  assert_eq!(st.queue.len(), 1);
+  pump_with_screen(&mut st, |_| Some(screen("Ask Codex to do anything")));
+  assert!(st.box_seen && st.busy && st.queue.is_empty());
+  assert_eq!(st.unsent.as_ref().unwrap().1, "first");
+  drop(st);
+  all().remove(&r.key);
+}

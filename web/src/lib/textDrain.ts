@@ -19,48 +19,52 @@ export function revealCount(buf: string, frameMs: number, rate: number): number 
   return Math.min(n, buf.length)
 }
 
-function commonPrefixLength(a: string, b: string): number {
-  const max = Math.min(a.length, b.length)
-  let i = 0
-  while (i < max && a.charCodeAt(i) === b.charCodeAt(i)) i++
-  return i
+// A VT redraw (or the authoritative Markdown) can add formatting anywhere,
+// or be shorter than the visible rows. Never replay a previously visible suffix.
+export function reconcileShown(shown: string, goal: string, landed: boolean): string {
+  if (landed && !shown) return goal
+  if (goal.startsWith(shown)) return shown
+  if (landed) {
+    // Codex renders ** and backticks away. If the record also includes
+    // unseen paragraphs, keep revealing those at the usual rate.
+    const decoration = /[\s*_`~]/
+    let j = 0
+    for (let i = 0; i < shown.length; i++) {
+      if (decoration.test(shown[i])) continue
+      while (j < goal.length && decoration.test(goal[j])) j++
+      // Tables, links and other structural rewrites have no reliable
+      // character mapping. Commit those atomically rather than rewind.
+      if (goal[j++] !== shown[i]) return goal
+    }
+    while (j < goal.length && decoration.test(goal[j])) j++
+    return goal.slice(0, j)
+  }
+  if (goal.length <= shown.length) return goal
+  const n = shown.length
+  return goal.slice(0, n + Number(isHighSurrogate(goal.charCodeAt(n - 1))))
 }
 
-/**
- * The part of `target` that should be visible now. `target` normally only grows;
- * when it is rewritten the shown text goes back to the common prefix, or, when
- * the two barely agree, keeps its length and drains forward. `null` clears it.
- */
-export function useDrainedText(target: string | null): string {
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff
+}
+
+export function useDrainedText(target: string | null, landed = false): string {
   const [shown, setShown] = useState('')
   const st = useRef({ shown: '', rate: 0.12, arrivedAt: 0, len: 0, last: 0, raf: 0 })
 
   useEffect(() => {
     const s = st.current
     const goal = target ?? ''
-    cancelAnimationFrame(s.raf)
-    s.raf = 0
     if (!goal) {
+      if (!s.shown && !s.len) return
       s.shown = ''
       s.len = 0
-      s.arrivedAt = 0
+      s.arrivedAt = s.last = 0
+      s.rate = 0.12
       setShown('')
       return
     }
-    if (!goal.startsWith(s.shown)) {
-      // Rewritten. A small change near the end (the screen heuristic redrew a
-      // line) goes back to where the two agree. A different rendering of the
-      // same reply does not: Codex's preview is read off its screen, where
-      // markdown is already drawn ("• item" for "- item", no backticks), so the
-      // transcript's copy differs from the first character and going back
-      // typed the whole answer out a second time. Keep what was revealed.
-      // Only for a text at least as long as what is shown: a shorter one is
-      // not the same reply in another rendering, and putting all of it up in
-      // one frame would be a jump of its own.
-      const same = commonPrefixLength(goal, s.shown)
-      const rerendered = same < s.shown.length * 0.6 && goal.length >= s.shown.length
-      s.shown = goal.slice(0, rerendered ? s.shown.length : same)
-    }
+    s.shown = reconcileShown(s.shown, goal, landed)
     const now = performance.now()
     if (goal.length > s.len) {
       // Learn the input rate from the gap since the previous arrival (EMA, 0.7/0.3).
@@ -74,12 +78,19 @@ export function useDrainedText(target: string | null): string {
     const step = (): void => {
       s.raf = 0
       const t = performance.now()
-      const frameMs = Math.min(50, Math.max(8, t - (s.last || t)))
+      // Bound Markdown parsing work on long answers, including 120 Hz displays.
+      const interval = goal.length > 8000 ? 64 : goal.length > 2000 ? 32 : 16
+      if (s.last && t - s.last < interval - 1) {
+        s.raf = requestAnimationFrame(step)
+        return
+      }
+      const frameMs = Math.min(90, Math.max(8, t - (s.last || t)))
       s.last = t
       const rest = goal.slice(s.shown.length)
       const n = revealCount(rest, frameMs, s.rate)
       if (n > 0) {
-        s.shown = goal.slice(0, s.shown.length + n)
+        const end = s.shown.length + n
+        s.shown = goal.slice(0, end + Number(isHighSurrogate(goal.charCodeAt(end - 1))))
         setShown(s.shown)
       }
       if (s.shown.length < goal.length) s.raf = requestAnimationFrame(step)
@@ -90,7 +101,7 @@ export function useDrainedText(target: string | null): string {
       cancelAnimationFrame(s.raf)
       s.raf = 0
     }
-  }, [target])
+  }, [target, landed])
 
-  return shown
+  return target ? reconcileShown(shown, target, landed) : shown
 }

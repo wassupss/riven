@@ -802,8 +802,41 @@ fn key_hints(l: &str) -> bool {
   LEAVE.iter().any(|k| l.contains(k))
 }
 
+// A field form replaces the composer. Its footer is unambiguous even
+// before this process has drawn its first empty input box.
+pub fn submit_form(screen: &str) -> bool {
+  screen.lines().rev().map(str::trim).find(|l| !l.is_empty()).is_some_and(|line| {
+    line.starts_with("enter to submit") && line.ends_with("esc to cancel")
+  })
+}
+
+// Codex 0.179 draws a full-width rule on each side of the composer in
+// some terminal environments. Its lower rule starts in column zero, just
+// like a new message. Ignore only a matching pair around the last prompt.
+fn composer_rows(screen: &str) -> Vec<&str> {
+  let mut lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+  let Some(at) = lines.iter().rposition(|l| l.starts_with(PROMPT)) else { return lines };
+  if at == 0 || option_row(lines[at]) { return lines; }
+  let rule = lines[at - 1];
+  if rule.len() < 20 * '─'.len_utf8() || !rule.chars().all(|c| c == '─') {
+    return lines;
+  }
+  let below = &lines[at + 1..];
+  if let Some(offset) = below.iter().take(INPUT_LINES).position(|l| *l == rule) {
+    if below[..offset].iter().all(|l| l.is_empty() || l.starts_with(' ')) {
+      lines.remove(at + 1 + offset);
+      lines.remove(at - 1);
+    }
+  }
+  lines
+}
+
 pub fn bottom(screen: &str) -> Bottom {
-  let lines: Vec<&str> = screen.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+  if submit_form(screen) {
+    return Bottom::Away;
+  }
+  let mut lines = composer_rows(screen);
+  lines.retain(|l| !l.trim().is_empty());
   // At the left edge, where the input line is drawn. An indented "› " is the
   // marker of a list's selected row (the Agent command center: "  › ○ Untitled
   // task"), and taking that for the input line had a message typed into the
@@ -922,7 +955,7 @@ fn written_before<'a>(lines: &[&'a str], end: usize) -> Vec<&'a str> {
 }
 
 pub fn echo_mark(text: &str, cmd: &str) -> EchoMark {
-  let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+  let lines = composer_rows(text);
   let count = lines.iter().filter(|l| l.trim() == cmd).count();
   let input = (0..lines.len()).rev().find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]));
   let above = input.map(|i| written_before(&lines, i).into_iter().map(str::to_string).collect()).unwrap_or_default();
@@ -966,8 +999,8 @@ pub fn command_output(text: &str, cmd: &str, before: &EchoMark) -> Option<String
   if !has_input_box(text) {
     return None;
   }
+  let lines = composer_rows(text);
   let fresh = {
-    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
     let count = lines.iter().filter(|l| l.trim() == cmd).count();
     let full = lines.len() >= crate::services::pty::MODEL_SCROLLBACK;
     let under = lines.iter().rposition(|l| l.trim() == cmd).is_some_and(|last| !before.above.is_empty() && written_before(&lines, last) == before.above);
@@ -979,7 +1012,6 @@ pub fn command_output(text: &str, cmd: &str, before: &EchoMark) -> Option<String
     // working directory: /w", "• Service tier set to priority"). A block
     // there that was not there when the command was typed is its answer.
     // (/compact has its own display: the pane shows the compaction itself.)
-    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
     let input = (0..lines.len()).rev().find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]))?;
     let note = last_note(&lines, input)?;
     // Without its spacing: the reply that stood there, laid out again after
@@ -988,7 +1020,6 @@ pub fn command_output(text: &str, cmd: &str, before: &EchoMark) -> Option<String
     let was = before.note.as_deref().map(ink);
     return (cmd != "/compact" && was.as_deref() != Some(ink(&note).as_str())).then_some(note);
   }
-  let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
   let input = (0..lines.len()).rev().find(|&i| lines[i].starts_with(PROMPT) && !option_row(lines[i]))?;
   let echo = lines[..input].iter().rposition(|l| l.trim() == cmd)?;
   let body = &lines[echo + 1..input];
@@ -1002,8 +1033,13 @@ pub fn command_output(text: &str, cmd: &str, before: &EchoMark) -> Option<String
 // Codex can leave a separate working indicator below a growing reply.
 // Strip only the status footer, before locating the last message bullet.
 fn reply_rows(screen: &str) -> Option<Vec<&str>> {
-  let mut lines: Vec<&str> = screen.lines().map(str::trim_end).collect();
+  let mut lines = composer_rows(screen);
   let input = lines.iter().rposition(|line| line.starts_with(PROMPT) && !option_row(line))?;
+  // Without the composer, the last › is often a *user message*. Never
+  // reinterpret the answer above that message as a new streaming reply.
+  if submit_form(screen) || lines[input + 1..].iter().any(|l| !l.is_empty() && (!l.starts_with(' ') || option_row(l))) {
+    return None;
+  }
   lines.truncate(input);
   while lines.last().is_some_and(|line| {
     let row = line.trim();
@@ -1019,6 +1055,9 @@ fn reply_rows(screen: &str) -> Option<Vec<&str>> {
 
 fn tool_summary(line: &str) -> bool {
   line.split(['▸', '▾', '‣', '▶', '▼', '▹', '▷']).skip(1).any(|after| {
+    if is_tool_line(after.trim_start()) {
+      return true;
+    }
     let mut words = after.split_whitespace();
     words.next().is_some_and(|n| n.parse::<u32>().is_ok())
       && words.next() == Some("tool")
@@ -1586,5 +1625,30 @@ mod tests {
     let trust = "  Folder access\n  /w\n\n  Trust this folder? Codex can read, edit, and run files here.\n\n› 1. Trust and continue\n  2. Back to Agent Command Center\n\n  enter continue · esc back";
     assert!(!has_input_box(trust));
     assert_eq!(crate::services::clichat::preview::menu(trust).unwrap().options[0].label, "Trust and continue");
+  }
+}
+
+#[cfg(test)]
+mod bordered_input {
+  use super::*;
+
+  #[test]
+  fn bordered_input_keeps_drafts_and_dialogs_out_of_the_send_path() {
+    let rule = "─".repeat(80);
+    let frame = |s: &str, footer: &str| format!("{rule}\n› {s}\n{rule}\n  {footer}");
+    assert_eq!(bottom(&frame("초안", "tab to queue message")), Bottom::Held);
+    assert_eq!(bottom(&frame("첫 줄\n  다음 줄", "")), Bottom::Held);
+    assert_eq!(bottom(&frame("1. Allow", "enter to submit | esc to cancel")), Bottom::Away);
+    assert_eq!(bottom(&frame("Ask Codex to do anything", "enter submit · esc back")), Bottom::Away);
+  }
+
+  #[test]
+  fn only_the_composer_rules_are_removed_from_stream_and_command_output() {
+    let rule = "─".repeat(220);
+    let frame = |s: &str| format!("{s}\n{rule}\n› Ask Codex to do anything\n{rule}\n  ? for shortcuts");
+    assert_eq!(extract(&frame("› hi\n• 첫 문장\n  ──────────  ──────────\n  다음 문장\n• Working (3s • esc to interrupt)")).as_deref(),
+      Some("첫 문장\n──────────  ──────────\n다음 문장"));
+    let before = echo_mark(&frame(""), "/pwd");
+    assert_eq!(command_output(&frame("• Current working directory: /w"), "/pwd", &before).as_deref(), Some("Current working directory: /w"));
   }
 }

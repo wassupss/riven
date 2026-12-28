@@ -181,6 +181,28 @@ pub fn menu(screen: &str) -> Option<Menu> {
   numbered_menu(screen).or_else(|| plain_menu(screen))
 }
 
+// A Codex MCP form separates the server, question and arguments with
+// blank lines. Only parse the active field, never a list in chat history.
+pub fn codex_form(screen: &str) -> Option<Menu> {
+  let lines: Vec<_> = screen.lines().map(str::trim).collect();
+  let field = lines.iter().rposition(|l| l.strip_prefix("Field ").is_some_and(|n| {
+    n.split_once('/').is_some_and(|(i, total)| i.parse::<usize>().is_ok() && total.parse::<usize>().is_ok())
+  }));
+  let body = &lines[field.map_or(0, |i| i + 1)..];
+  let selected = body.iter().rposition(|l| matches!(option_line(l), Some((true, _, _))))?;
+  let start = body[..=selected].iter().rposition(|l| matches!(option_line(l), Some((_, 1, _))))?;
+  let mut menu = numbered_menu(&body[start..].join("\n"))?;
+  if !matches!(option_line(body[selected]), Some((true, n, _)) if n as usize == menu.selected + 1) {
+    return None;
+  }
+  menu.title = if field.is_some() {
+    body[..start].iter().copied().filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+  } else {
+    title_above(&body[..start])
+  };
+  Some(menu)
+}
+
 // The line or two above a menu's first row: what it asks.
 fn title_above(lines: &[&str]) -> String {
   let mut title: Vec<&str> = Vec::new();
