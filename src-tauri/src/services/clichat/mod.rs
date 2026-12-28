@@ -35,6 +35,7 @@ pub mod attach;
 pub mod cli_defaults;
 pub mod codex;
 pub mod hooks;
+mod ink;
 pub mod life;
 pub mod preview;
 pub mod stream;
@@ -475,7 +476,7 @@ fn emit_state(s: &Sess) {
   emit(
     &s.label,
     json!({
-      "key": s.key, "kind": "state", "busy": s.busy, "compacting": s.compacting.is_some(), "waiting": s.waiting, "ready": s.ready,
+      "key": s.key, "kind": "state", "busy": s.busy, "compacting": s.compacting.is_some(), "waiting": s.waiting || s.menu.is_some(), "ready": s.ready,
       "blocked": s.blocked, "held": s.held, "screen": s.screen, "queue": s.queue.len(), "sessionId": s.session_id, "dead": s.dead, "terminal": s.terminal,
       "parked": s.parked, "mode": s.mode.clone().or_else(|| s.opts.permission_mode.clone()),
       "codexSettings": s.codex.as_ref().map(|tr| &tr.settings),
@@ -638,8 +639,8 @@ pub async fn start(label: String, key: String, opts: StartOpts) -> Result<Value,
       for p in &st.perms {
         emit_ask(&st, p);
       }
-      if let Some(pv) = st.preview.clone() {
-        emit(&st.label, json!({ "key": key, "kind": "preview", "text": pv }));
+      if st.preview.is_some() {
+        emit_preview(&st);
       }
       return Ok(json!({ "sessionId": st.session_id, "existed": true }));
     }
@@ -1134,12 +1135,16 @@ fn pump_with_screen(st: &mut Sess, read_screen: impl FnOnce(&str) -> Option<Stri
   }
   if let Some(screen) = &screen {
     let codex = st.codex.is_some();
-    let boxed = if codex { codex::has_input_box(screen) } else { preview::has_input_box(screen) };
+    let bottom = codex.then(|| codex::bottom(screen));
+    let boxed = bottom.map_or_else(|| preview::has_input_box(screen), |b| b == codex::Bottom::Free);
+    let form = bottom == Some(codex::Bottom::Away) && codex::submit_form(screen);
     let mut blocked = if codex { codex::blocked(screen) } else { preview::blocked(screen) };
     // Codex, text on the input line: our own message between its paste and
     // its Enter, or what the person types in the terminal view. Not a menu.
-    let held = codex && codex::bottom(screen) == codex::Bottom::Held;
-    if boxed || held {
+    let held = bottom == Some(codex::Bottom::Held);
+    if form {
+      blocked = Some("menu");
+    } else if boxed || held {
       st.box_seen = true;
       st.menu_since = None;
     } else if blocked.is_none() && st.box_seen && st.perms.is_empty() {
@@ -1154,7 +1159,15 @@ fn pump_with_screen(st: &mut Sess, read_screen: impl FnOnce(&str) -> Option<Stri
     // the dialog is not a second menu.
     // (The Agent command center is a list of conversations, not a question:
     // no card that would pick one.)
-    let mut menu = if blocked.is_some() && blocked != Some("agents") && st.perms.is_empty() { preview::menu(screen) } else { None };
+    let mut menu = if blocked.is_none() || blocked == Some("agents") || !st.perms.is_empty() {
+      None
+    } else if form {
+      // A submitted form stays on screen while its keys are in flight.
+      let submitting = st.blocked == Some("menu") && st.menu.is_none() && st.menu_since.is_some_and(|t| t.elapsed() < MENU_SETTLE);
+      if submitting { None } else { preview::codex_form(screen) }
+    } else {
+      preview::menu(screen)
+    };
     if let (true, Some(m)) = (codex, menu.as_mut()) {
       preview::two_columns(m);
     }
@@ -1180,7 +1193,7 @@ fn pump_with_screen(st: &mut Sess, read_screen: impl FnOnce(&str) -> Option<Stri
         }
       }
     }
-    let ready = boxed && blocked.is_none() && st.after_escape.is_none() && st.terminal_interrupt.is_none();
+    let ready = boxed && blocked.is_none() && st.after_escape.is_none() && st.terminal_interrupt.is_none() && st.draft_lines.is_none();
     // RIVEN_DEBUG_SCREEN=1: the lines this was decided on, whenever it
     // changes. What a pane stuck in the field was showing could not be told
     // afterwards (2026-12-08); this says it.
@@ -1250,10 +1263,11 @@ fn pump_with_screen(st: &mut Sess, read_screen: impl FnOnce(&str) -> Option<Stri
   // screen it has: once seen, a message waits for it to be free. Typing into
   // one of its lists picks from the list.
   let blind = st.terminal_interrupt.is_none() && st.after_escape.is_none() && st.blocked.is_none() && st.started.elapsed() > READY_TIMEOUT && !(st.codex.is_some() && st.box_seen);
-  if !st.queue.is_empty() && (st.ready || blind) {
-    for m in std::mem::take(&mut st.queue) {
-      type_message(st, m);
-    }
+  // A running CLI often shows an empty composer, including immediately
+  // after an approval. Each ordinary message owns a separate turn.
+  if !st.queue.is_empty() && (st.ready || blind) && !st.busy && can_type(st) {
+    let next = st.queue.remove(0);
+    type_message(st, next);
   }
   // A message typed into an idle CLI that never became a turn (the CLI took
   // it for something else, or dropped it), with the CLI sitting at its input
@@ -1277,7 +1291,10 @@ fn pump_with_screen(st: &mut Sess, read_screen: impl FnOnce(&str) -> Option<Stri
   }
   // 5. The reply in flight, for a CLI that does not send it (Codex): read
   // off the screen. With MessageDisplay it goes out from the hook itself.
-  if st.busy && !st.stream.hooked() {
+  if st.codex.is_some() && st.blocked.is_some() {
+    st.rival = None;
+    set_preview(st, None);
+  } else if st.busy && !st.stream.hooked() {
     // What the screen shows that is not the message that last landed (the
     // same text, or more or less of it: the screen keeps showing it, and
     // lays it out again as lines are added under it).
@@ -1342,6 +1359,11 @@ fn pump_with_screen(st: &mut Sess, read_screen: impl FnOnce(&str) -> Option<Stri
 fn pick_preview(current: Option<&str>, from_screen: Option<String>) -> Option<String> {
   let cand = from_screen?;
   let Some(cur) = current else { return Some(cand) };
+  // A partial VT repaint can briefly leave just the beginning of this
+  // answer. The transcript is authoritative if the reply really was shorter.
+  if cand.len() < cur.len() && cur.starts_with(&cand) {
+    return Some(cur.to_owned());
+  }
   same_reply(cur, &cand).then_some(cand)
 }
 
@@ -1398,9 +1420,16 @@ fn set_preview(st: &mut Sess, text: Option<String>) {
     if st.turn_open && text.as_deref().is_some_and(|t| !t.is_empty()) {
       st.claude_prompt = None;
     }
-    st.preview = text.clone();
-    emit(&st.label, json!({ "key": st.key, "kind": "preview", "text": text }));
+    st.preview = text;
+    emit_preview(st);
   }
+}
+
+fn emit_preview(st: &Sess) {
+  let marks = st.preview.as_deref().filter(|_| st.codex.is_some())
+    .and_then(|reply| crate::services::pty::styled_screen(&st.key).map(|screen| ink::marks(reply, &screen)))
+    .unwrap_or_default();
+  emit(&st.label, json!({ "key": st.key, "kind": "preview", "text": st.preview, "marks": marks }));
 }
 
 /// The keystrokes for one message: the text as a bracketed paste (a slash
@@ -1530,6 +1559,11 @@ fn type_message(st: &mut Sess, m: Outgoing) {
     st.printed = Some((Instant::now(), cmd, before));
   }
   let was_busy = st.busy;
+  // A slash command may never produce a busy event. Report the paste
+  // itself as unavailable until Enter and the next screen check.
+  if command {
+    st.ready = false;
+  }
   // Prose always starts a turn. A slash command may not (/cost just
   // prints): its UserPromptSubmit hook says if it did.
   if !command {
@@ -1596,7 +1630,23 @@ fn write_batch(key: &str, typing: &Arc<tokio::sync::Mutex<()>>, data: String, pa
   true
 }
 
+fn can_type(st: &Sess) -> bool {
+  !st.waiting && st.perms.is_empty() && st.menu.is_none() && st.blocked.is_none()
+    && !st.held && !st.terminal && st.compacting.is_none() && st.draft_lines.is_none()
+    && st.after_escape.is_none() && st.terminal_interrupt.is_none()
+}
+
 pub fn send(key: &str, text: String, images: Vec<String>) {
+  send_or_queue(key, text, images, false);
+}
+
+/// Only an explicit steer may enter an active turn. Decide and write
+/// under one lock so a dialog cannot appear between the two checks.
+pub fn steer(key: &str, text: String, images: Vec<String>) {
+  send_or_queue(key, text, images, true);
+}
+
+fn send_or_queue(key: &str, text: String, images: Vec<String>, now: bool) {
   let Some(s) = get(key) else { return };
   let mut st = lock(&s);
   let images: Vec<String> = images.into_iter().filter(|p| attach::is_image(p) && std::path::Path::new(p).is_file()).collect();
@@ -1612,33 +1662,14 @@ pub fn send(key: &str, text: String, images: Vec<String>) {
     relaunch(&st, vec![m]);
     return;
   }
-  if !st.ready {
+  if !st.ready || !can_type(&st) || (!now && (st.busy || !st.queue.is_empty())) {
     st.queue.push(m);
     // Said (state carries the count): a message held back here was on no
     // list the pane showed.
     emit_state(&st);
     return;
   }
-  type_message(&mut st, m);
-}
-
-/// A message for the running turn, now: typed in and pushed past the CLI's
-/// own queue (send_now_keys). Not busy, it is an ordinary message.
-pub fn steer(key: &str, text: String, images: Vec<String>) {
-  let Some(s) = get(key) else { return };
-  let mut st = lock(&s);
-  let busy = st.busy && st.ready && !st.parked && !st.dead;
-  drop(st);
-  if !busy {
-    return send(key, text, images);
-  }
-  st = lock(&s);
-  let images: Vec<String> = images.into_iter().filter(|p| attach::is_image(p) && std::path::Path::new(p).is_file()).collect();
-  if text.trim().is_empty() && images.is_empty() {
-    return;
-  }
-  st.last_active = Instant::now();
-  type_message(&mut st, Outgoing { text, images, now: true });
+  type_message(&mut st, Outgoing { now, ..m });
 }
 
 fn guard_restored_prompt(st: &mut Sess) {
@@ -1761,7 +1792,7 @@ pub fn menu_pick(key: &str, index: usize, text: Option<String>) {
   }
   let keys = preview::menu_keys(m.selected, index, text.as_deref().filter(|_| m.options[index].input));
   st.last_active = Instant::now();
-  st.menu_since = None;
+  st.menu_since = Some(Instant::now());
   emit_state(&st);
   let key = key.to_string();
   tauri::async_runtime::spawn(async move {
@@ -2396,6 +2427,7 @@ mod preview_pick_tests {
   fn a_shown_preview_only_grows() {
     assert_eq!(pick_preview(None, Some("Hel".into())).as_deref(), Some("Hel"));
     assert_eq!(pick_preview(Some("Hel"), Some("Hello".into())).as_deref(), Some("Hello"));
+    assert_eq!(pick_preview(Some("이미 보인 내용"), Some("이미 보인".into())).as_deref(), Some("이미 보인 내용"));
     // A different text (the last reply still on screen, a menu) does not replace it.
     assert_eq!(pick_preview(Some("Hello"), Some("Earlier answer".into())), None);
     assert_eq!(pick_preview(Some("Hello"), None), None);

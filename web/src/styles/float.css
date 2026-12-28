@@ -1,0 +1,41 @@
+.personal-assistant {
+  container-type: inline-size;
+  box-sizing: border-box;
+}
+.float-toolbar {
+  user-select: none;
+}
+.float-resize {
+  position: absolute;
+  z-index: 5;
+  touch-action: none;
+  user-select: none;
+}
+.float-resize:is([data-edge="n"], [data-edge="s"]) { inset-inline: 12px; height: 5px; }
+.float-resize:is([data-edge="e"], [data-edge="w"]) { inset-block: 12px; width: 5px; }
+.float-resize[data-edge^="n"] { top: 0; }
+.float-resize[data-edge^="s"] { bottom: 0; }
+.float-resize[data-edge$="w"] { left: 0; }
+.float-resize[data-edge$="e"] { right: 0; }
+.float-resize:is([data-edge="nw"], [data-edge="ne"], [data-edge="sw"], [data-edge="se"]) {
+  width: 13px;
+  height: 13px;
+}
+.float-resize[data-edge="nw"]::before,
+.float-resize[data-edge="se"]::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  background: repeating-linear-gradient(135deg, transparent 0 3px, var(--fg-dim) 3px 4px);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  opacity: .55;
+}
+.float-resize[data-edge="se"]::before { transform: rotate(180deg); }
+.float-resize:hover::before { opacity: 1; }
+@container (max-width: 430px) {
+  .float-toolbar { gap: 2px; }
+  .float-toolbar > :first-child button { padding-inline: 7px; }
+}
+@container (max-width: 350px) {
+  .float-toolbar { flex-wrap: wrap; }
+}

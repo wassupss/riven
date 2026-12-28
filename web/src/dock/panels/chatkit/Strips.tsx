@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Bot, ChevronDown, Forward, ListEnd, Pencil, TerminalSquare, X as XIcon } from 'lucide-react'
+import { Popover } from 'radix-ui'
+import { Bot, ChevronDown, Layers, Forward, ListEnd, Pencil, TerminalSquare, X as XIcon } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { StatusIcon } from '@/components/ui/status-icon'
@@ -7,10 +8,6 @@ import { useT } from '../../../i18n'
 import type { Delegation } from '../../../state/delegations'
 import { scrollWithin } from '../../../lib/scrollWithin'
 import { fmtDur } from './format'
-
-// The strips above a chat composer: work going on elsewhere (background
-// commands, delegated agents, running subagents) and what is typed but not
-// sent yet. Shared by the chat panes.
 
 /** A second-resolution clock, running only while something needs it. */
 export function useTicker(on: boolean): number {
@@ -66,19 +63,16 @@ export function BgTaskChip({ task, since }: { task: { id: string; label: string 
   )
 }
 
-/** More rows than this and the strip folds into one line that opens on a click. */
-const WORK_ROWS = 2
-
-// Background commands and delegations above the composer (nothing when empty).
-// A lead with a team hands off many things at once: past a couple of rows they
-// fold into one line (how many, to whom, the longest running), so the strip
-// never pushes the conversation off the pane.
+// Keep the list in this pane so agent links resolve against its transcript.
+// Radix mounts the task clocks only while the details are open.
 export function WorkStrip({
+  agents,
   tasks,
   since,
   delegations,
   onDismiss
 }: {
+  agents: LiveAgent[]
   tasks: { id: string; label: string }[]
   since?: (id: string) => number | undefined
   delegations: Delegation[]
@@ -86,46 +80,41 @@ export function WorkStrip({
   onDismiss?: (ids: string[]) => void
 }): JSX.Element | null {
   const t = useT()
-  const [open, setOpen] = useState(false)
-  // One row an agent: its oldest hand-off, and how many it has.
+  const n = agents.length + tasks.length + delegations.length
+  if (!n) return null
+  const label = t('clichat.background', { n })
   const groups: { d: Delegation; ids: string[] }[] = []
   for (const d of delegations) {
     const g = groups.find((x) => x.d.to === d.to)
     if (g) g.ids.push(d.id)
     else groups.push({ d, ids: [d.id] })
   }
-  const n = tasks.length + groups.length
-  const folded = n > WORK_ROWS
-  const now = useTicker(folded && !open)
-  if (n === 0) return null
-  const rows = (
-    <>
-      {tasks.map((task) => (
-        <BgTaskChip key={task.id} task={task} since={since?.(task.id)} />
-      ))}
-      {groups.map((g) => (
-        <DelegationChip key={g.d.id} d={g.d} count={g.ids.length} onDismiss={onDismiss && (() => onDismiss(g.ids))} />
-      ))}
-    </>
-  )
-  if (!folded) return <div className="chat-bgtasks">{rows}</div>
-  const starts = [...groups.map((g) => g.d.startedAt), ...tasks.map((x) => since?.(x.id) ?? 0)].filter(Boolean)
-  const names = [...groups.map((g) => g.d.toTitle), ...tasks.map((x) => x.label || t('chat.bgTaskPlain'))]
   return (
-    <div className={`chat-bgtasks folded${open ? ' open' : ''}`}>
-      <button className="chat-bgtask chat-bgtask-sum" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="chat-bgtask-dot" />
-        <span className="chat-bgtask-state">{t('chat.workRunning', { n })}</span>
-        <span className="chat-bgtask-label">{names.join(', ')}</span>
-        {!open && starts.length > 0 && <span className="chat-bgtask-time">{fmtDur(now - Math.min(...starts))}</span>}
-        <ChevronDown size={11} className="chat-bgtask-chev" />
-      </button>
-      {open && <div className="chat-bgtask-list">{rows}</div>}
-    </div>
+    <Popover.Root>
+      <Popover.Trigger className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'cli-work-toggle' })}
+        title={label} aria-label={label}>
+        <Layers size={13} />
+        <span>{label}</span><b aria-hidden="true">{n}</b>
+        <ChevronDown size={12} />
+      </Popover.Trigger>
+      <Popover.Content side="top" align="end" sideOffset={6} className="cli-work-list" aria-label={label}>
+        <AgentsStrip agents={agents} />
+        {groups.length + tasks.length > 0 && (
+          <div className="chat-bgtasks">
+            {tasks.map((task) => (
+              <BgTaskChip key={task.id} task={task} since={since?.(task.id)} />
+            ))}
+            {groups.map((g) => (
+              <DelegationChip key={g.d.id} d={g.d} count={g.ids.length} onDismiss={onDismiss && (() => onDismiss(g.ids))} />
+            ))}
+          </div>
+        )}
+      </Popover.Content>
+    </Popover.Root>
   )
 }
 
-/** A subagent running right now, for the strip above the composer. */
+/** A subagent running right now, for the activity footer. */
 export interface LiveAgent {
   id: string
   label: string
@@ -142,21 +131,24 @@ export interface LiveAgent {
 // stops being visible once the conversation scrolls on; the strip keeps it in
 // view, says how long it has run and when it went quiet. A click scrolls to
 // its card ([data-agent-id]).
-export function AgentsStrip({ agents }: { agents: LiveAgent[] }): JSX.Element | null {
+function AgentsStrip({ agents }: { agents: LiveAgent[] }): JSX.Element | null {
   const t = useT()
   const now = useTicker(agents.some((a) => a.since))
   if (agents.length === 0) return null
   return (
     <div className="chat-agents-live">
       {agents.map((a) => (
-        <button
+        <Popover.Close
           key={a.id}
           className={`cal-item${a.quiet ? ' quiet' : ''}`}
           title={`${a.label}${a.since ? ` · ${fmtDur(now - a.since)}` : ''}${
             a.quiet && a.quietFor ? ` · ${t('chat.subagent.quiet', { t: fmtDur(a.quietFor) })}` : ''
           }`}
-          onClick={() => {
-            scrollWithin(document.querySelector(`[data-agent-id="${a.id}"]`), 'center', 'smooth')
+          onClick={(e) => {
+            const root = e.currentTarget.closest('.cli-chat-body') ?? e.currentTarget.ownerDocument
+            const row = root.querySelector(`[data-agent-id="${CSS.escape(a.id)}"]`)
+            row?.querySelector<HTMLButtonElement>(':scope > .ui-trace-row[aria-expanded="false"]')?.click()
+            requestAnimationFrame(() => scrollWithin(row, 'center', 'smooth'))
           }}
         >
           {a.quiet ? <Bot size={11} /> : <StatusIcon kind="busy" size={11} />}
@@ -164,7 +156,7 @@ export function AgentsStrip({ agents }: { agents: LiveAgent[] }): JSX.Element | 
           <span className="cal-step">{a.step ?? ''}</span>
           {a.steps > 0 && <span className="cal-steps">{a.steps}</span>}
           {a.since && <span className="cal-time">{fmtDur(now - a.since)}</span>}
-        </button>
+        </Popover.Close>
       ))}
     </div>
   )
@@ -178,12 +170,11 @@ export interface QueuedItem {
   images: number
 }
 
-// What is typed but not sent yet, in the order it will go out. Above the
-// composer with the other "about to happen" strips, not as bubbles in the
-// transcript (the transcript is what happened).
+// What is typed but not sent yet, in the order it will go out.
 export function QueueStrip({
   items,
   sendNowHint,
+  sendNowDisabled,
   onSendNow,
   onEdit,
   onDrop
@@ -191,6 +182,7 @@ export function QueueStrip({
   items: QueuedItem[]
   /** What "send now" does in this pane (the chat's own words otherwise). */
   sendNowHint?: string
+  sendNowDisabled?: boolean
   onSendNow: (id: string) => void
   /** Back into the composer to change it (taken off the queue). */
   onEdit?: (id: string) => void
@@ -217,7 +209,7 @@ export function QueueStrip({
           <span className="chat-queue-label" title={hint}><ListEnd size={13} />{t('chat.queued')}</span>
         )}
         <span className="chat-queue-text" title={text}>{text}</span>
-        <Button size="sm" variant="ghost" className="chat-queue-send" title={sendNowHint ?? t('chat.sendNowHint')}
+        <Button size="sm" variant="ghost" className="chat-queue-send" disabled={sendNowDisabled} title={sendNowHint ?? t('chat.sendNowHint')}
           aria-label={t('chat.sendNow')} onClick={() => onSendNow(q.id)}>
           <Forward size={13} /><span>{t('chat.sendNow')}</span>
         </Button>
@@ -235,10 +227,10 @@ export function QueueStrip({
     )
   }
   return (
-    <Collapsible className="chat-queue" key={multiple ? 'many' : 'one'}>
+    <Collapsible className="chat-queue" role="group" aria-label={hint} key={multiple ? 'many' : 'one'}>
       {row(items[0], 0)}
       {multiple && (
-        <CollapsibleContent>{items.slice(1).map((item, i) => row(item, i + 1))}</CollapsibleContent>
+        <CollapsibleContent className="chat-queue-more">{items.slice(1).map((item, i) => row(item, i + 1))}</CollapsibleContent>
       )}
     </Collapsible>
   )

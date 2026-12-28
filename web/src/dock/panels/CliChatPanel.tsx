@@ -8,8 +8,8 @@ import { DoneRing } from '../../components/DoneRing'
 import { useT } from '../../i18n'
 import { pathOf, loadPaneState, setPaneState } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
-import { toolActivity, turnWindow, shortStep, withPending, canSendQueued, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type ChoiceBlock, type QuestionReply, type SentDraft, type Turn } from '../../lib/cliChat'
-import { TurnView } from './clichat/TurnView'
+import { toolActivity, turnWindow, shortStep, withPending, canSendQueued, queuePaused, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type ChoiceBlock, type QuestionReply, type SentDraft, type Turn } from '../../lib/cliChat'
+import { ReplyText, TurnView } from './clichat/TurnView'
 import { BlockedNotice, MenuCard, PermissionCard, QuestionCard } from './clichat/Cards'
 import Composer, { type ComposerHandle, type Outgoing } from './clichat/Composer'
 import { CODEX_MODES, MODE_KEY, CliControls } from './clichat/Header'
@@ -28,10 +28,8 @@ import { useRetainedValue, usePanelVisible } from '../RetainedPanel'
 import AskInline from './AskInline'
 import { McpCard, ModelCard } from './chatkit/Cards'
 import { modelCommand, nativeCommand } from './chatkit/slash'
-import { AgentsStrip, QueueStrip, WorkStrip, useTicker, type LiveAgent } from './chatkit/Strips'
+import { QueueStrip, WorkStrip, useTicker, type LiveAgent } from './chatkit/Strips'
 import { fmtDur } from './chatkit/format'
-import { useDrainedText } from '../../lib/textDrain'
-import Markdown from '../../components/Markdown'
 import '../../styles/cli-chat.css'
 import { CliNote } from './clichat/Note'
 
@@ -78,9 +76,6 @@ const WINDOW_STEP = 50
 // "Working" says how long it has been quiet past this (see the chat pane's
 // running foot): long silence inside one tool is normal, but worth seeing.
 const QUIET_MS = 90_000
-/** A finished turn whose reply never reaches the transcript: its preview goes after this. */
-const UNLANDED_SETTLE_MS = 5_000
-
 // Only a turn with an Agent/Task call needs the agents map: every other turn
 // keeps a constant prop, so progress ticks do not re-render the transcript.
 function agentsFor(turn: Turn, agents: Record<string, AgentProgress>): Record<string, AgentProgress> {
@@ -223,6 +218,7 @@ export default function CliChatPanel({
   // from state/cliChats, which follows the session even while this panel is
   // unmounted.
   const started = useRef(false)
+  const sentFrom = useRef<typeof state | null>(null)
   const pendingSends = useRef<Array<{ text: string; images: string[] }>>([])
   const sendToCli = (text: string, images: string[] = [], steer = false): void => {
     if (params.assistant && !text.trimStart().startsWith('/')) {
@@ -230,6 +226,7 @@ export default function CliChatPanel({
       if (cli === 'claude') window.api.cliChat.context(key, context)
       else text = text + '\n\n' + context
     }
+    sentFrom.current = state
     if (steer) window.api.cliChat.steer(key, text, images)
     else window.api.cliChat.send(key, text, images)
   }
@@ -298,8 +295,6 @@ export default function CliChatPanel({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const { turns, total } = useMemo(() => turnWindow(withPending(model), replies, limit), [model.items, model.pending, replies, limit])
   const usedModel = useMemo(() => lastModel(model.items), [model.items])
-  const hiddenText = useMemo(() => new Set(model.previewHides), [model.previewHides])
-
   function recordChoice(rows: QuestionReply[]): void {
     const after = model.items.at(-1)?.key ?? null
     const choice: ChoiceBlock = { kind: 'choice', key: crypto.randomUUID(), after, replies: rows }
@@ -312,16 +307,15 @@ export default function CliChatPanel({
     const el = scrollRef.current
     if (el && atBottom.current) el.scrollTop = el.scrollHeight
   }, [])
-  // The reply in flight: streamed text drawn out toward the transcript's text (the tail of the last turn).
-  const livePreview = model.preview ? (
-    <LivePreview
-      text={model.preview}
-      final={!state.busy}
-      landed={model.previewHides.length > 0}
-      onGrow={followBottom}
-      onSettled={() => dispatch({ key, kind: 'settle' })}
-    />
-  ) : null
+  const settle = useCallback(() => dispatch({ key, kind: 'settle' }), [key])
+  const livePreview = model.preview ? {
+    text: model.preview,
+    marks: model.previewMarks,
+    final: !state.busy,
+    keys: model.previewHides,
+    onGrow: followBottom,
+    onSettled: settle
+  } : undefined
   // Where the conversation was when it went out of sight, put back when it
   // returns. A scroller that is not displayed (another tab or workspace in
   // front, the terminal view) comes back at the top, and the scroll event
@@ -376,26 +370,14 @@ export default function CliChatPanel({
     queueRef.current = next
     setQueueState(next)
   }
-  const lastDrain = useRef(0)
-  const [, poke] = useState(0)
+  const paused = waiting || queuePaused(state)
+  const sendNowDisabled = paused || (!state.dead && !state.parked && (!state.ready || !!state.queue))
   useEffect(() => {
-    // Once the CLI acknowledged the last send, even a very short turn
-    // can hand off immediately. The timeout only covers the pre-ack gap.
-    if (state.busy) lastDrain.current = 0
-    if (!queueRef.current.length || !started.current || waiting || !canSendQueued(state)) return
-    // The last one has not shown up as a turn yet (the CLI's busy state is
-    // an event away): look again in a moment.
-    const wait = 1500 - (Date.now() - lastDrain.current)
-    if (wait > 0) {
-      const id = setTimeout(() => poke((n) => n + 1), wait)
-      return () => clearTimeout(id)
-    }
+    if (!queueRef.current.length || !started.current || waiting || !canSendQueued(state, sentFrom.current)) return
     const [next, ...rest] = queueRef.current
     setQueue(rest)
-    lastDrain.current = Date.now()
     sendRef.current(next.text, next.images, next)
-    return undefined
-  })
+  }, [state, queue, waiting])
   const steer = (q: Queued): void => {
     setQueue(queueRef.current.filter((x) => x.id !== q.id))
     atBottom.current = true
@@ -420,6 +402,7 @@ export default function CliChatPanel({
     }
     setQueue([])
     firstRequest.current = undefined
+    sentFrom.current = null
     pendingSends.current.length = 0
     if (!started.current) takeInitialText(key)
     // A message cancelled before launch has no backend turnDone event.
@@ -498,8 +481,10 @@ export default function CliChatPanel({
     }
     if (msg.atts.length === 0 && delegateMentions(msg.text)) return
     const q: Queued = { id: crypto.randomUUID(), text: msg.text, images: msg.images, raw: msg.raw, atts: msg.atts }
-    if (now && state.busy) return steer(q)
-    if (state.busy || queueRef.current.length > 0) return setQueue([...queueRef.current, q])
+    if (now && state.busy && !sendNowDisabled) return steer(q)
+    if (!state.dead && (paused || state.busy || state.queue || state === sentFrom.current || queueRef.current.length > 0)) {
+      return setQueue([...queueRef.current, q])
+    }
     sendRef.current(q.text, q.images, q)
   }
 
@@ -647,6 +632,17 @@ export default function CliChatPanel({
         ? Date.now() - lastNotice.at < 600_000
         : (lastNotice.level === 'error' || lastNotice.level === 'update' || lastNotice.level === 'unsent') && Date.now() - lastNotice.at < 60_000)
 
+  const background = (liveAgents.length || bg.length || delegations.length) ? (
+    <WorkStrip
+      key={promptId ?? 'chat'}
+      agents={liveAgents}
+      tasks={bg}
+      since={(id) => bgSince.current.get(id)}
+      delegations={delegations}
+      onDismiss={(ids) => ids.forEach((id) => useDelegations.getState().finish(id))}
+    />
+  ) : null
+
   return (
     <div
       ref={rootRef}
@@ -748,14 +744,11 @@ export default function CliChatPanel({
                 sessionId={state.sessionId}
                 turn={turn}
                 agents={agentsFor(turn, model.agents)}
-                hidden={hiddenText}
-                // The reply in flight lives at the end of the last turn, where its
-                // transcript text goes: the swap is the same spot, not a second block.
-                tail={i === shown.length - 1 && model.preview ? livePreview : undefined}
+                stream={i === shown.length - 1 ? livePreview : undefined}
                 live={i === shown.length - 1 && activity.busy}
               />
             ))}
-            {!shown.length && model.preview && <div className="chat-turn assistant cli-chat-assistant">{livePreview}</div>}
+            {!shown.length && livePreview && <div className="chat-turn assistant cli-chat-assistant"><ReplyText text={livePreview.text} stream={livePreview} /></div>}
             {cards.map((c) =>
               c.kind === 'mcp' ? (
                 <McpCard key={c.id} cwd={cwd} configDir={configDir} onDismiss={() => dismissCard(c.id)} />
@@ -812,39 +805,18 @@ export default function CliChatPanel({
           )}
         </div>
 
-        <div className="cli-chat-strips">
-          {((!promptId && (activity.busy || waiting)) || queue.length > 0) && (
-            <div className="cli-chat-activity">
-              {!promptId && (activity.busy || waiting) && (
-                <Working
-                  chatKey={key}
-                  since={turnStart.current}
-                  compacting={!!state.compacting}
-                  waiting={waiting}
-                  writing={!!model.preview && !model.previewHides.length}
-                  detail={tools.detail || (tools.calls ? t('clichat.agent.tools', { n: tools.calls }) : '')}
-                />
-              )}
-              <QueueStrip
-                items={queue.map((q) => ({ id: q.id, text: q.text, images: q.images.length }))}
-                sendNowHint={t('clichat.sendNowHint')}
-                onSendNow={(id) => {
-                  const q = queueRef.current.find((x) => x.id === id)
-                  if (q) steer(q)
-                }}
-                onEdit={editQueued}
-                onDrop={(id) => setQueue(queueRef.current.filter((x) => x.id !== id))}
-              />
-            </div>
-          )}
-          <AgentsStrip agents={liveAgents} />
-          <WorkStrip
-            tasks={bg}
-            since={(id) => bgSince.current.get(id)}
-            delegations={delegations}
-            onDismiss={(ids) => ids.forEach((id) => useDelegations.getState().finish(id))}
-          />
-        </div>
+        {promptId && background && <div className="cli-chat-status-row">{background}</div>}
+        <QueueStrip
+          items={queue.map((q) => ({ id: q.id, text: q.text, images: q.images.length }))}
+          sendNowHint={t(sendNowDisabled ? 'clichat.queuePaused' : 'clichat.sendNowHint')}
+          sendNowDisabled={sendNowDisabled}
+          onSendNow={(id) => {
+            const q = queueRef.current.find((x) => x.id === id)
+            if (q) steer(q)
+          }}
+          onEdit={promptId ? undefined : editQueued}
+          onDrop={(id) => setQueue(queueRef.current.filter((x) => x.id !== id))}
+        />
         {promptId && (
           <div key={promptId} className="cli-response" tabIndex={-1} role="group" aria-label={t('clichat.waiting')}>
             {question ? (
@@ -871,6 +843,23 @@ export default function CliChatPanel({
           parked={!!state.parked}
           suggestion={state.busy ? null : state.suggestion}
           getTitle={() => api?.title || titleRef.current}
+          status={!promptId && (activity.busy || waiting || background) && (
+            <div className="cli-chat-status-row" onClick={(e) => {
+              if (e.target === e.currentTarget) composerRef.current?.focus()
+            }}>
+              {(activity.busy || waiting) && (
+                <Working
+                  chatKey={key}
+                  since={turnStart.current}
+                  compacting={!!state.compacting}
+                  waiting={waiting}
+                  writing={!!model.preview && !model.previewHides.length}
+                  detail={tools.detail || (tools.calls ? t('clichat.agent.tools', { n: tools.calls }) : '')}
+                />
+              )}
+              {background}
+            </div>
+          )}
           controls={
             <CliControls
               cli={cli}
@@ -900,53 +889,6 @@ export default function CliChatPanel({
   )
 }
 
-// The reply still streaming, revealed at the input rate instead of dumped whole
-// each time the preview updates (lib/textDrain.ts).
-export function LivePreview({
-  text,
-  final,
-  landed,
-  onGrow,
-  onSettled
-}: {
-  text: string
-  /** The turn has ended: once drawn out, the preview is done. */
-  final: boolean
-  /** The transcript copy of the reply is in (its text is hidden under the preview). */
-  landed: boolean
-  onGrow: () => void
-  onSettled: () => void
-}): JSX.Element {
-  const shown = useDrainedText(text)
-  // The drain schedules React state. Measuring inside its RAF sees the old
-  // height and can lose the bottom lock when the next frame adds many lines.
-  useLayoutEffect(onGrow, [shown, onGrow])
-  // By ref: the pane hands over a new function each time it draws, and as a
-  // dependency that started the fallback's wait over with every event.
-  const settled = useRef(onSettled)
-  settled.current = onSettled
-  const drawn = shown === text
-  useEffect(() => {
-    if (!final) return
-    // Done only once the transcript has the reply too: giving up the preview before
-    // that leaves a gap, and the whole answer then pops in after it.
-    if (landed && drawn) {
-      settled.current()
-      return
-    }
-    // Fallback for a turn whose reply never reaches the transcript (interrupted, errors).
-    if (!landed) {
-      const t = window.setTimeout(() => settled.current(), UNLANDED_SETTLE_MS)
-      return () => window.clearTimeout(t)
-    }
-  }, [final, landed, drawn])
-  return (
-    <div className="chat-assistant-text cli-chat-preview">
-      <Markdown text={shown} />
-    </div>
-  )
-}
-
 // waiting: the turn is held on the person (a permission card, a question, a
 // menu). "Working" over a card that has been up for half an hour hid that.
 function Working({
@@ -970,11 +912,12 @@ function Working({
   const from = since || mounted.current
   const last = Math.max(cliLive(chatKey)?.lastActivityAt ?? 0, from)
   const quiet = now - last
+  const label = t(waiting ? 'clichat.waiting' : compacting ? 'clichat.compacting' : writing ? 'chat.writing' : 'clichat.working')
   return (
-    <div className="cli-chat-working">
+    <div className="cli-chat-working" title={[label, !waiting && fmtDur(now - from), !waiting && detail].filter(Boolean).join(' · ')}>
       <StatusIcon kind={waiting ? 'attn' : 'busy'} />
       <span className={waiting ? 'cli-chat-held' : 'chat-shimmer-text'}>
-        {t(waiting ? 'clichat.waiting' : compacting ? 'clichat.compacting' : writing ? 'chat.writing' : 'clichat.working')}
+        {label}
       </span>
       {!waiting && <span className="chat-foot-live">{fmtDur(now - from)}</span>}
       {!waiting && !compacting && detail && <span className="cli-chat-detail" title={detail}>{detail}</span>}

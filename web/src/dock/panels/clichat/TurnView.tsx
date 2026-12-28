@@ -1,7 +1,9 @@
-import { memo, useEffect, useState, type ReactNode } from 'react'
-import { Ban, Bot, Check, FilePenLine, FileText, Forward, ImageOff, ListTree, Search, SquareTerminal, Wrench, XCircle } from 'lucide-react'
+import { memo, useEffect, useState, useLayoutEffect } from 'react'
+import { Ban, Bot, Brain, Check, FilePenLine, FileText, Forward, ImageOff, Layers3, MessageCircleQuestion, Puzzle, Search, SquareTerminal, XCircle } from 'lucide-react'
 import { StatusIcon } from '@/components/ui/status-icon'
+import { useDrainedText } from '../../../lib/textDrain'
 import Markdown from '../../../components/Markdown'
+import { Plan } from '@/components/ui/plan'
 import { TraceLine } from '@/components/ui/trace'
 import { CodeBlock } from '@/components/ui/code-block'
 import { Button } from '@/components/ui/button'
@@ -24,6 +26,7 @@ import {
   userParts,
   type AgentProgress,
   type Block,
+  type ReplyMark,
   type ToolRow,
   type Turn
 } from '../../../lib/cliChat'
@@ -136,11 +139,6 @@ const ToolDetails = memo(function ToolDetails({ tool, agent }: { tool: ToolRow; 
   return (
     <>
       {agent && <AgentLine a={agent} />}
-      {!!agent?.steps?.length && (
-        <ol className="cli-chat-agent-steps">
-          {agent.steps.map((s, i) => <li key={i}>{s}</li>)}
-        </ol>
-      )}
       {code && (
         <CodeBlock
           code={code.code}
@@ -166,7 +164,8 @@ function traceIcon(name: string) {
     case 'Bash': case 'exec': case 'code': return SquareTerminal
     case 'Grep': case 'Glob': case 'WebSearch': return Search
     case 'Agent': case 'Task': return Bot
-    default: return Wrench
+    case 'AskUserQuestion': return MessageCircleQuestion
+    default: return Puzzle
   }
 }
 
@@ -175,7 +174,7 @@ const ToolRowView = memo(function ToolRowView({ block, agent }: {
   agent?: AgentProgress
 }): JSX.Element {
   const { tool } = block
-  const state = toolOutcome(!tool.result || (!!agent && !agent.done), tool.result)
+  const state = agent?.done && !tool.result ? 'done' : toolOutcome(!tool.result || (!!agent && !agent.done), tool.result)
   const Icon = traceIcon(tool.name)
   const t = useT()
   const label = t(TOOL_LABEL[state])
@@ -183,9 +182,14 @@ const ToolRowView = memo(function ToolRowView({ block, agent }: {
     <TraceLine
       agentId={tool.name === 'Agent' || tool.name === 'Task' ? tool.toolId : undefined}
       icon={<Icon size={15} aria-hidden />}
-      label={toolLabel(tool.name)}
-      description={toolSummary(tool.name, tool.input)}
-      status={state === 'done' ? <Check size={13} aria-label={label} /> : (
+      label={agent?.agentType || toolLabel(tool.name)}
+      description={agent?.description || toolSummary(tool.name, tool.input)}
+      status={agent && (state === 'running' || state === 'done') ? (
+        <span className="ui-trace-status" data-state={state}>
+          {state === 'running' ? <StatusIcon kind="busy" /> : <Check size={13} aria-label={label} />}
+          {t('clichat.agent.tools', { n: agent.tools })}
+        </span>
+      ) : state === 'done' ? <Check size={13} aria-label={label} /> : (
         <span className="ui-trace-status" data-state={state}>
           {state === 'running' ? <StatusIcon kind="busy" /> : state === 'error' ? <XCircle size={13} /> : <Ban size={13} />}
           {label}
@@ -209,7 +213,7 @@ const ToolFold = memo(function ToolFold({ tools, live }: {
     : toolTally(tools).map(([name, n]) => n > 1 ? name + ' ×' + n : name).join(' · ')
   return (
     <TraceLine
-      icon={cur && !cur.result ? <StatusIcon kind="busy" size={15} /> : <ListTree size={15} aria-hidden />}
+      icon={cur && !cur.result ? <StatusIcon kind="busy" size={15} /> : <Layers3 className="cli-chat-layers" size={15} aria-hidden />}
       label={t('clichat.toolFold', { n: tools.length })}
       description={summary}
       status={failed > 0 && <span className="ui-trace-status" data-state="error">{t('clichat.toolFoldFailed', { n: failed })}</span>}
@@ -219,27 +223,68 @@ const ToolFold = memo(function ToolFold({ tools, live }: {
   )
 })
 
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+interface Stream {
+  text: string
+  marks?: ReplyMark[]
+  keys: string[]
+  final: boolean
+  onGrow: () => void
+  onSettled: () => void
+}
+
+// Keep the same Markdown subtree across handoff. Only the streaming
+// block schedules frames, and completed blocks retain no animation buffer.
+export const ReplyText = memo(function ReplyText({ text, stream }: { text: string; stream?: Stream }) {
+  const landed = !!stream?.keys.length
+  const drawn = useDrainedText(stream ? text : null, landed)
+  const shown = stream ? drawn : text
+  const grow = stream?.onGrow
+  const settle = stream?.onSettled
+  const final = stream?.final
+  const complete = drawn === text
+  useBeforePaint(() => { grow?.() }, [shown, grow])
+  useEffect(() => {
+    if (!final || !settle) return
+    if (landed) {
+      if (complete) settle()
+      return
+    }
+    // Stop can precede the transcript. Only abandon an orphaned preview.
+    const timer = window.setTimeout(settle, 5000)
+    return () => window.clearTimeout(timer)
+  }, [final, landed, complete, settle])
+  return (
+    <div className="chat-assistant-text">
+      <Markdown text={shown} cliReply marks={stream?.marks} />
+    </div>
+  )
+})
+
 export const TurnView = memo(function TurnView({
   chatKey,
   sessionId,
   turn,
   agents,
-  hidden,
-  tail,
+  stream,
   live
 }: {
   chatKey: string
   sessionId?: string | null
   turn: Turn
   agents: Record<string, AgentProgress>
-  /** Text blocks drawn by the live preview instead (lib/cliChat previewHides). */
-  hidden?: ReadonlySet<string>
-  /** The live preview of the reply in flight: drawn where its transcript text goes. */
-  tail?: ReactNode
+  stream?: Stream
   /** The turn is still running: a folded run at its end shows the call in hand. */
   live?: boolean
 }): JSX.Element {
   const t = useT()
+  // No transcript id exists until the CLI flushes the text. Key each
+  // reply by its position within the turn, independent of tools and thoughts.
+  const units = foldTools(turn.blocks)
+  let ordinal = 0
+  const pending = stream && !stream.keys.length
+  if (pending) units.push({ kind: 'block', block: { kind: 'text', key: '', text: stream.text } })
   // The turn's answer, for the copy button.
   const reply = turn.blocks
     .filter((b): b is Extract<Block, { kind: 'text' }> => b.kind === 'text')
@@ -248,34 +293,32 @@ export const TurnView = memo(function TurnView({
   return (
     <>
       {turn.user && <UserBubble key={sessionId} chatKey={chatKey} user={turn.user} />}
-      {(turn.blocks.length > 0 || turn.usage || tail) && (
+      {(turn.blocks.length > 0 || turn.usage || stream) && (
         <div className="chat-turn assistant cli-chat-assistant">
-          {foldTools(turn.blocks).map((u) => {
+          {units.map((u, index) => {
             // In flight only while nothing follows it: once the reply streams, the run is behind it.
-            if (u.kind === 'tools') return <ToolFold key={u.key} tools={u.tools} live={!!live && u.tail && !tail} />
+            if (u.kind === 'tools') return <ToolFold key={u.key} tools={u.tools} live={!!live && u.tail && !stream} />
             const b = u.block
             switch (b.kind) {
               case 'choice':
                 return <Answers key={b.key} replies={b.replies} />
-              case 'text':
-                if (hidden?.has(b.key)) return null
-                return (
-                  <div key={b.key} className="chat-assistant-text">
-                    <Markdown text={b.text} cliReply />
-                  </div>
-                )
+              case 'text': {
+                const active = pending ? index === units.length - 1 : stream?.keys[0] === b.key
+                const current = active ? stream : undefined
+                // Once landed, keep the transcript's actual block boundaries
+                // (and individual code controls) through the final settle.
+                return <ReplyText key={`reply:${ordinal++}`} text={b.text} stream={current} />
+              }
               case 'thinking':
                 // Withheld thinking (empty text) has nothing to fold: no row at all.
                 if (!b.text) return null
                 return (
-                  <Reasoning key={b.key} className="cli-chat-thinking">
-                    <ReasoningTrigger label={t('clichat.thinking')} />
-                    <ReasoningContent className="cli-chat-thinking-body">
-                      {b.text}
-                    </ReasoningContent>
-                  </Reasoning>
+                  <TraceLine key={b.key} icon={<Brain className="cli-chat-brain" size={15} aria-hidden />} label={t('clichat.thinking')}>
+                    <div className="cli-chat-thoughts">{b.text}</div>
+                  </TraceLine>
                 )
               case 'tool': {
+                if (u.plan) return <Plan key={b.tool.key} steps={u.plan} live={!!live} />
                 // Agent/Task calls carry their subagent's progress; the agent
                 // map changes as it runs, so only those rows see it.
                 const agent = agents[b.tool.toolId]
@@ -307,7 +350,6 @@ export const TurnView = memo(function TurnView({
                 )
             }
           })}
-          {tail}
           {turn.usage && (
             <div
               className="cli-chat-usage"

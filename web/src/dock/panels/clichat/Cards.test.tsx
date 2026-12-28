@@ -59,3 +59,12 @@ describe('QuestionCard', () => {
     expect(html).toMatch(/<button[^>]*disabled/)
   })
 })
+
+it('keeps the current agent step visible only once and puts the response after the history', () => {
+  const html = renderToStaticMarkup(<AgentLine a={{
+    agentId: 'a', toolId: 't', description: 'scan', agentType: 'Explore', tools: 2, lastText: 'summary',
+    steps: ['Read', 'Grep'], lastTool: 'Grep', done: false
+  }} />)
+  expect(html.match(/>Grep</g)).toHaveLength(1)
+  expect(html.indexOf('>Read<')).toBeLessThan(html.indexOf('>summary<'))
+})

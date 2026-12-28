@@ -16,7 +16,7 @@ export type SettingsTab =
 interface UIState {
   assistantOpen: boolean
   floatCollapsed: boolean
-  floatTab: 'chat' | 'schedule' | 'terminal' | 'browser' | 'notes'
+  floatTab: 'chat' | 'schedule' | 'terminal' | 'notes'
   floatShortcut: boolean
   toggleAssistant: () => void
   keybindingsOpen: boolean

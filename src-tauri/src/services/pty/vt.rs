@@ -23,6 +23,7 @@ const OPT_SCROLLBACK_MAX_LINES: i32 = 28;
 const OPT_CONTINUATION_MAX_BYTES: i32 = 31;
 const DATA_TITLE: i32 = 12;
 const FORMAT_PLAIN: i32 = 0;
+const FORMAT_VT: i32 = 1;
 
 #[repr(C)]
 struct GString {
@@ -201,7 +202,7 @@ impl Vt {
   /// soft-wrapped rows joined back into their lines, so a long line (or a
   /// secret in it) is one piece the phone reflows and the redaction sees whole.
   pub fn text(&self) -> String {
-    self.format(true, true)
+    self.format(true, true, FORMAT_PLAIN)
   }
 
   /// Scrollback + screen as plain text, one line per row.
@@ -210,18 +211,22 @@ impl Vt {
   }
 
   fn plain(&self) -> String {
-    self.format(false, false)
+    self.format(false, false, FORMAT_PLAIN)
   }
 
-  fn format(&self, unwrap: bool, trim: bool) -> String {
+  pub fn styled_rows(&self) -> String {
+    self.format(false, false, FORMAT_VT)
+  }
+
+  fn format(&self, unwrap: bool, trim: bool, emit: i32) -> String {
     let opts = FormatterOptions {
       size: std::mem::size_of::<FormatterOptions>(),
-      emit: FORMAT_PLAIN,
+      emit,
       unwrap,
       trim,
       extra: TerminalExtra {
         size: std::mem::size_of::<TerminalExtra>(),
-        screen: ScreenExtra { size: std::mem::size_of::<ScreenExtra>(), ..Default::default() },
+        screen: ScreenExtra { size: std::mem::size_of::<ScreenExtra>(), style: emit != FORMAT_PLAIN, ..Default::default() },
         ..Default::default()
       },
       selection: ptr::null(),
@@ -267,6 +272,16 @@ impl Drop for Vt {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn styled_preview() {
+    let mut vt = Vt::new(30, 5, 100).unwrap();
+    vt.write(b"hi \x1b[1;31mred\x1b[0m end\r\n\x1b[38;2;10;100;255mcolor\r\nnext");
+    let rows = vt.styled_rows();
+    assert!(rows.contains("\x1b[1m\x1b[38;5;1mred"));
+    assert!(rows.contains("\x1b[38;2;10;100;255mcolor"));
+    assert_eq!(vt.plain_text(), "hi red end\ncolor\nnext");
+  }
 
   #[test]
   fn writes_reads_and_snapshots() {

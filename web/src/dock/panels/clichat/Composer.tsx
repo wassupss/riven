@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, FileText, Square, X as XIcon } from 'lucide-react'
-import { viewImage } from '../../../components/ImageLightbox'
+import { ArrowUp, Square, X as XIcon } from 'lucide-react'
+import { Attachment as AttachmentItem } from '@/components/ui/attachment'
 import { useT } from '../../../i18n'
 import { compose, IMAGE_TYPES, isImagePath, outgoing, type Attachment } from '../../../lib/cliChat'
 import { dropMentionQuery, insertMention, mentionHandle, mentionMatches, mentionQuery } from '../../../lib/mention'
@@ -24,6 +24,13 @@ import { cn } from '@/lib/utils'
 // Cmd/Ctrl+Enter pushes it into the running turn now.
 
 const PREVIEW_MAX = 8 * 1024 * 1024
+
+// Size the draft independently of the activity row and attachments.
+function sizeDraft(el: HTMLTextAreaElement): void {
+  el.style.height = '0px'
+  el.style.setProperty('--draft-height', `${Math.min(el.scrollHeight, 320)}px`)
+  el.style.removeProperty('height')
+}
 
 function readDataUrl(file: File): Promise<string | null> {
   return new Promise((resolve) => {
@@ -76,11 +83,12 @@ const Composer = forwardRef<
     getTitle: () => string
     /** The CLI's mode and model picks, shown beside the send button. */
     controls?: ReactNode
+    status?: ReactNode
     /** Enter (now = false) or Cmd/Ctrl+Enter (now = true). */
     onSubmit: (msg: Outgoing, now: boolean) => void
     onStop: () => void
   }
->(function Composer({ chatKey, workspace, cli, cwd, configDir, busy, waiting, canSchedule, placeholder, dead, parked, suggestion, getTitle, controls, onSubmit, onStop }, ref): JSX.Element {
+>(function Composer({ chatKey, workspace, cli, cwd, configDir, busy, waiting, canSchedule, placeholder, dead, parked, suggestion, getTitle, controls, status, onSubmit, onStop }, ref): JSX.Element {
   const t = useT()
   const [input, setInput] = useState('')
   const [atts, setAtts] = useState<Attachment[]>([])
@@ -103,8 +111,7 @@ const Composer = forwardRef<
     const el = inputRef.current
     if (el) {
       el.value = next
-      el.style.height = 'auto'
-      el.style.height = `${Math.min(el.scrollHeight, 320)}px`
+      sizeDraft(el)
     }
   }
 
@@ -157,7 +164,7 @@ const Composer = forwardRef<
         return
       }
     }
-    add({ id: crypto.randomUUID(), name: file.name || p.split('/').pop() || 'file', path: p, image, preview })
+    add({ id: crypto.randomUUID(), name: file.name || p.split('/').pop() || 'file', path: p, image, preview, size: file.size })
   }
 
   const clear = (): void => {
@@ -166,7 +173,7 @@ const Composer = forwardRef<
     setSlashIndex(0)
     setMentionIndex(0)
     setError(null)
-    if (inputRef.current) inputRef.current.style.height = 'auto'
+    inputRef.current?.style.removeProperty('--draft-height')
   }
 
   // The DOM value, not state: mid-IME the committed syllable is in the
@@ -307,27 +314,14 @@ const Composer = forwardRef<
         onDrop(e)
       }}
     >
+      {status}
       {atts.length > 0 && (
         <div className="chat-attachments">
           {atts.map((a) => (
-            <div key={a.id} className={`chat-attachment${a.image ? '' : ' cli-chat-file-att'}`} title={a.path}>
-              {a.image && a.preview ? (
-                <img src={a.preview} alt={a.name} onClick={() => viewImage({ src: a.preview!, name: a.name })} />
-              ) : (
-                <span className="cli-chat-file">
-                  <FileText size={11} />
-                  {a.name}
-                </span>
-              )}
-              <button
-                className="chat-attachment-x"
-                aria-label={t('chat.removeAttachment')}
-                title={t('chat.removeAttachment')}
-                onClick={() => put(attsRef.current.filter((x) => x.id !== a.id))}
-              >
-                <XIcon size={10} />
-              </button>
-            </div>
+            <AttachmentItem key={a.id} {...a} onRemove={() => {
+              put(attsRef.current.filter((x) => x.id !== a.id))
+              inputRef.current?.focus({ preventScroll: true })
+            }} />
           ))}
         </div>
       )}
@@ -382,9 +376,7 @@ const Composer = forwardRef<
         title={suggestion ? t('clichat.suggestionHint') : undefined}
         onChange={(e) => {
           setInput(e.target.value)
-          const el = e.target
-          el.style.height = 'auto'
-          el.style.height = `${Math.min(el.scrollHeight, 320)}px`
+          sizeDraft(e.target)
         }}
         onPaste={onPaste}
         onCompositionStart={() => (composing.current = true)}

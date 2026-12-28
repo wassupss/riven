@@ -511,3 +511,40 @@ it('keeps the original draft through the prompt echo only until the first answer
   }
   expect(reduce(echoed, { key: K, kind: 'turnDone', reply: '', error: null, interrupted: true }).recoverable).toBeUndefined()
 })
+
+it('reveals the original Markdown and ignores late screen previews during a Codex approval', () => {
+  const m = initialModel()
+  const state = { ...m.state, kind: 'state' as const, key: K, busy: true, codexSettings: { model: 'codex' } }
+  const menu = { title: 'Allow Computer Use?', selected: 0, options: ['Allow', 'Cancel'].map(label => ({ label, input: false })) }
+  const original = '| App | Status |\n|---|---|\n| Example | ready |'
+  const preview = { key: K, kind: 'preview' as const, text: 'App ───── Status ▸ Ran test' }
+  const streaming = reduce(reduce(m, state), preview)
+  const landed = reduce(streaming, { key: K, kind: 'items', reset: false, items: [{ kind: 'text', key: 'a', msgId: 'a', text: original }] })
+  expect(landed.previewHides).toEqual(['a'])
+  const paused = reduce(landed, { ...state, blocked: 'menu', waiting: true, menu })
+  expect(paused.preview).toBeNull()
+  expect(paused.previewHides).toEqual([])
+  expect(paused.items[0]).toMatchObject({ text: original })
+  expect(canSendQueued(paused.state)).toBe(false)
+  expect(reduce(paused, preview).preview).toBeNull()
+  expect(reduce(reduce(paused, state), { ...preview, text: '이어서' }).preview).toBe('이어서')
+})
+
+it('releases one queued send per ready state even when the response finishes between renders', () => {
+  const sentFrom = { ...initialModel().state, ready: true }
+  let m = { ...initialModel(), state: sentFrom }
+  m = reduce(m, { kind: 'sent', key: K, id: 'one', text: 'first' })
+  m = reduce(m, { kind: 'preview', key: K, text: 'still waiting' })
+  expect(canSendQueued(m.state, sentFrom)).toBe(false)
+  const state = { ...sentFrom, key: K, kind: 'state' as const }
+  m = reduce(m, { ...state, busy: true })
+  expect(canSendQueued(m.state, sentFrom)).toBe(false)
+  m = reduce(m, { ...state, blocked: 'menu', waiting: true })
+  expect(canSendQueued(m.state, sentFrom)).toBe(false)
+  m = reduce(m, { ...state, busy: true })
+  expect(canSendQueued(m.state, sentFrom)).toBe(false)
+  m = reduce(m, state)
+  expect(canSendQueued(m.state, sentFrom)).toBe(true)
+  expect(canSendQueued(m.state, m.state)).toBe(false)
+  expect(canSendQueued({ ...state, compacting: true })).toBe(false)
+})

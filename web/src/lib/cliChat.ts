@@ -7,6 +7,8 @@
 // still streaming, and PERMISSION requests. The view groups items into
 // turns: a user message, then everything the agent did for it.
 
+import { toolOutcome } from './toolOutcome'
+
 export type CliItem =
   | { kind: 'user'; key: string; text: string; command: string | null; images: number; previews?: string[] }
   | { kind: 'text'; key: string; msgId: string; text: string }
@@ -105,10 +107,12 @@ export interface SentDraft {
   atts: Attachment[]
 }
 
+export type ReplyMark = { start: number; end: number; bold: boolean; color: string | null }
+
 export type CliEvent = { key: string } & (
   | { kind: 'items'; reset: boolean; items: CliItem[] }
   | ({ kind: 'state' } & CliState)
-  | { kind: 'preview'; text: string | null }
+  | { kind: 'preview'; text: string | null; marks?: ReplyMark[] }
   | { kind: 'permission'; id: string; tool: string | null; input: unknown; suggestions?: unknown }
   | { kind: 'question'; id: string; tool: string | null; input: unknown }
   | { kind: 'permissionDone'; id: string; decision: string }
@@ -132,7 +136,8 @@ export interface CliModel {
   items: CliItem[]
   state: CliState
   preview: string | null
-  /** Transcript text items that landed while `preview` was still on screen: not drawn until it is gone. */
+  previewMarks?: ReplyMark[]
+  /** Transcript blocks corresponding to the live reply, in display order. */
   previewHides: string[]
   permissions: CliPermission[]
   questions: CliPermission[]
@@ -194,7 +199,9 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
         // The transcript was reloaded while a reply was on screen as the preview: keep the
         // preview and hide its transcript copy, as an append would, so it is never shown twice.
         if (m.preview == null) return { ...m, items: e.items, activityStart: 0, liveModel: null, pending }
-        return { ...m, items: e.items, activityStart: 0, liveModel: null, pending, previewHides: replyOf(e.items).keys }
+        const reply = replyOf(e.items)
+        return { ...m, items: e.items, activityStart: 0, liveModel: null, pending, previewHides: reply.keys,
+          ...(reply.keys.length ? { preview: reply.text, previewMarks: undefined } : {}) }
       }
       // An append can repeat keys after a reattach race; keep the first.
       const seen = new Set(m.items.map((i) => i.key))
@@ -218,7 +225,7 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
         return { ...m, items }
       }
       // The reply on screen is the preview. Its transcript copy lands now: keep the
-      // preview until it has been drawn out (LivePreview), and hide the copy until
+      // preview until it has been drawn out (ReplyText), and hide the copy until
       // then, so the answer never vanishes and is never shown twice. A batch that
       // starts with the reply's text keeps this even when a tool follows in the same batch.
       // The reply's own message can open with what was thought before it (and the
@@ -237,20 +244,23 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
         // Codex can flush a commentary and its tools together. The preview
         // lives below the tools, so retire it and show the original in place.
         if (fresh.slice(lead).some((i) => i.kind === 'user' || (m.state.codexSettings && i.kind === 'tool'))) {
-          return { ...m, items, preview: null, previewHides: [] }
+          return { ...m, items, preview: null, previewMarks: undefined, previewHides: [] }
         }
         const reply = replyOf(items.slice(0, m.items.length + lead))
-        return { ...m, items, preview: reply.text, previewHides: reply.keys }
+        return { ...m, items, preview: reply.text, previewMarks: undefined, previewHides: reply.keys }
       }
       // Only the person's own message so far: the reply being streamed is still to come.
       // (One that has landed is over: left up, it would be drawn under the new message.)
       if (first === fresh.length && fresh.every((i) => i.kind === 'user') && m.previewHides.length === 0) return { ...m, items }
       // Anything else (a tool, a thought) first means the streamed message is over and
       // the next one is not the preview's: its text goes in order, the preview goes.
-      return { ...m, items, preview: null, previewHides: [] }
+      return { ...m, items, preview: null, previewMarks: undefined, previewHides: [] }
     }
     case 'state': {
       const { key: _key, kind: _kind, ...state } = e
+      // A menu replaces the CLI composer. Retire its screen preview and
+      // reveal the original Markdown, even if the tool is still running.
+      const paused = !!state.menu || !!state.blocked
       return {
         ...m,
         state,
@@ -259,18 +269,19 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
         // The turn ending does not clear the preview: the Stop hook can arrive a tick
         // before the transcript's text does, and clearing here made the reply vanish and
         // come back whole. The page draws the preview out and settles it ('settle').
-        preview: m.preview,
-        previewHides: m.previewHides,
+        preview: paused ? null : m.preview,
+        previewMarks: paused ? undefined : m.previewMarks,
+        previewHides: paused ? [] : m.previewHides,
         permissions: state.dead ? [] : m.permissions,
         questions: state.dead ? [] : m.questions
       }
     }
     case 'settle':
-      return { ...m, preview: null, previewHides: [] }
+      return { ...m, preview: null, previewMarks: undefined, previewHides: [] }
     case 'sent':
       // An automatic handoff can beat the last animation frame. Leave the
       // completed answer in its own turn, above the newly sent message.
-      if (!m.state.busy && m.previewHides.length) m = { ...m, preview: null, previewHides: [] }
+      if (!m.state.busy && m.previewHides.length) m = { ...m, preview: null, previewMarks: undefined, previewHides: [] }
       // What a slash command printed (/status) is about the moment it ran:
       // once the conversation moves on it goes, or it came back after the
       // next answer looking like the state of things now.
@@ -281,9 +292,9 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
         notices: m.notices.some((n) => n.level === 'output' || n.level === 'quiet') ? m.notices.filter((n) => n.level !== 'output' && n.level !== 'quiet') : m.notices
       }
     case 'preview':
-      if (m.preview === e.text) return m
+      if (m.preview === e.text || (e.text && (m.state.menu || m.state.blocked))) return m
       // A new streamed message: whatever the old one left hidden goes back in order.
-      return { ...m, preview: e.text, previewHides: [], recoverable: e.text ? undefined : m.recoverable }
+      return { ...m, preview: e.text, previewMarks: e.marks?.length ? e.marks : undefined, previewHides: [], recoverable: e.text ? undefined : m.recoverable }
     case 'permission':
       if (m.permissions.some((p) => p.id === e.id)) return m
       return { ...m, permissions: [...m.permissions, { id: e.id, tool: e.tool ?? '?', input: e.input }] }
@@ -306,7 +317,7 @@ export function reduce(m: CliModel, e: CliEvent): CliModel {
     case 'meta':
       return m.title === e.title ? m : { ...m, title: e.title }
     case 'exit':
-      return { ...m, recoverable: undefined, state: { ...m.state, busy: false, dead: true }, preview: null, permissions: [], questions: [], pending: [] }
+      return { ...m, recoverable: undefined, state: { ...m.state, busy: false, dead: true }, preview: null, previewMarks: undefined, previewHides: [], permissions: [], questions: [], pending: [] }
     // The turn is over: a message that has not landed by now will not.
     case 'turnDone':
       return m.pending.length || m.recoverable ? { ...m, pending: [], recoverable: undefined } : m
@@ -343,12 +354,35 @@ export type Block =
   | { kind: 'note'; key: string; level: string; text: string }
   | { kind: 'compact'; key: string; trigger: string; preTokens: number }
 
+export interface PlanStep {
+  text: string
+  status: 'pending' | 'in_progress' | 'completed'
+}
+
+// Only recognized, successful plan snapshots take the place of a tool row.
+function planSteps(tool: ToolRow): PlanStep[] | undefined {
+  if (tool.name !== 'TodoWrite' && tool.name !== 'update_plan') return
+  if (!tool.result || toolOutcome(false, tool.result) !== 'done') return
+  const claude = tool.name === 'TodoWrite'
+  const input = tool.input as { todos?: unknown; plan?: unknown } | null
+  const list = claude ? input?.todos : input?.plan
+  if (!Array.isArray(list) || !list.length) return
+  const steps: PlanStep[] = []
+  for (const item of list) {
+    const text = claude ? item?.content : item?.step
+    const status = item?.status
+    if (typeof text !== 'string' || !text.trim() || !['pending', 'completed', 'in_progress'].includes(status)) return
+    steps.push({ text: text.trim(), status })
+  }
+  return steps
+}
+
 /**
  * What a turn draws: a block, or a run of tool calls folded into one row.
  * `tail`: the run is the last thing in the turn (so, in a turn still running,
  * where the work is now).
  */
-export type Unit = { kind: 'block'; block: Block } | { kind: 'tools'; key: string; tools: Extract<Block, { kind: 'tool' }>[]; tail: boolean }
+export type Unit = { kind: 'block'; block: Block; plan?: PlanStep[] } | { kind: 'tools'; key: string; tools: Extract<Block, { kind: 'tool' }>[]; tail: boolean }
 
 /** Two calls in a row are already a run: one row, the calls inside it. */
 export const TOOL_FOLD_MIN = 2
@@ -368,7 +402,19 @@ export function foldTools(blocks: Block[]): Unit[] {
     else for (const b of run) out.push({ kind: 'block', block: b })
     run = []
   }
+  // Keep one plan per turn, in place as the agent revises its steps.
+  let plan: Extract<Unit, { kind: 'block' }> | undefined
   for (const b of blocks) {
+    const steps = b.kind === 'tool' ? planSteps(b.tool) : undefined
+    if (steps) {
+      if (!plan) {
+        flush(false)
+        plan = { kind: 'block', block: b }
+        out.push(plan)
+      }
+      plan.plan = steps
+      continue
+    }
     if (b.kind === 'tool' && !isSubagent(b.tool.name)) {
       run.push(b)
       continue
@@ -589,6 +635,7 @@ export interface Attachment {
   image: boolean
   /** data: URL for the composer thumbnail (images only). */
   preview?: string
+  size?: number
 }
 
 /** The text and image paths to send for the composer's text + attachments. */
@@ -693,9 +740,15 @@ export function questionAnswers(
  * and nothing waits on the person (a card, a menu, the terminal view). A
  * parked CLI is fine: the message resumes it.
  */
-export function canSendQueued(s: CliState): boolean {
-  if (s.dead || s.busy || s.waiting || s.menu || s.blocked || s.terminal) return false
-  return !!s.parked || (s.ready && !s.held && !s.queue)
+export function canSendQueued(s: CliState, sentFrom?: CliState | null): boolean {
+  // Each state event creates a new snapshot. Redraws (including the local
+  // echo and streaming text) cannot release a second message on the same one.
+  if (s === sentFrom || s.dead || s.busy || s.queue || s.compacting) return false
+  return !queuePaused(s) && (!!s.parked || s.ready)
+}
+
+export function queuePaused(s: CliState): boolean {
+  return !!(s.waiting || s.menu || s.blocked || s.terminal || s.held || s.compacting)
 }
 
 // ---- tool code ---------------------------------------------------------------

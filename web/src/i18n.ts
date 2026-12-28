@@ -41,6 +41,10 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'float.pending': { ko: '할 일', en: 'To-do' },
   'float.finished': { ko: '완료', en: 'Done' },
   'float.error': { ko: 'Float 폴더를 열지 못했습니다.', en: 'Could not open the Float folder.' },
+  'float.maximize': { ko: '넓게 보기', en: 'Expand' },
+  'float.restore': { ko: '이전 크기로', en: 'Restore size' },
+  'float.drag': { ko: '드래그로 이동 · 두 번 클릭으로 크기 전환', en: 'Drag to move · Double-click to toggle size' },
+  'float.resize': { ko: '드래그로 크기 조절', en: 'Drag to resize' },
   'float.collapse': { ko: '원으로 접기', en: 'Collapse to circle' },
   'float.expand': { ko: 'Float 펼치기', en: 'Expand Float' },
   'float.hide': { ko: 'Float 숨기기', en: 'Hide Float' },
@@ -999,6 +1003,11 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.perm.allow': { ko: '허용', en: 'Allow' },
   'clichat.perm.deny': { ko: '거부', en: 'Deny' },
   'clichat.perm.terminal': { ko: '터미널에서 답하기', en: 'Answer in terminal' },
+  'clichat.plan': { ko: '작업 계획', en: 'Plan' },
+  'clichat.planCount': { ko: '{done}/{total} 완료', en: '{done}/{total} done' },
+  'clichat.planPending': { ko: '시작 전', en: 'Pending' },
+  'clichat.planCurrent': { ko: '현재 단계', en: 'Current step' },
+  'clichat.previewFile': { ko: '{name} 확대', en: 'Preview {name}' },
   'clichat.output': { ko: '실행 결과', en: 'Output' },
   'clichat.command': { ko: '명령어', en: 'Command' },
   'clichat.copyFailed': { ko: '복사 실패', en: 'Copy failed' },
@@ -1009,7 +1018,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.tool.error': { ko: '오류', en: 'Error' },
   'clichat.tool.cancelled': { ko: '취소됨', en: 'Cancelled' },
   'clichat.tool.denied': { ko: '거부됨', en: 'Denied' },
-  'clichat.thinking': { ko: '생각', en: 'Thinking' },
+  'clichat.thinking': { ko: '생각 과정', en: 'Reasoning' },
   'clichat.compact.auto': { ko: '자동', en: 'automatic' },
   'clichat.compact.manual': { ko: '수동', en: 'manual' },
   'clichat.compactSummary': { ko: '압축 요약 (모델에게 넘긴 내용)', en: 'Compaction summary (what the model was given)' },
@@ -1054,6 +1063,7 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'clichat.mode.auto': { ko: '자동 모드', en: 'Auto mode' },
   'clichat.mode.codexFull': { ko: '전체 접근 (승인 없음)', en: 'Full access (no approvals)' },
   'clichat.session.new': { ko: '새 대화', en: 'New conversation' },
+  'clichat.queuePaused': { ko: 'CLI가 입력을 받을 수 있을 때 순서대로 전송됩니다', en: 'Messages will be sent in order when the CLI is ready' },
   'clichat.sendNowHint': {
     ko: '진행 중인 턴에 지금 넣습니다. Claude는 실행 중인 명령을 백그라운드로 돌리고, Codex는 하던 일을 멈추고 받습니다 (⌘↵)',
     en: 'Into the running turn now: Claude moves the running command to the background, Codex stops what it is doing (⌘↵)'
@@ -1198,7 +1208,6 @@ export const DICT: Record<string, { ko: string; en: string }> = {
   'chat.bgTaskPlain': { ko: '백그라운드 작업', en: 'background task' },
   'chat.bgTaskDone': { ko: '백그라운드 작업 완료 · {what}', en: 'background task done · {what}' },
   'chat.delegating': { ko: '위임', en: 'delegated' },
-  'chat.workRunning': { ko: '실행 중 {n}개', en: '{n} running' },
   'chat.delegationDismiss': {
     ko: '목록에서 지우기 (답이 오면 그대로 전달됩니다)',
     en: 'Take off the list (its answer is still delivered if it comes)'

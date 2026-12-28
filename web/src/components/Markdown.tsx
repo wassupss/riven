@@ -1,6 +1,8 @@
 import { isValidElement, memo } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import type { ReplyMark } from '../lib/cliChat'
+import { replyInk } from './replyInk'
 import { CodeBlock } from './ui/code-block'
 
 const components: Components = {
@@ -11,7 +13,7 @@ const components: Components = {
   )
 }
 
-// Only finished CLI replies get token spans. Streaming previews reparse each frame.
+// Keep the same code block and its wrap state when a reply settles.
 const replyComponents: Components = {
   ...components,
   pre: ({ children }) => {
@@ -25,10 +27,10 @@ const replyComponents: Components = {
 }
 
 // Memoize by text so only the streaming message re-parses each frame.
-function MarkdownImpl({ text, cliReply }: { text: string; cliReply?: boolean }): JSX.Element {
+function MarkdownImpl({ text, cliReply, marks }: { text: string; cliReply?: boolean; marks?: ReplyMark[] }): JSX.Element {
   return (
     <div className="md">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={cliReply ? replyComponents : components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={marks?.length ? [replyInk(text, marks)] : undefined} components={cliReply ? replyComponents : components}>
         {text}
       </ReactMarkdown>
     </div>
