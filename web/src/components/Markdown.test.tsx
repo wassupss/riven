@@ -21,3 +21,12 @@ it('preserves diff lines and escapes markup', () => {
     '<span class="diff-remove">-old\n</span><span class="diff-add">+&lt;new&gt;\n</span>'
   )
 })
+
+it('adds code controls and a non-selectable gutter only to completed CLI fences', () => {
+  const sample = '~~~ts\nlet n = 1\nn++\n~~~'
+  expect(render(sample)).toContain('ui-code-gutter">1\n2</span>')
+  expect(render(sample)).toContain('aria-pressed="false"')
+  expect(render(sample, false)).not.toContain('ui-code-block')
+  expect(render('Inline `test`')).not.toContain('ui-code-block')
+  expect(render('~~~ts\n' + 'x\n'.repeat(510) + '~~~')).not.toContain('ui-code-gutter')
+})

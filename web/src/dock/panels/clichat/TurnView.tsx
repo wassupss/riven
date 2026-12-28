@@ -1,16 +1,17 @@
 import { memo, useEffect, useState, type ReactNode } from 'react'
-import { Ban, CheckCircle2, ChevronDown, Clock, FileText, Forward, ImageOff, Wrench, XCircle } from 'lucide-react'
+import { Ban, Bot, Check, FilePenLine, FileText, Forward, ImageOff, ListTree, Search, SquareTerminal, Wrench, XCircle } from 'lucide-react'
 import { StatusIcon } from '@/components/ui/status-icon'
 import Markdown from '../../../components/Markdown'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Badge } from '@/components/ui/badge'
+import { TraceLine } from '@/components/ui/trace'
+import { CodeBlock } from '@/components/ui/code-block'
+import { Button } from '@/components/ui/button'
 import { Reasoning, ReasoningContent, ReasoningTrigger } from '@/components/ui/reasoning'
 import { viewImage } from '../../../components/ImageLightbox'
 import { useT } from '../../../i18n'
 import { wakeTitles } from '../../../lib/wake'
 import { toolOutcome, type ToolOutcome } from '../../../lib/toolOutcome'
 import { wakeNotices } from '../../../state/cliChats'
-import { ChatCode, CopyBtn } from '../chatkit/Code'
+import { CopyBtn, openCodeFile } from '../chatkit/Code'
 import {
   currentTool,
   foldTools,
@@ -23,13 +24,14 @@ import {
   userParts,
   type AgentProgress,
   type Block,
+  type ToolRow,
   type Turn
 } from '../../../lib/cliChat'
 import { CliNote } from './Note'
 import { Answers } from './Answers'
 import { AgentLine } from './AgentLine'
 
-// The badge's label for each way a tool call can end.
+// One label for each tool outcome.
 const TOOL_LABEL: Record<ToolOutcome, string> = {
   running: 'clichat.tool.running',
   done: 'clichat.tool.done',
@@ -124,113 +126,96 @@ function UserBubble({ chatKey, user }: { chatKey: string; user: NonNullable<Turn
   )
 }
 
-const ToolRowView = memo(function ToolRowView({
-  block,
-  agent
-}: {
+const ToolDetails = memo(function ToolDetails({ tool, agent }: { tool: ToolRow; agent?: AgentProgress }) {
+  const t = useT()
+  const code = toolCode(tool.name, tool.input)
+  const path = code?.path
+  const result = tool.result?.text
+  const receipt = (tool.name === 'Agent' || tool.name === 'Task') && /^Async agent launched/.test(result?.trimStart() ?? '')
+  const title = path?.split(/[\\/]/).pop() || (code?.diff ? 'diff' : t('clichat.command'))
+  return (
+    <>
+      {agent && <AgentLine a={agent} />}
+      {!!agent?.steps?.length && (
+        <ol className="cli-chat-agent-steps">
+          {agent.steps.map((s, i) => <li key={i}>{s}</li>)}
+        </ol>
+      )}
+      {code && (
+        <CodeBlock
+          code={code.code}
+          kind={code.diff ? 'diff' : path ? 'code' : 'command'}
+          title={title}
+          action={path && code.diff && (
+            <Button variant="ghost" title={path} onClick={() => openCodeFile(path)}>{t('chat.viewDiff')}</Button>
+          )}
+        />
+      )}
+      {!code && !agent && toolSummary(tool.name, tool.input) && (
+        <div className="ui-trace-detail">{toolSummary(tool.name, tool.input)}</div>
+      )}
+      {result && !receipt && <CodeBlock code={result} kind="output" title={t('clichat.output')} />}
+    </>
+  )
+})
+
+function traceIcon(name: string) {
+  switch (name) {
+    case 'Read': return FileText
+    case 'Edit': case 'Write': case 'MultiEdit': case 'NotebookEdit': return FilePenLine
+    case 'Bash': case 'exec': case 'code': return SquareTerminal
+    case 'Grep': case 'Glob': case 'WebSearch': return Search
+    case 'Agent': case 'Task': return Bot
+    default: return Wrench
+  }
+}
+
+const ToolRowView = memo(function ToolRowView({ block, agent }: {
   block: Extract<Block, { kind: 'tool' }>
   agent?: AgentProgress
 }): JSX.Element {
   const { tool } = block
-  const summary = toolSummary(tool.name, tool.input)
-  // A background agent's call returns at once; it is running until its
-  // own files say it finished.
-  const running = !tool.result || (agent != null && !agent.done)
-  const state = toolOutcome(running, tool.result)
-  const code = toolCode(tool.name, tool.input)
-  const isAgent = tool.name === 'Agent' || tool.name === 'Task'
+  const state = toolOutcome(!tool.result || (!!agent && !agent.done), tool.result)
+  const Icon = traceIcon(tool.name)
   const t = useT()
-  const lines = tool.result ? (tool.result.text ? tool.result.text.split('\n').length : 0) : 0
-  // A background launch returns a receipt (id and instructions for the CLI), not
-  // the agent's answer; the steps below are what the person wants to see.
-  const receipt = isAgent && !!tool.result && /^Async agent launched/.test(tool.result.text.trim())
+  const label = t(TOOL_LABEL[state])
   return (
-    // data-agent-id: the running-agents strip scrolls to it.
-    <Collapsible className={`cli-chat-tool ${state}`} data-agent-id={isAgent ? tool.toolId : undefined}>
-      <CollapsibleTrigger className="cli-chat-tool-trigger">
-        <Wrench size={13} className="cli-chat-tool-icon" aria-hidden />
-        <span className="cli-chat-tool-name" title={tool.name}>{toolLabel(tool.name)}</span>
-        {summary && <span className="cli-chat-tool-arg">{summary}</span>}
-        <Badge variant="default" className={`cli-chat-tool-badge ${state}`}>
-          {state === 'running' ? <Clock size={11} /> : state === 'error' ? <XCircle size={11} /> : state === 'cancelled' || state === 'denied' ? <Ban size={11} /> : <CheckCircle2 size={11} />}
-          {t(TOOL_LABEL[state])}
-        </Badge>
-        {lines > 0 && <span className="cli-chat-tool-lines">{t('clichat.toolLines', { n: lines })}</span>}
-        <ChevronDown size={13} className="cli-chat-chev" aria-hidden />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        {agent && <AgentLine a={agent} />}
-        {agent && (agent.steps ?? []).length > 0 && (
-          <ol className="cli-chat-agent-steps">
-            {(agent.steps ?? []).map((s, i) => (
-              <li key={i}>{s}</li>
-            ))}
-          </ol>
-        )}
-        {code && <ChatCode code={code.code} diff={code.diff} path={code.path} />}
-        {tool.result && !receipt && <pre className="cli-chat-tool-result">{tool.result.text || ' '}</pre>}
-      </CollapsibleContent>
-    </Collapsible>
+    <TraceLine
+      agentId={tool.name === 'Agent' || tool.name === 'Task' ? tool.toolId : undefined}
+      icon={<Icon size={15} aria-hidden />}
+      label={toolLabel(tool.name)}
+      description={toolSummary(tool.name, tool.input)}
+      status={state === 'done' ? <Check size={13} aria-label={label} /> : (
+        <span className="ui-trace-status" data-state={state}>
+          {state === 'running' ? <StatusIcon kind="busy" /> : state === 'error' ? <XCircle size={13} /> : <Ban size={13} />}
+          {label}
+        </span>
+      )}
+    >
+      <ToolDetails tool={tool} agent={agent} />
+    </TraceLine>
   )
 })
 
-// A run of tool calls as one row. While the turn works through it, the row
-// shows the call in hand; done, what the run was made of. Open, it is the
-// calls themselves, as rows.
-const ToolFold = memo(function ToolFold({
-  tools,
-  live
-}: {
+const ToolFold = memo(function ToolFold({ tools, live }: {
   tools: Extract<Block, { kind: 'tool' }>[]
-  /** The turn is still running and this run is where it is. */
   live: boolean
 }): JSX.Element {
   const t = useT()
-  const failed = tools.filter((b) => b.tool.result?.isError).length
-  const cur = currentTool(tools, live)
-  const running = !!cur && !cur.tool.result
-  const arg = cur ? toolSummary(cur.tool.name, cur.tool.input) : ''
+  const failed = tools.filter(({ tool }) => toolOutcome(!tool.result, tool.result) === 'error').length
+  const cur = currentTool(tools, live)?.tool
+  const summary = cur
+    ? [toolLabel(cur.name), toolSummary(cur.name, cur.input)].filter(Boolean).join(' ')
+    : toolTally(tools).map(([name, n]) => n > 1 ? name + ' ×' + n : name).join(' · ')
   return (
-    <Collapsible className={`cli-chat-tool cli-chat-toolfold${running ? ' running' : ''}`}>
-      <CollapsibleTrigger className="cli-chat-tool-trigger" title={t('clichat.toolFold', { n: tools.length })}>
-        {cur ? (
-          <StatusIcon kind="busy" size={13} className="cli-chat-tool-icon" />
-        ) : failed > 0 ? (
-          <XCircle size={13} className="cli-chat-tool-icon cli-chat-toolfold-bad" aria-hidden />
-        ) : (
-          <CheckCircle2 size={13} className="cli-chat-tool-icon" aria-hidden />
-        )}
-        {cur ? (
-          // In hand: the call itself, and how far into the run it is.
-          <>
-            <span className="cli-chat-tool-name chat-shimmer-text">{toolLabel(cur.tool.name)}</span>
-            <span className="cli-chat-tool-arg cli-chat-toolfold-fill">{arg}</span>
-            <span className="cli-chat-toolfold-n">{tools.length}</span>
-          </>
-        ) : (
-          // Done: what it was made of, a chip for each kind of call.
-          <span className="cli-chat-toolfold-chips cli-chat-toolfold-fill">
-            {toolTally(tools).map(([name, n]) => (
-              <span key={name} className="cli-chat-toolfold-chip">
-                {name}
-                {n > 1 && <b>{n}</b>}
-              </span>
-            ))}
-          </span>
-        )}
-        {failed > 0 && (
-          <Badge variant="default" className="cli-chat-tool-badge error">
-            {t('clichat.toolFoldFailed', { n: failed })}
-          </Badge>
-        )}
-        <ChevronDown size={13} className="cli-chat-chev" aria-hidden />
-      </CollapsibleTrigger>
-      <CollapsibleContent className="cli-chat-toolfold-body">
-        {tools.map((b) => (
-          <ToolRowView key={b.tool.key} block={b} />
-        ))}
-      </CollapsibleContent>
-    </Collapsible>
+    <TraceLine
+      icon={cur && !cur.result ? <StatusIcon kind="busy" size={15} /> : <ListTree size={15} aria-hidden />}
+      label={t('clichat.toolFold', { n: tools.length })}
+      description={summary}
+      status={failed > 0 && <span className="ui-trace-status" data-state="error">{t('clichat.toolFoldFailed', { n: failed })}</span>}
+    >
+      {tools.map((b) => <ToolRowView key={b.tool.key} block={b} />)}
+    </TraceLine>
   )
 })
 

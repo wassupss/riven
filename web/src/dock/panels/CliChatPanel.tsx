@@ -694,7 +694,7 @@ export default function CliChatPanel({
         <div className="cli-chat-term">
           {/* The same pty, attached by its key: whatever the chat view cannot
               draw is answered here. */}
-          <TerminalPane panelApi={api} sessionKey={key} cwd={cwd} configDir={configDir} />
+          <TerminalPane panelApi={api} onWrite={window.api.cliChat.keys} sessionKey={key} cwd={cwd} configDir={configDir} />
           <button
             type="button"
             className="cli-chat-return"
