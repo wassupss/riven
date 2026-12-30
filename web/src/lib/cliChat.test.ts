@@ -439,6 +439,28 @@ describe('answers in the CLI transcript', () => {
     expect(first.blocks[2]).toEqual(choice)
     expect(first.usage?.requests).toBe(2)
   })
+  it('shows a Codex terminal reply once, including after reloading the transcript', () => {
+    const reply: CliItem = { kind: 'answer', key: 'a', question: 'Which checks?', answer: 'Build' }
+    const items = turn.flatMap((it) => it.key === choice.after ? [it, reply] : [it])
+    for (const live of [[], [choice]]) {
+      const { turns, total } = turnWindow(items, live, 10)
+      expect(total).toBe(1)
+      expect(turns[0].blocks.map((b) => b.kind)).toEqual(['thinking', 'tool', 'choice', 'text'])
+      expect(turns[0].blocks[2]).toMatchObject({ replies: [{ question: reply.question, answers: expect.arrayContaining(['Build']) }] })
+    }
+  })
+  it('restores Claude terminal answers and keeps a local answer only once', () => {
+    const items: CliItem[] = [
+      turn[0], { kind: 'tool', key: choice.after, toolId: 'ask', name: 'AskUserQuestion', input: {} },
+      { kind: 'toolResult', key: 'result', toolId: 'ask', text: 'done', isError: false, replies: choice.replies },
+      { kind: 'text', key: 'next', msgId: 'next', text: 'OK' }
+    ]
+    for (const live of [[], [choice]]) {
+      const [t] = buildTurns(items, live)
+      expect(t.blocks.map((b) => b.kind)).toEqual(['tool', 'choice', 'text'])
+      expect(t.blocks[1]).toMatchObject({ replies: choice.replies })
+    }
+  })
   it('keeps startup answers before the first message and omits answers on a removed branch', () => {
     const [before, first] = buildTurns(turn, [{ ...choice, after: null }, { ...choice, after: 'missing' }])
     expect(before.blocks.map((b) => b.kind)).toEqual(['choice'])

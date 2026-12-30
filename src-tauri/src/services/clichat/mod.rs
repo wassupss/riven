@@ -241,6 +241,7 @@ struct Sess {
   screen: Option<String>,
   menu_since: Option<Instant>,
   menu: Option<preview::Menu>,
+  terminal_pick: Option<(preview::Menu, Option<String>)>,
   /// The plan of an ExitPlanMode waiting in the TUI's approval menu.
   plan: Option<String>,
   /// The next prompt the CLI suggests in its idle input box.
@@ -343,6 +344,7 @@ impl Sess {
       screen: None,
       menu_since: None,
       menu: None,
+      terminal_pick: None,
       plan: None,
       suggestion: None,
       started: now,
@@ -1171,6 +1173,17 @@ fn pump_with_screen(st: &mut Sess, read_screen: impl FnOnce(&str) -> Option<Stri
     if let (true, Some(m)) = (codex, menu.as_mut()) {
       preview::two_columns(m);
     }
+    // Enter can precede a redraw. Only commit the choice once the CLI
+    // leaves the form, even if the view switched back in the meantime.
+    if let Some((picked, after)) = &st.terminal_pick {
+      let same = menu.as_ref().is_some_and(|m| m.title == picked.title && m.options == picked.options);
+      if !same && (boxed || held || menu.is_some() || screen.contains("esc to interrupt")) {
+        let option = &picked.options[picked.selected];
+        emit(&st.label, json!({ "key": st.key, "kind": "terminalChoice", "after": after,
+          "question": picked.title, "answer": option.label }));
+        st.terminal_pick = None;
+      }
+    }
     // The first transcript read can be a reset, or the CLI may never record
     // the interruption. Only settle a real terminal key after the prompt returns.
     if boxed && blocked.is_none() && !st.terminal && st.perms.is_empty() && terminal_stopped(st, screen) {
@@ -1748,6 +1761,34 @@ pub fn interrupt(key: &str) {
   emit_state(&st);
 }
 
+// Read the selection at Enter, not from the last pump (it may be an
+// arrow key behind). Never capture text typed into a terminal prompt.
+fn track_terminal_pick(st: &mut Sess, data: &str, screen: impl FnOnce(&str) -> Option<String>) {
+  if !st.terminal || st.codex.is_none() {
+    return;
+  }
+  if matches!(data, "\x1b" | "\x03" | "\x1b[27u" | "\x1b[99;5u") {
+    st.terminal_pick = None;
+    return;
+  }
+  if !matches!(data, "\r" | "\n" | "\x1b[13u") {
+    return;
+  }
+  let Some(screen) = screen(&st.key) else { return };
+  if codex::bottom(&screen) != codex::Bottom::Away {
+    return;
+  }
+  let form = codex::submit_form(&screen);
+  let Some(mut m) = preview::codex_form(&screen) else { return };
+  preview::two_columns(&mut m);
+  if !form && !st.menu.as_ref().is_some_and(|old| old.title == m.title && old.options == m.options) {
+    return;
+  }
+  if !m.options[m.selected].input {
+    st.terminal_pick = Some((m, st.sent.last().cloned()));
+  }
+}
+
 /// Raw keys for the CLI (Esc on a menu, a key the chat view has no card for).
 pub fn keys(key: &str, data: String) {
   let Some(s) = get(key) else { return };
@@ -1755,6 +1796,7 @@ pub fn keys(key: &str, data: String) {
   if !st.parked {
     st.last_active = Instant::now();
     st.menu_since = None;
+    track_terminal_pick(&mut st, &data, crate::services::pty::screen_text);
     if st.terminal {
       if matches!(data.as_str(), "\x1b" | "\x03" | "\x1b[27u" | "\x1b[99;5u") {
         if !st.busy {
@@ -1790,6 +1832,7 @@ pub fn menu_pick(key: &str, index: usize, text: Option<String>) {
     st.menu = Some(m);
     return;
   }
+  st.terminal_pick = None;
   let keys = preview::menu_keys(m.selected, index, text.as_deref().filter(|_| m.options[index].input));
   st.last_active = Instant::now();
   st.menu_since = Some(Instant::now());
