@@ -9,6 +9,7 @@ import { useT } from '../../i18n'
 import { pathOf, loadPaneState, setPaneState } from '../../state/session'
 import { claudeConfigDirFor, getSettings } from '../../state/settings'
 import { toolActivity, turnWindow, shortStep, withPending, canSendQueued, queuePaused, initialModel, lastModel, MODES, modeValue, reduce, type AgentProgress, type Attachment, type CliEvent, type ChoiceBlock, type QuestionReply, type SentDraft, type Turn } from '../../lib/cliChat'
+import { CompactStatus } from './clichat/Compaction'
 import { ReplyText, TurnView } from './clichat/TurnView'
 import { BlockedNotice, MenuCard, PermissionCard, QuestionCard } from './clichat/Cards'
 import Composer, { type ComposerHandle, type Outgoing } from './clichat/Composer'
@@ -175,7 +176,10 @@ export default function CliChatPanel({
   // An existing session (page reload) is reattached, not restarted.
   useEffect(() => {
     const off = window.api.cliChat.onEvent((e) => {
-      if (e.key === key) dispatch(e as unknown as CliEvent)
+      if (e.key !== key) return
+      if (e.kind === 'terminalChoice' && typeof e.question === 'string' && typeof e.answer === 'string') {
+        addChoice(typeof e.after === 'string' ? e.after : null, [{ question: e.question, answers: [e.answer] }])
+      } else dispatch(e as unknown as CliEvent)
     })
     const resume = loadPaneState(workspace, key).session ?? params.sessionId
     started.current = false
@@ -296,7 +300,9 @@ export default function CliChatPanel({
   const { turns, total } = useMemo(() => turnWindow(withPending(model), replies, limit), [model.items, model.pending, replies, limit])
   const usedModel = useMemo(() => lastModel(model.items), [model.items])
   function recordChoice(rows: QuestionReply[]): void {
-    const after = model.items.at(-1)?.key ?? null
+    addChoice(model.items.at(-1)?.key ?? null, rows)
+  }
+  function addChoice(after: string | null, rows: QuestionReply[]): void {
     const choice: ChoiceBlock = { kind: 'choice', key: crypto.randomUUID(), after, replies: rows }
     setReplies((prev) => [...prev.slice(-39), choice])
   }
@@ -843,15 +849,14 @@ export default function CliChatPanel({
           parked={!!state.parked}
           suggestion={state.busy ? null : state.suggestion}
           getTitle={() => api?.title || titleRef.current}
-          status={!promptId && (activity.busy || waiting || background) && (
+          status={!promptId && (activity.busy || state.compacting || waiting || background) && (
             <div className="cli-chat-status-row" onClick={(e) => {
               if (e.target === e.currentTarget) composerRef.current?.focus()
             }}>
-              {(activity.busy || waiting) && (
+              {state.compacting && !waiting ? <CompactStatus /> : (activity.busy || waiting) && (
                 <Working
                   chatKey={key}
                   since={turnStart.current}
-                  compacting={!!state.compacting}
                   waiting={waiting}
                   writing={!!model.preview && !model.previewHides.length}
                   detail={tools.detail || (tools.calls ? t('clichat.agent.tools', { n: tools.calls }) : '')}
@@ -894,7 +899,6 @@ export default function CliChatPanel({
 function Working({
   chatKey,
   since,
-  compacting,
   detail,
   writing,
   waiting
@@ -903,7 +907,6 @@ function Working({
   since: number
   detail: string
   writing: boolean
-  compacting?: boolean
   waiting: boolean
 }): JSX.Element {
   const t = useT()
@@ -912,7 +915,7 @@ function Working({
   const from = since || mounted.current
   const last = Math.max(cliLive(chatKey)?.lastActivityAt ?? 0, from)
   const quiet = now - last
-  const label = t(waiting ? 'clichat.waiting' : compacting ? 'clichat.compacting' : writing ? 'chat.writing' : 'clichat.working')
+  const label = t(waiting ? 'clichat.waiting' : writing ? 'chat.writing' : 'clichat.working')
   return (
     <div className="cli-chat-working" title={[label, !waiting && fmtDur(now - from), !waiting && detail].filter(Boolean).join(' · ')}>
       <StatusIcon kind={waiting ? 'attn' : 'busy'} />
@@ -920,7 +923,7 @@ function Working({
         {label}
       </span>
       {!waiting && <span className="chat-foot-live">{fmtDur(now - from)}</span>}
-      {!waiting && !compacting && detail && <span className="cli-chat-detail" title={detail}>{detail}</span>}
+      {!waiting && detail && <span className="cli-chat-detail" title={detail}>{detail}</span>}
       {!waiting && quiet > QUIET_MS && (
         <span className="chat-foot-quiet" title={t('chat.quietHint')}>
           {t('chat.quiet', { d: fmtDur(quiet) })}

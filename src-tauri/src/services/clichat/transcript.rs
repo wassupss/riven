@@ -23,12 +23,40 @@ const MAX_TEXT: usize = 20_000;
 const MAX_RESULT: usize = 4_000;
 const MAX_INPUT_STRING: usize = 2_000;
 
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct QuestionReply {
+  question: String,
+  answers: Vec<String>,
+}
+
+// Claude records the final selection (including free text) on the result,
+// even when its own terminal handled the entire question dialog.
+fn question_replies(result: &Value) -> Vec<QuestionReply> {
+  let Some(answers) = result.get("answers").and_then(Value::as_object) else { return Vec::new() };
+  result["questions"].as_array().into_iter().flatten().take(50).filter_map(|q| {
+    let question = q.get("question")?.as_str()?;
+    let answer = answers.get(question)?.as_str()?;
+    if answer.trim().is_empty() {
+      return None;
+    }
+    // Preserve commas in typed answers and option labels.
+    let parts: Vec<_> = answer.split(", ").collect();
+    let labels = q["options"].as_array();
+    let split = q["multiSelect"] == true && parts.len() > 1 && labels.is_some_and(|opts| {
+      parts.iter().all(|part| opts.iter().any(|o| o["label"] == *part)) && !opts.iter().any(|o| o["label"] == answer)
+    });
+    let answers = if split { parts.into_iter().map(|a| cut(a, MAX_TEXT)).collect() } else { vec![cut(answer, MAX_TEXT)] };
+    Some(QuestionReply { question: cut(question, MAX_TEXT), answers })
+  }).collect()
+}
+
 /// What the page draws. One record can yield several (an assistant record
 /// with text + tool_use, a user record with several tool results).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Item {
   #[serde(rename_all = "camelCase")]
+  Answer { key: String, question: String, answer: String },
   User { key: String, text: String, command: Option<String>, images: u32 },
   #[serde(rename_all = "camelCase")]
   Text { key: String, msg_id: String, text: String },
@@ -37,7 +65,11 @@ pub enum Item {
   #[serde(rename_all = "camelCase")]
   Tool { key: String, tool_id: String, name: String, input: Value },
   #[serde(rename_all = "camelCase")]
-  ToolResult { key: String, tool_id: String, text: String, is_error: bool },
+  ToolResult {
+    key: String, tool_id: String, text: String, is_error: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    replies: Vec<QuestionReply>,
+  },
   #[serde(rename_all = "camelCase")]
   Usage { key: String, msg_id: String, model: String, input: u64, cache_write: u64, cache_read: u64, output: u64 },
   #[serde(rename_all = "camelCase")]
@@ -51,7 +83,8 @@ pub enum Item {
 impl Item {
   pub fn key(&self) -> &str {
     match self {
-      Item::User { key, .. }
+      Item::Answer { key, .. }
+      | Item::User { key, .. }
       | Item::Text { key, .. }
       | Item::Thinking { key, .. }
       | Item::Tool { key, .. }
@@ -269,7 +302,13 @@ fn parse_rec(v: &Value) -> Option<(String, Rec)> {
                   text.push_str(b.get("text").and_then(Value::as_str).unwrap_or(""));
                 }
                 Some("image") if !meta => images += 1,
+                Some("question_reply") if !meta => items.push(Item::Answer {
+                  key: key(items.len()),
+                  question: cut(b["question"].as_str()?, MAX_TEXT),
+                  answer: cut(b["answer"].as_str()?, MAX_TEXT),
+                }),
                 Some("tool_result") => items.push(Item::ToolResult {
+                  replies: if b["is_error"] == true || meta { Vec::new() } else { question_replies(&v["toolUseResult"]) },
                   key: key(items.len()),
                   tool_id: s(b, "tool_use_id").unwrap_or_default(),
                   text: cut(&result_text(b.get("content").unwrap_or(&Value::Null)), MAX_RESULT),
@@ -735,9 +774,32 @@ mod tests {
         Item::Usage { msg_id, .. } => format!("usage:{msg_id}"),
         Item::Compact { trigger, .. } => format!("compact:{trigger}"),
         Item::Note { level, .. } => format!("note:{level}"),
+        Item::Answer { .. } => "answer".into(),
         Item::TurnEnd { .. } => "end".into(),
       })
       .collect()
+  }
+
+  #[test]
+  fn claude_terminal_replies_follow_question_order_and_skip_cancellations() {
+    let mut record = serde_json::json!({
+      "type":"user","uuid":"r","message":{"content":[{"type":"tool_result","tool_use_id":"ask","content":"done"}]},
+      "toolUseResult":{"questions":[{"question":"Which?","multiSelect":true,"options":[{"label":"A"},{"label":"B"}]},
+        {"question":"Comment?"}],"answers":{"Comment?":"하나, 둘","Which?":"A, B"}}
+    });
+    for cancelled in [false, true] {
+      record["message"]["content"][0]["is_error"] = Value::Bool(cancelled);
+      let mut st = Store::default();
+      st.ingest(&record.to_string());
+      let items = st.branch();
+      let [Item::ToolResult { replies, .. }] = &items[..] else { panic!("missing tool result") };
+      if cancelled {
+        assert!(replies.is_empty());
+      } else {
+        assert_eq!(replies[0].answers, ["A", "B"]);
+        assert_eq!(replies[1].answers, ["하나, 둘"]);
+      }
+    }
   }
 
   #[test]

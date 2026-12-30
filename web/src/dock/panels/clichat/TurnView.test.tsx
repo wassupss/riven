@@ -101,3 +101,25 @@ it('retains the same table and code structure when a streamed reply settles acro
   expect(before).toContain('<table>')
   expect(before).toContain('ui-code-block')
 })
+
+it('keeps a compaction and its summary in one collapsed row at the start of history', () => {
+  const turns = buildTurns([
+    { kind: 'compact', key: 'c', trigger: 'auto', preTokens: 145000 },
+    { kind: 'note', key: 'n', level: 'summary', text: 'private summary' }
+  ])
+  expect(turns).toHaveLength(1)
+  const html = renderToStaticMarkup(<TurnView chatKey="chat" turn={turns[0]} agents={{}} />)
+  expect(html.match(/<button /g)).toHaveLength(1)
+  expect(html).toContain('aria-expanded="false"')
+  expect(html).toContain('145k')
+  expect(html).toMatch(/자동 압축|auto-compacted/)
+  expect(html).not.toContain('private summary')
+})
+
+it('omits missing token counts and empty summary controls', () => {
+  const [turn] = buildTurns([{ kind: 'compact', key: 'c', trigger: 'manual', preTokens: 0 }])
+  const html = renderToStaticMarkup(<TurnView chatKey="chat" turn={turn} agents={{}} />)
+  expect(html).toMatch(/수동 압축|manually compacted/)
+  expect(html).not.toContain('cli-compact-count')
+  expect(html).not.toContain('<button')
+})

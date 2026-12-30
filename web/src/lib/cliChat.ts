@@ -10,11 +10,12 @@
 import { toolOutcome } from './toolOutcome'
 
 export type CliItem =
+  | { kind: 'answer'; key: string; question: string; answer: string }
   | { kind: 'user'; key: string; text: string; command: string | null; images: number; previews?: string[] }
   | { kind: 'text'; key: string; msgId: string; text: string }
   | { kind: 'thinking'; key: string; text: string }
   | { kind: 'tool'; key: string; toolId: string; name: string; input: unknown }
-  | { kind: 'toolResult'; key: string; toolId: string; text: string; isError: boolean }
+  | { kind: 'toolResult'; key: string; toolId: string; text: string; isError: boolean; replies?: QuestionReply[] }
   | {
       kind: 'usage'
       key: string
@@ -485,7 +486,7 @@ export function turnWindow(items: CliItem[], choices: ChoiceBlock[], limit: numb
     if (items[i].kind !== 'user' && items[i].kind !== 'compact') continue
     if (++total === limit) start = i
   }
-  if (choices.some((c) => c.after === null) || (items.length && items[0].kind !== 'user')) total++
+  if (choices.some((c) => c.after === null) || (items.length && items[0].kind !== 'user' && items[0].kind !== 'compact')) total++
   if (total <= limit) return { turns: buildTurns(items, choices), total }
   const recent = buildTurns(items.slice(start), choices.filter((c) => c.after !== null))
   return { turns: recent.slice(-limit), total }
@@ -516,9 +517,17 @@ export function buildTurns(items: CliItem[], choices: ChoiceBlock[] = []): Turn[
     cur.blocks.push(...before)
   }
   for (const it of items) {
-    if (!cur || it.kind === 'user') cur = open(it.key)
+    if (!cur || it.kind === 'user' || it.kind === 'compact') cur = open(it.key)
     const t = cur
     switch (it.kind) {
+      case 'answer': {
+        // A live menu pick can precede the corresponding rollout record.
+        const last = t.blocks.at(-1)
+        if (last?.kind !== 'choice' || !last.replies.some((r) => r.question === it.question && r.answers.includes(it.answer))) {
+          t.blocks.push({ kind: 'choice', key: it.key, after: null, replies: [{ question: it.question, answers: [it.answer] }] })
+        }
+        break
+      }
       case 'user':
         t.user = it
         break
@@ -537,6 +546,15 @@ export function buildTurns(items: CliItem[], choices: ChoiceBlock[] = []): Turn[
       case 'toolResult': {
         const row = tools.get(it.toolId)
         if (row) row.result = { text: it.text, isError: it.isError }
+        if (row?.name === 'AskUserQuestion' && !it.isError && it.replies?.length) {
+          const replies = it.replies
+          // A local card may already have shown this answer before Claude
+          // wrote the result. Match only choices for this invocation.
+          const start = t.blocks.findIndex((b) => b.kind === 'tool' && b.tool === row)
+          const shown = t.blocks.slice(Math.max(0, start)).some((b) => b.kind === 'choice' &&
+            replies.every((r) => b.replies.some((a) => a.question === r.question && a.answers.join(', ') === r.answers.join(', '))))
+          if (!shown) t.blocks.push({ kind: 'choice', key: it.key, after: row.key, replies })
+        }
         break
       }
       case 'usage': {
@@ -557,9 +575,7 @@ export function buildTurns(items: CliItem[], choices: ChoiceBlock[] = []): Turn[
         t.blocks.push({ kind: 'note', key: it.key, level: it.level, text: it.text })
         break
       case 'compact':
-        // A compaction starts a new stretch of conversation.
-        cur = open(it.key)
-        cur.blocks.push({ kind: 'compact', key: it.key, trigger: it.trigger, preTokens: it.preTokens })
+        t.blocks.push({ kind: 'compact', key: it.key, trigger: it.trigger, preTokens: it.preTokens })
         break
       case 'turnEnd':
         t.durationMs = it.durationMs

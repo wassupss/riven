@@ -492,6 +492,33 @@ fn codex_approval_is_actionable_on_first_frame_and_resumes_afterwards() {
 }
 
 #[test]
+fn codex_terminal_pick_follows_the_live_cursor_and_survives_switching_views() {
+  let r = Run::new("codex-terminal-pick");
+  let mut st = lock(&r.sess);
+  st.codex = Some(codex::Translator::default());
+  st.terminal = true;
+  st.busy = true;
+  pump_with_screen(&mut st, |_| Some(APP_APPROVAL.into()));
+  let moved = APP_APPROVAL.replace("› 1.", "  1.").replace("  2. Allow", "› 2. Allow");
+  track_terminal_pick(&mut st, "\x1b[B", |_| panic!("navigation must not read the screen"));
+  track_terminal_pick(&mut st, "\r", |_| Some(moved.clone()));
+  pump_with_screen(&mut st, |_| Some(moved.clone()));
+  assert!(r.sent("terminalChoice").is_empty());
+  track_terminal_pick(&mut st, "\x1b", |_| None);
+  assert!(st.terminal_pick.is_none());
+  track_terminal_pick(&mut st, "\r", |_| Some(moved));
+  st.terminal = false;
+  for _ in 0..2 {
+    pump_with_screen(&mut st, |_| Some("› hello\n• reply\n› Ask Codex to do anything\n  ? for shortcuts".into()));
+  }
+  let events = r.sent("terminalChoice");
+  assert_eq!(events.len(), 1);
+  assert!(events[0]["answer"].as_str().unwrap().starts_with("Allow for this session"));
+  assert!(events[0]["question"].as_str().unwrap().contains("Allow Computer Use"));
+  assert!(st.menu.is_none());
+}
+
+#[test]
 fn codex_approval_keeps_the_actual_selection_and_does_not_reuse_old_lists() {
   let r = Run::new("codex-approval-selection");
   let mut st = lock(&r.sess);

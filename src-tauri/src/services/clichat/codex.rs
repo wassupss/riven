@@ -564,6 +564,22 @@ pub fn tool_call(name: &str, input: &Value) -> (String, Value) {
   (name.into(), args)
 }
 
+// Asynchronous Codex questions are answered in a separate user record.
+// Keep the reply in the current turn and omit internal question IDs.
+fn question_reply(text: &str) -> Option<Vec<Value>> {
+  let body = text.trim().strip_prefix("<send_user_message_question_reply>")?.strip_suffix("</send_user_message_question_reply>")?;
+  let rows = serde_json::from_str::<Vec<Value>>(body).ok()?;
+  if rows.is_empty() {
+    return None;
+  }
+  rows.iter().map(|row| {
+    row.get("questionItemId")?.as_str()?;
+    let question = row.get("question")?.as_str()?;
+    let answer = row.get("answer")?.as_str()?;
+    Some(json!({ "type": "question_reply", "question": question, "answer": answer }))
+  }).collect()
+}
+
 impl Translator {
   fn id(&self) -> String {
     format!("codex-{}", self.line)
@@ -597,6 +613,12 @@ impl Translator {
         let role = p.get("role").and_then(Value::as_str).unwrap_or("");
         if role == "user" {
           let Some((text, images)) = user_parts(p) else { return out };
+          if images == 0 {
+            if let Some(rows) = question_reply(&text) {
+              out.push(self.rec(json!({ "type": "user", "message": { "role": "user", "content": rows } })));
+              return out;
+            }
+          }
           if images > 0 {
             self.image_records.insert(self.id(), (offset, line.len()));
           }
@@ -1268,6 +1290,22 @@ mod tests {
   }
 
   // Shapes copied from a 0.172 rollout (2026-12-08), text shortened.
+  #[test]
+  fn terminal_question_replies_are_not_new_prompts() {
+    let text = r#"<send_user_message_question_reply>
+[{"questionItemId":"internal","question":"Which?","answer":"Build"},{"questionItemId":"other","question":"When?","answer":"지금"}]
+</send_user_message_question_reply>"#;
+    let line = json!({"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":text}],
+      "internal_chat_message_metadata_passthrough":{"content_item_metadata":[{"provenance":{"type":"user"}}]}}}).to_string();
+    let mut st = Store::default();
+    for r in Translator::default().translate(&line) {
+      st.ingest(&r);
+    }
+    assert!(matches!(&st.branch()[..], [Item::Answer { question, answer, .. }, Item::Answer { answer: second, .. }]
+      if question == "Which?" && answer == "Build" && second == "지금"));
+    assert!(question_reply("<send_user_message_question_reply>oops</send_user_message_question_reply>").is_none());
+  }
+
   #[test]
   fn an_attached_image_keeps_its_message() {
     let line = r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<image name=[Image #1] path=\"/tmp/a.png\">"},{"type":"input_image","image_url":"data:x"},{"type":"input_text","text":"</image>"},{"type":"input_text","text":"look at this [Image #1]"}],"internal_chat_message_metadata_passthrough":{"content_item_metadata":[{"provenance":{"type":"user"}},{"provenance":{"type":"user"}},{"provenance":{"type":"user"}},{"provenance":{"type":"user"}}]}}}"#;

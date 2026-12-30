@@ -31,6 +31,7 @@ import {
   type Turn
 } from '../../../lib/cliChat'
 import { CliNote } from './Note'
+import { CompactBoundary } from './Compaction'
 import { Answers } from './Answers'
 import { AgentLine } from './AgentLine'
 
@@ -327,27 +328,27 @@ export const TurnView = memo(function TurnView({
               case 'note':
                 // What the CLI wrote for the model when it compacted (a page of
                 // English): there to be opened, not read on the way past.
-                if (b.level === 'summary')
+                if (b.level === 'summary') {
+                  const prev = units[index - 1]
+                  if (prev?.kind === 'block' && prev.block.kind === 'compact') return null
                   return (
                     <Reasoning key={b.key} className="cli-chat-thinking">
                       <ReasoningTrigger label={t('clichat.compactSummary')} />
                       <ReasoningContent className="cli-chat-thinking-body">{b.text}</ReasoningContent>
                     </Reasoning>
                   )
+                }
                 return (
                   <CliNote key={b.key} level={b.level}>
                     {b.level === 'interrupted' ? t('clichat.interrupted') : b.text}
                   </CliNote>
                 )
-              case 'compact':
-                return (
-                  <div key={b.key} className="cli-chat-compact">
-                    {t('clichat.compact', {
-                      trigger: t(b.trigger === 'manual' ? 'clichat.compact.manual' : 'clichat.compact.auto'),
-                      tokens: tokens(b.preTokens)
-                    })}
-                  </div>
-                )
+              case 'compact': {
+                const next = units[index + 1]
+                const summary = next?.kind === 'block' && next.block.kind === 'note' && next.block.level === 'summary'
+                  ? next.block.text : undefined
+                return <CompactBoundary key={b.key} trigger={b.trigger} preTokens={b.preTokens} summary={summary} />
+              }
             }
           })}
           {turn.usage && (
